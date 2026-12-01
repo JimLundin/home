@@ -30,11 +30,6 @@ names = ["Ambient.credentials"]
 reason = "pygit2 calls the credentials callback while it clones"
 
 [[exception]]
-path = "src/home/core/refusal.py"
-rule = "unused"
-reason = "ported ahead of the commands that refuse with it; remove when one does"
-
-[[exception]]
 path = "src/home/core/calendar.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -51,5 +46,10 @@ reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/issue_ids.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/scan.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
