@@ -33,3 +33,23 @@ reason = "pygit2 calls the credentials callback while it clones"
 path = "src/home/core/refusal.py"
 rule = "unused"
 reason = "ported ahead of the commands that refuse with it; remove when one does"
+
+[[exception]]
+path = "src/home/core/calendar.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/clock.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/ids.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue_ids.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
