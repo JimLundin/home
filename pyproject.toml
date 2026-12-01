@@ -1,0 +1,54 @@
+[project]
+name = "home"
+version = "0.1.0"
+description = "Manages projects and issues from a Git checkout containing home.toml"
+requires-python = ">=3.15"
+dependencies = [
+    "ordered",
+    "pydantic>=2.13",
+    "pygit2>=1.19",
+]
+
+[project.scripts]
+home = "home.shell.cli:run"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff", "basedpyright", "vulture", "import-linter",
+    "pytest", "coverage", "hypothesis",
+    "mutmut; sys_platform != 'win32'",  # mutmut needs WSL on Windows
+]
+
+[tool.uv]
+required-version = ">=0.13"
+
+[tool.uv.sources]
+ordered = { git = "https://github.com/JimLundin/standards", subdirectory = "python/ordered", rev = "50c01c7cfd126a11c6fa7dd800e145ad56a0385e" }
+
+[tool.importlinter]
+root_package = "home"
+
+[[tool.importlinter.contracts]]
+name = "core is the bottom layer"
+type = "layers"
+containers = ["home"]
+layers = ["(__main__)", "shell", "core"]
+exhaustive = true
+
+[tool.pytest]
+strict = true
+testpaths = ["tests"]
+addopts = ["--hypothesis-profile=fast", "-m", "not slow"]
+markers = ["slow: runs only in the full profile"]
+
+[tool.mutmut]
+source_paths = ["src/"]
+pytest_add_cli_args = ["--hypothesis-profile=mutation"]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]

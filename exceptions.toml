@@ -1,51 +1,30 @@
-# Exceptions for the Home workspace under the shared Rust standard.
+[[exception]]
+path = "src/home/shell/cli.py"
+rule = "banned-api"
+reason = "the CLI entry point reads sys.argv and writes to stdout"
 
 [[exception]]
-path = "Cargo.toml"
-rule = "drift:lints.clippy.multiple_crate_versions"
-reason = "GitHub and Git dependencies bring in multiple major versions of transitive crates."
+path = "src/home/core/decoding.py"
+rule = "banned-api"
+reason = "the typed decoder validates TOML parser output and uses Pydantic to enforce the caller's schema"
 
 [[exception]]
-path = "crates/home/src/id/issue.rs"
-rule = "api"
-reason = "an IssueId is built only from a tracker's own ID type, so IssueId::of and IssueId::tracked are bounded by TrackerId, which describes an ID's text form and carries no effect; taking plain text instead would give the core a parser of IDs"
+path = "src/home/core/decoding.py"
+rule = "PUR001:pydantic"
+reason = "the type adapter decodes and validates in-memory data at the input boundary"
 
 [[exception]]
-path = "crates/home/src/tracker.rs"
-rule = "api"
-reason = "Issuer::of turns a tracker's ID type into that tracker's reader, bounded by TrackerId, which describes an ID's text form and carries no effect"
+path = "src/home/core/decoding.py"
+rule = "PUR003"
+reason = "the decoding boundary takes a declared Python type to validate incoming records"
 
 [[exception]]
-path = "Cargo.toml"
-rule = "shell"
-reason = "The CLI dispatches effects and handles their I/O results in the shell."
+path = "src/home/core/project.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas validate home.toml records at the TOML input boundary"
 
 [[exception]]
-path = "crates/home/src/flow.rs"
-rule = "box"
-reason = "boxes recursive or large values, which predates the plain-values rule"
-
-[[exception]]
-path = "crates/home/src/flow/eval.rs"
-rule = "box"
-reason = "boxes recursive or large values, which predates the plain-values rule"
-
-[[exception]]
-path = "crates/home/src/flow/vocabulary.rs"
-rule = "box"
-reason = "boxes recursive or large values, which predates the plain-values rule"
-
-[[exception]]
-path = "crates/home/src/home.rs"
-rule = "box"
-reason = "boxes recursive or large values, which predates the plain-values rule"
-
-[[exception]]
-path = "crates/home/src/lib.rs"
-rule = "box"
-reason = "boxes recursive or large values, which predates the plain-values rule"
-
-[[exception]]
-path = "crates/home/src/issue/observation.rs"
-rule = "box"
-reason = "the observation holds either one complete Issue or an invalid, unavailable or deleted record; boxing only the valid payload keeps the states disjoint without fragmenting Issue or adding contradictory optional payloads"
+path = "src/home/shell/checkouts.py"
+rule = "unused"
+names = ["Ambient.credentials"]
+reason = "pygit2 calls the credentials callback while it clones"

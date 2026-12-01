@@ -10,3 +10,4 @@ This workspace was extracted from [Conductor at commit `4188c6577`](https://gith
 Record new decisions about the standalone Home CLI, its domain model, and its backend contracts in this directory. Record decisions about Conductor's host, client link, and browser app in Conductor's ADRs.
 
 - [1. Git and GitHub are reached through libraries](0001-git-and-github-are-reached-through-libraries.md)
+- [2. Home is written in Python](0002-home-is-written-in-python.md)

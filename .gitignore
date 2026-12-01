@@ -1,2 +1,8 @@
-/target
+/rust/target
 .audit/
+__pycache__/
+.venv/
+.hypothesis/
+.coverage
+mutants/
+.standards/

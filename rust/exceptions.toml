@@ -1,0 +1,51 @@
+# Exceptions for the Home workspace under the shared Rust standard.
+
+[[exception]]
+path = "Cargo.toml"
+rule = "drift:lints.clippy.multiple_crate_versions"
+reason = "GitHub and Git dependencies bring in multiple major versions of transitive crates."
+
+[[exception]]
+path = "crates/home/src/id/issue.rs"
+rule = "api"
+reason = "an IssueId is built only from a tracker's own ID type, so IssueId::of and IssueId::tracked are bounded by TrackerId, which describes an ID's text form and carries no effect; taking plain text instead would give the core a parser of IDs"
+
+[[exception]]
+path = "crates/home/src/tracker.rs"
+rule = "api"
+reason = "Issuer::of turns a tracker's ID type into that tracker's reader, bounded by TrackerId, which describes an ID's text form and carries no effect"
+
+[[exception]]
+path = "Cargo.toml"
+rule = "shell"
+reason = "The CLI dispatches effects and handles their I/O results in the shell."
+
+[[exception]]
+path = "crates/home/src/flow.rs"
+rule = "box"
+reason = "boxes recursive or large values, which predates the plain-values rule"
+
+[[exception]]
+path = "crates/home/src/flow/eval.rs"
+rule = "box"
+reason = "boxes recursive or large values, which predates the plain-values rule"
+
+[[exception]]
+path = "crates/home/src/flow/vocabulary.rs"
+rule = "box"
+reason = "boxes recursive or large values, which predates the plain-values rule"
+
+[[exception]]
+path = "crates/home/src/home.rs"
+rule = "box"
+reason = "boxes recursive or large values, which predates the plain-values rule"
+
+[[exception]]
+path = "crates/home/src/lib.rs"
+rule = "box"
+reason = "boxes recursive or large values, which predates the plain-values rule"
+
+[[exception]]
+path = "crates/home/src/issue/observation.rs"
+rule = "box"
+reason = "the observation holds either one complete Issue or an invalid, unavailable or deleted record; boxing only the valid payload keeps the states disjoint without fragmenting Issue or adding contradictory optional payloads"

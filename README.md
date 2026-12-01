@@ -4,18 +4,22 @@ Home manages projects and issues from a Git checkout containing a `home.toml` fi
 
 See the [glossary](GLOSSARY.md) and [architecture decisions](docs/adr/README.md).
 
+## Python and Rust
+
+Home is moving from Rust to Python, as [decision 2](docs/adr/0002-home-is-written-in-python.md) records. The Python package at the repository root runs `home repos` and `home repos sync`. The Rust workspace under `rust/` runs every command and stays until the Python package does too.
+
 ## Install
 
-Install [rustup](https://rustup.rs/). Home links its own Git library, so it runs without a `git` executable; the test suite uses one for fixtures. On Ubuntu, install `build-essential`, `pkg-config` and `libssl-dev` for the native Git dependencies. Install the CLI from GitHub at the revision shown below.
+For the Python build, install [uv](https://docs.astral.sh/uv/) and run:
 
 ```sh
-cargo install --locked --git https://github.com/JimLundin/home.git --rev 29f3e2700585cbb687b6b74293981f311a62d881 home-cli
+uv tool install git+https://github.com/JimLundin/home.git
 ```
 
-From a checkout of this repository, run:
+For the Rust build, install [rustup](https://rustup.rs/). On Ubuntu, install `build-essential`, `pkg-config` and `libssl-dev` for the native Git dependencies. From a checkout of this repository, run:
 
 ```sh
-cargo install --locked --path crates/home-cli
+cargo install --locked --path rust/crates/home-cli
 ```
 
 Run the installed `home` from your home checkout or any directory below it.
@@ -27,7 +31,7 @@ home issue list my-project --offline
 home project capabilities my-project
 ```
 
-Running `home` without arguments prints the command list from a home checkout. The [flow fixture](crates/home/src/flow/test-flow.toml) shows the tables a home can use to define its issue flow.
+Running `home` without arguments prints the command list from a home checkout. The [flow fixture](rust/crates/home/src/flow/test-flow.toml) shows the tables a home can use to define its issue flow.
 
 ## GitHub credentials
 
@@ -38,6 +42,14 @@ On a standalone Unix host, store credentials in `project-credentials.toml` in th
 On a Conductor fleet member, Home uses the `orchestrator` executable on `PATH` for commands that use the fleet data directory. Install or update Conductor to a version that provides `orchestrator home`. Conductor resolves the project credentials while running the command.
 
 ## Checks
+
+The Python package follows the Python profile of [Standards](https://github.com/JimLundin/standards). From a Standards checkout, run:
+
+```sh
+python/check.sh commit /path/to/home
+```
+
+For the Rust workspace, run from `rust/`:
 
 ```sh
 cargo fmt --all --check
