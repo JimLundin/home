@@ -6,7 +6,7 @@ Home was extracted from Conductor as a Rust workspace. Its owner decided that Ho
 
 ## Decision
 
-Home is the Python package `home` at the repository root, checked by `python/check.sh` from Standards.
+Home is the Python package `home` at the repository root, checked by `python/check.sh` from Standards. It has the layout `uv init --package` gives an application: `pyproject.toml`, `.python-version` and `uv.lock` beside `src/home/`, built by `uv_build`, with the `home` command declared in `[project.scripts]`.
 
 - `home.core` holds the pure domain code. It takes and returns data and imports nothing else of Home.
 - `home.shell` holds everything that reads or writes: files, Git, the command line.
