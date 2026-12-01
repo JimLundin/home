@@ -2,9 +2,17 @@
 
 Home manages projects and issues from a Git checkout containing a `home.toml` file. It can keep issues as Markdown in the checkout or read and write issues through a configured GitHub tracker. Home commits changes it makes to the checkout.
 
+See the [glossary](GLOSSARY.md) and [architecture decisions](docs/adr/README.md).
+
 ## Install
 
-Install [rustup](https://rustup.rs/) and Git. On Ubuntu, install `build-essential`, `pkg-config` and `libssl-dev` for the native Git dependencies. From a checkout of this repository, run:
+Install [rustup](https://rustup.rs/) and Git. On Ubuntu, install `build-essential`, `pkg-config` and `libssl-dev` for the native Git dependencies. Install the CLI from GitHub at the revision shown below.
+
+```sh
+cargo install --locked --git https://github.com/JimLundin/home.git --rev 29f3e2700585cbb687b6b74293981f311a62d881 home-cli
+```
+
+From a checkout of this repository, run:
 
 ```sh
 cargo install --locked --path crates/home-cli
