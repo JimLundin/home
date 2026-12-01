@@ -94,7 +94,8 @@ fn invalid_provider_options_refuse_the_configuration_query() {
             &loaded,
             "local",
             &mut Registry::default(),
-            std::path::Path::new(".")
+            std::path::Path::new("."),
+            crate::standalone,
         )
         .is_err()
     );

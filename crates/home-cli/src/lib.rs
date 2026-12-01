@@ -32,7 +32,6 @@ use resolve::Trackers;
 pub use github_api::FleetResolver;
 pub use project_runtime::transport::SharedCredential;
 
-/// Use the local host credential file for projects.
 fn standalone(data: &Path, _: &str) -> io::Result<SharedCredential> {
     if fleet::joined(data)? {
         return Err(io::Error::other(
@@ -42,15 +41,11 @@ fn standalone(data: &Path, _: &str) -> io::Result<SharedCredential> {
     Ok(SharedCredential::Standalone)
 }
 
-/// Run the standalone Home binary using the process arguments.
-#[must_use]
 pub fn run_standalone() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     execute(&args, standalone, true)
 }
 
-/// Run Home with explicit arguments, excluding the executable name.
-#[must_use]
 pub fn run_args(args: &[String], resolver: FleetResolver) -> ExitCode {
     execute(args, resolver, false)
 }
@@ -75,10 +70,7 @@ fn answered(
     resolver: FleetResolver,
     bridge_fleet: bool,
 ) -> (String, u8) {
-    if bridge_fleet
-        && let Some(data) = fleet::data(args)
-        && let Some(answer) = fleet::dispatch(args, data)
-    {
+    if bridge_fleet && let Some(answer) = fleet::dispatch_early(args) {
         return answer;
     }
     if let Some(answer) = tracking::answer(home, args, resolver)

@@ -106,14 +106,14 @@ pub struct Written {
     pub id: IssueId,
 }
 
+type ConnectTracker = dyn Fn(&Path, &Snapshot, &Project) -> Result<Connection, String>
+    + Send
+    + Sync;
+
 pub struct Trackers {
     data: PathBuf,
     markdown: Kept,
-    connect: Box<
-        dyn Fn(&Path, &Snapshot, &Project) -> Result<Connection, String>
-            + Send
-            + Sync,
-    >,
+    connect: Box<ConnectTracker>,
     selected: BTreeMap<ProjectId, Selected>,
 }
 

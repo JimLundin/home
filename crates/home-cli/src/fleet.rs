@@ -7,20 +7,19 @@ use home::backend::{
 };
 use home::milestone;
 
-/// The selected data directory for commands parsed before the issue flow.
-pub fn data(args: &[String]) -> Option<Option<&str>> {
+pub fn dispatch_early(args: &[String]) -> Option<(String, u8)> {
     if let Some(query) = issue_query(args) {
-        return query.ok().map(|query| query.data);
+        return dispatch(args, query.ok()?.data);
     }
     if let Some((_, data)) =
         access_requested(args).or_else(|| board_requested(args))
     {
-        return Some(data);
+        return dispatch(args, data);
     }
     if requested(args).is_some()
         || milestone::asked(args).is_some_and(|query| query.is_ok())
     {
-        return Some(None);
+        return dispatch(args, None);
     }
     None
 }
