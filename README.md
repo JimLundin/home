@@ -6,7 +6,7 @@ See the [glossary](GLOSSARY.md) and [architecture decisions](docs/adr/README.md)
 
 ## Install
 
-Install [rustup](https://rustup.rs/) and Git. On Ubuntu, install `build-essential`, `pkg-config` and `libssl-dev` for the native Git dependencies. Install the CLI from GitHub at the revision shown below.
+Install [rustup](https://rustup.rs/). Home links its own Git library, so it runs without a `git` executable; the test suite uses one for fixtures. On Ubuntu, install `build-essential`, `pkg-config` and `libssl-dev` for the native Git dependencies. Install the CLI from GitHub at the revision shown below.
 
 ```sh
 cargo install --locked --git https://github.com/JimLundin/home.git --rev 29f3e2700585cbb687b6b74293981f311a62d881 home-cli

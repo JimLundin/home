@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::Path;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, Stdio};
 
 use home::checkout;
 use home::flow::command::Local;
@@ -11,7 +11,6 @@ use home::layout;
 use home::project::Project;
 use home::repos::verify::{self, Ran, Verify, Verifying};
 use home::repos::{self, New, Placed, Scanning};
-use home_files::git;
 use vcs::discovery::Probe;
 use vcs::status::Checkout;
 
@@ -52,11 +51,7 @@ fn here(root: &Path, home: &Snapshot) -> Here {
     let states = repos::checkouts(&placed)
         .into_iter()
         .map(|path| {
-            let state = git(
-                &root.join(&path),
-                &["status", "--porcelain=v2", "--branch"],
-            )
-            .map(|porcelain| home_files::git::status(&porcelain));
+            let state = vcs_git2::checkout::status(&root.join(&path));
             (path, state)
         })
         .collect();
@@ -72,11 +67,9 @@ fn verdicts(root: &Path, here: &Here) -> String {
     let defaults = verify::asks(&here.placed)
         .into_iter()
         .filter_map(|path| {
-            let symbolic = git(
-                &root.join(&path),
-                &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-            )?;
-            Some((path, home_files::git::origin_default(&symbolic)?))
+            let default =
+                vcs_git2::checkout::origin_default(&root.join(&path))?;
+            Some((path, default))
         })
         .collect();
     verify::verifying(&shown(root), &here.placed, &here.states, &defaults)
@@ -128,15 +121,9 @@ fn sync(root: &Path, projects: &[Project]) -> (String, u8) {
 }
 
 fn clone(root: &Path, remote: &str, into: &str) -> Result<(), String> {
-    Command::new("git")
-        .arg("clone")
-        .arg(remote)
-        .arg(root.join(into))
-        .status()
-        .ok()
-        .filter(ExitStatus::success)
-        .map(drop)
-        .ok_or_else(|| format!("home: cloning {remote} into {into} failed\n"))
+    vcs_git2::checkout::clone(remote, &root.join(into)).map_err(|error| {
+        format!("home: cloning {remote} into {into} failed: {error}\n")
+    })
 }
 
 fn scan(root: &Path, home: &Snapshot) -> Result<String, String> {
@@ -172,7 +159,7 @@ fn probes(root: &Path) -> Vec<Probe> {
         &[home_files::root(Path::new(&shown))],
         std::slice::from_ref(&shown),
     );
-    repos::local(&shown, home_files::probes(&paths))
+    repos::local(&shown, vcs_git2::checkout::probes(&paths))
 }
 
 fn shown(root: &Path) -> String {

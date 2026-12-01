@@ -1,11 +1,9 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use home::ProjectId;
 use home::checkout::Root;
-use vcs::discovery::Probe;
 
 use home::configuration::Configuration;
 use home::issue::{self, storage};
@@ -13,7 +11,6 @@ use home::layout::{self, IssueLocation};
 use home::skills;
 use home::tracker::{Ids, Issuers};
 
-pub mod git;
 mod home_file;
 mod store;
 
@@ -79,50 +76,6 @@ pub fn root(path: &Path) -> Root {
         path: path.to_string_lossy().into_owned(),
         entries,
     }
-}
-
-#[must_use]
-pub fn probes(paths: &[String]) -> Vec<Probe> {
-    paths
-        .iter()
-        .filter_map(|path| probe(Path::new(path)))
-        .collect()
-}
-
-fn probe(path: &Path) -> Option<Probe> {
-    let at = fs::canonicalize(path).ok()?;
-    let top = repository_text(&at, &git::Instruction::Root)?;
-    let roots = repository_text(&at, &git::Instruction::RootCommits)?;
-    let remote =
-        repository_text(&at, &git::Instruction::Origin { push: false });
-    git::probed(at.to_str()?, Some(&top), Some(&roots), remote.as_deref())
-}
-
-fn repository_text(at: &Path, request: &git::Instruction) -> Option<String> {
-    let command = git::command(request);
-    let args: Vec<&str> = command.args.iter().map(String::as_str).collect();
-    git(at, &args)
-}
-
-#[must_use]
-pub fn git(at: &Path, args: &[&str]) -> Option<String> {
-    let mut command = Command::new("git");
-    command
-        .arg("-C")
-        .arg(at)
-        .args(["-c", "core.fsmonitor=false"])
-        .args(args);
-    std::env::vars_os()
-        .map(|(key, _)| key)
-        .filter(|key| key.to_string_lossy().starts_with("GIT_"))
-        .for_each(|key| {
-            command.env_remove(key);
-        });
-    command
-        .output()
-        .ok()
-        .filter(|ran| ran.status.success())
-        .and_then(|ran| String::from_utf8(ran.stdout).ok())
 }
 
 #[must_use]

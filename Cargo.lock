@@ -1067,7 +1067,6 @@ dependencies = [
  "home-store",
  "tokio",
  "toml_edit",
- "vcs",
 ]
 
 [[package]]

@@ -9,6 +9,7 @@ use vcs::command::{
     PreserveAndRemove, Revision,
 };
 
+pub mod checkout;
 mod compare;
 mod features;
 mod install;
