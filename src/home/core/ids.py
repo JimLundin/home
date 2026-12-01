@@ -17,6 +17,8 @@ DRAWS = 64
 
 PROJECT_ID_SCHEMA_LENGTH = PROJECT_DIGITS
 
+type Draws = FrozenList[int]
+
 
 @dataclass(frozen=True, order=True, slots=True)
 class ProjectId:
@@ -42,7 +44,21 @@ class Slug:
         return self.text
 
 
-type TrackerId = Slug
+MARKDOWN_TRACKER = "markdown"
+
+
+@dataclass(frozen=True, order=True, slots=True)
+class TrackerId:
+    kind: str
+    text: str
+
+    @override
+    def __str__(self) -> str:
+        return self.text
+
+
+def slug_tracker_id(slug: Slug) -> TrackerId:
+    return TrackerId(MARKDOWN_TRACKER, slug.text)
 
 
 def digit_at(at: int) -> str:
@@ -64,9 +80,7 @@ def project_id_new(random: int) -> ProjectId:
     return ProjectId(_written(random & _mask(PROJECT_DIGITS), PROJECT_DIGITS))
 
 
-def mint(
-    draws: FrozenList[int], held: FrozenList[ProjectId]
-) -> ProjectId | None:
+def mint(draws: Draws, held: FrozenList[ProjectId]) -> ProjectId | None:
     return next(
         (
             minted

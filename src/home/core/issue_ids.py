@@ -2,8 +2,11 @@ from dataclasses import dataclass
 from typing import override
 
 from home.core.ids import ProjectId, Slug, TrackerId, slug_read
+from home.core.refusal import Refused
 
 ISSUE_ID_MIN_LENGTH = 1
+
+KEPT_ISSUE_ID_REFUSAL = "a kept issue id is a non-empty string"
 
 
 @dataclass(frozen=True, order=True, slots=True)
@@ -32,11 +35,13 @@ class IssueName:
 
 
 def issue_id_of(tracker_id: TrackerId) -> IssueId:
-    return IssueId(str(tracker_id))
+    return IssueId(tracker_id.text)
 
 
-def issue_id(text: str) -> IssueId | None:
-    return IssueId(text) if len(text) >= ISSUE_ID_MIN_LENGTH else None
+def kept_issue_id(text: str) -> IssueId | Refused:
+    if len(text) >= ISSUE_ID_MIN_LENGTH:
+        return IssueId(text)
+    return Refused(KEPT_ISSUE_ID_REFUSAL)
 
 
 def tracked_slug(issue: IssueId) -> Slug | None:
