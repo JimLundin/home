@@ -15,7 +15,7 @@ pub fn capabilities(
         let data = project_runtime::data_dir_or_default(None)
             .map_err(|error| error.to_string())?;
         let mut registry = Registry::default();
-        local_workspace(&configuration, name, &mut registry, &data, resolver)?;
+        local_workspace(&configuration, name, &mut registry, &data)?;
         describe(root, &configuration, name, &mut registry, &data, resolver)
             .map(|report| (report, 0))
     })
