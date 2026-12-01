@@ -125,17 +125,27 @@ pub fn run(
 pub fn answer(
     root: &Path,
     args: &[String],
-    resolver: crate::FleetResolver,
+    credentials: crate::Credentials,
 ) -> Option<(String, u8)> {
     home::backend::requested(args)
-        .map(|project| capabilities(root, project, resolver))
-        .or_else(|| {
-            home::backend::board_requested(args)
-                .map(|(project, data)| board(root, project, data, resolver))
+        .map(|project| {
+            credentials.dispatch(args, None).unwrap_or_else(|| {
+                capabilities(root, project, credentials.resolve)
+            })
         })
         .or_else(|| {
-            home::backend::access_requested(args)
-                .map(|(project, data)| access(root, project, data, resolver))
+            home::backend::board_requested(args).map(|(project, data)| {
+                credentials.dispatch(args, data).unwrap_or_else(|| {
+                    board(root, project, data, credentials.resolve)
+                })
+            })
+        })
+        .or_else(|| {
+            home::backend::access_requested(args).map(|(project, data)| {
+                credentials.dispatch(args, data).unwrap_or_else(|| {
+                    access(root, project, data, credentials.resolve)
+                })
+            })
         })
 }
 

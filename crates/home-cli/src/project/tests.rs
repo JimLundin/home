@@ -47,7 +47,14 @@ fn project_board_sets_up_the_trackers_board_with_the_hosts_credentials()
         .map(String::from)
         .chain([data.to_string_lossy().into_owned()])
         .collect::<Vec<_>>();
-    let answered = super::answer(&scratch, &args, crate::standalone);
+    let answered = super::answer(
+        &scratch,
+        &args,
+        crate::Credentials {
+            resolve: crate::standalone,
+            bridge_fleet: false,
+        },
+    );
     std::fs::remove_dir_all(&scratch)?;
     assert_eq!(
         answered,

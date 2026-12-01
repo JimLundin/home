@@ -7,10 +7,12 @@ use project_runtime::tracker::Trackers;
 pub fn answer(
     root: &Path,
     args: &[String],
-    resolver: crate::FleetResolver,
+    credentials: crate::Credentials,
 ) -> Option<(String, u8)> {
     Some(match milestone::asked(args)? {
-        Ok(asked) => super::project::run(answered(root, asked, resolver)),
+        Ok(asked) => credentials.dispatch(args, None).unwrap_or_else(|| {
+            super::project::run(answered(root, asked, credentials.resolve))
+        }),
         Err(usage) => (format!("usage: {usage}\n"), 2),
     })
 }

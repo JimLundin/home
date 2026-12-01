@@ -32,6 +32,35 @@ use resolve::Trackers;
 pub use github_api::FleetResolver;
 pub use project_runtime::transport::SharedCredential;
 
+#[derive(Clone, Copy)]
+struct Credentials {
+    resolve: FleetResolver,
+    bridge_fleet: bool,
+}
+
+impl Credentials {
+    fn dispatch(
+        self,
+        args: &[String],
+        data: Option<&str>,
+    ) -> Option<(String, u8)> {
+        self.bridge_fleet
+            .then(|| fleet::dispatch(args, data))
+            .flatten()
+    }
+
+    fn dispatch_flow(
+        self,
+        args: &[String],
+        command: &Command,
+    ) -> Option<(String, u8)> {
+        match command {
+            Command::Usage | Command::Wrong(_) => None,
+            _ => self.dispatch(args, command.data()),
+        }
+    }
+}
+
 fn standalone(data: &Path, _: &str) -> io::Result<SharedCredential> {
     if fleet::joined(data)? {
         return Err(io::Error::other(
@@ -43,22 +72,30 @@ fn standalone(data: &Path, _: &str) -> io::Result<SharedCredential> {
 
 pub fn run_standalone() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    execute(&args, standalone, true)
+    execute(
+        &args,
+        Credentials {
+            resolve: standalone,
+            bridge_fleet: true,
+        },
+    )
 }
 
 pub fn run_args(args: &[String], resolver: FleetResolver) -> ExitCode {
-    execute(args, resolver, false)
+    execute(
+        args,
+        Credentials {
+            resolve: resolver,
+            bridge_fleet: false,
+        },
+    )
 }
 
-fn execute(
-    args: &[String],
-    resolver: FleetResolver,
-    bridge_fleet: bool,
-) -> ExitCode {
+fn execute(args: &[String], credentials: Credentials) -> ExitCode {
     let (text, code) = operations::status(args).unwrap_or_else(|| {
-        root().as_deref().map_or_else(homeless, |home| {
-            answered(home, args, resolver, bridge_fleet)
-        })
+        root()
+            .as_deref()
+            .map_or_else(homeless, |home| answered(home, args, credentials))
     });
     let _written = std::io::stdout().lock().write_all(text.as_bytes());
     ExitCode::from(code)
@@ -67,15 +104,11 @@ fn execute(
 fn answered(
     home: &Path,
     args: &[String],
-    resolver: FleetResolver,
-    bridge_fleet: bool,
+    credentials: Credentials,
 ) -> (String, u8) {
-    if bridge_fleet && let Some(answer) = fleet::dispatch_early(args) {
-        return answer;
-    }
-    if let Some(answer) = tracking::answer(home, args, resolver)
-        .or_else(|| project::answer(home, args, resolver))
-        .or_else(|| milestones::answer(home, args, resolver))
+    if let Some(answer) = tracking::answer(home, args, credentials)
+        .or_else(|| project::answer(home, args, credentials))
+        .or_else(|| milestones::answer(home, args, credentials))
     {
         return answer;
     }
@@ -85,15 +118,11 @@ fn answered(
     let fresh = fresh(snapshot, context.now.secs(), &draws());
     match asked(args, snapshot, fresh) {
         Asked::Local(local) => local::run(home, local, snapshot),
-        Asked::Flow(command) => {
-            if bridge_fleet
-                && !matches!(command, Command::Usage | Command::Wrong(_))
-                && let Some(answer) = fleet::dispatch(args, command.data())
-            {
-                return answer;
-            }
-            tracked(home, loaded, command, &context, resolver)
-        }
+        Asked::Flow(command) => credentials
+            .dispatch_flow(args, &command)
+            .unwrap_or_else(|| {
+                tracked(home, loaded, command, &context, credentials.resolve)
+            }),
     }
 }
 

@@ -2,28 +2,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use home::backend::{
-    access_requested, board_requested, issue_query, requested,
-};
-use home::milestone;
-
-pub fn dispatch_early(args: &[String]) -> Option<(String, u8)> {
-    if let Some(query) = issue_query(args) {
-        return dispatch(args, query.ok()?.data);
-    }
-    if let Some((_, data)) =
-        access_requested(args).or_else(|| board_requested(args))
-    {
-        return dispatch(args, data);
-    }
-    if requested(args).is_some()
-        || milestone::asked(args).is_some_and(|query| query.is_ok())
-    {
-        return dispatch(args, None);
-    }
-    None
-}
-
 pub fn dispatch(args: &[String], data: Option<&str>) -> Option<(String, u8)> {
     let path =
         project_runtime::data_dir_or_default(data.map(PathBuf::from)).ok()?;
@@ -37,14 +15,15 @@ pub fn dispatch(args: &[String], data: Option<&str>) -> Option<(String, u8)> {
 }
 
 pub fn joined(data: &Path) -> io::Result<bool> {
-    for name in ["fleet.sealed", "fleet-store.key"] {
-        match data.join(name).symlink_metadata() {
-            Ok(_) => return Ok(true),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
+    Ok(marker(data, "fleet.sealed")? || marker(data, "fleet-store.key")?)
+}
+
+fn marker(data: &Path, name: &str) -> io::Result<bool> {
+    match data.join(name).symlink_metadata() {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
     }
-    Ok(false)
 }
 
 fn delegate(args: &[String]) -> (String, u8) {

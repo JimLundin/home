@@ -8,11 +8,15 @@ use crate::resolve::Trackers;
 pub fn answer(
     root: &Path,
     args: &[String],
-    resolver: crate::FleetResolver,
+    credentials: crate::Credentials,
 ) -> Option<(String, u8)> {
     let parsed = home::backend::issue_query(args)?;
     Some(match parsed {
-        Ok(query) => super::project::run(listed(root, query, resolver)),
+        Ok(query) => {
+            credentials.dispatch(args, query.data).unwrap_or_else(|| {
+                super::project::run(listed(root, query, credentials.resolve))
+            })
+        }
         Err(usage) => (format!("usage: {usage}\n"), 2),
     })
 }
