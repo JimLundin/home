@@ -346,7 +346,9 @@ def test_a_move_logs_where_from_and_why_and_marks_an_unusual_one() -> None:
         changing(TASK, Move(Part.STATUS, "ready", "", signed_off=False))
     )
     assert issue_of(status).status == "ready"
-    assert MutationComment("status open→ready") in status.change.mutations
+    assert status.change.mutations == FrozenList((
+        MutationMove(Part.STATUS, "ready"),
+    ))
     signed_blank = accepted(
         changing(SPEC, Move(Part.STAGE, "slice", "", signed_off=True))
     )

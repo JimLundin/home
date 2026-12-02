@@ -329,10 +329,14 @@ def _shifted(flow: Flow, current: Issue, move: Move) -> str | Refused:
     if refused is not None:
         return refused
     before = origin if origin is not None else NO_STAGE
-    unusual = "" if usual else " (unusual move)"
-    reason = _reason(move)
-    said = f": {reason}{unusual}" if reason or unusual else ""
-    return f"{move.part.value.lower()} {before}{ARROW}{move.to}{said}"
+    tail = " ".join(
+        part
+        for part in (_reason(move), "" if usual else "(unusual move)")
+        if part
+    )
+    if not tail:
+        return ""
+    return f"{move.part.value.lower()} {before}{ARROW}{move.to}: {tail}"
 
 
 def _moved(
@@ -352,7 +356,7 @@ def _moved(
         mutations=FrozenList((
             *work.mutations,
             MutationMove(move.part, move.to),
-            MutationComment(shifted),
+            *((MutationComment(shifted),) if shifted else ()),
         )),
     )
 

@@ -161,6 +161,9 @@ def test_a_move_posts_where_from_and_why_and_marks_an_unusual_one() -> None:
     assert MutationComment(
         "stage spec→land: signed off: skipping ahead (unusual move)"
     ) in mutations_of(unusual)
+    plain = ran(f"issue move home {TASK} status ready")
+    assert not plain.failed
+    assert not any(isinstance(m, MutationComment) for m in mutations_of(plain))
     unknown = ran(f"issue move home {TASK} status started")
     assert unknown.failed
     assert "no status is called started" in unknown.output

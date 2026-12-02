@@ -69,9 +69,10 @@ USAGE = """usage: home <command>, from anywhere in the home
       with the kind's sections, printing the id its tracker gives it. Give
       the title as one argument.
   home issue move <project> <id> stage|status <to> [--signed-off] [<reason>...]
-      Moves the stage or status, the only way to change either, and posts
-      the move and its reason as a comment, marking a move off the stage's
-      usual next ones as unusual. Entering a stage with a sign-off takes --signed-off.
+      Moves the stage or status, the only way to change either. A move with
+      a reason, or off the stage's usual next ones, also posts a comment,
+      marking the latter as unusual. Entering a stage with a sign-off takes
+      --signed-off.
   home issue set <project> <id> <field>=<value>...
       Sets any other field or relation, title, parent and blocked_by among
       them. A list's value is comma-separated: blocked_by=<id>,<id>.
@@ -83,7 +84,8 @@ USAGE = """usage: home <command>, from anywhere in the home
       Posts a plain comment on the issue.
   home issue body <project> <id> <text>...
   home issue body <project> <id> --file <path>
-      Replaces the body with the text or the file's; give a body of several lines or sections by file.
+      Replaces the body with the text or the file's; give a body of
+      several lines or sections by file.
   home milestone list <project>
       Lists the project's milestones as JSON, by due date and then by
       title, each with its title, due date, state, description and the
@@ -121,9 +123,9 @@ USAGE = """usage: home <command>, from anywhere in the home
 A command names an issue by its project, by name or id, and the ID its
 tracker gave it.
 
-Each write is read back against the flow: a
-structural problem or a broken error rule refuses it, and anything softer
-is written with a warning.
+Each write is read back against the flow: a structural problem or a
+broken error rule refuses it, and anything softer is written with a
+warning.
 """
 
 HOMELESS_EXIT = 2
