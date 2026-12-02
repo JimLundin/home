@@ -218,3 +218,8 @@ reason = "the frozen models validate the flow's TOML tables at the input boundar
 path = "src/home/core/flow/vocabulary.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each variant of FieldType and Predicate is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
+
+[[exception]]
+path = "src/home/core/flow/graph.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
