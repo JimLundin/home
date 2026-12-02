@@ -115,32 +115,12 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/backend/query.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/hosting.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/backend/root.py"
 rule = "PUR001:pydantic"
 reason = "the frozen schemas validate the backends table of home.toml at the TOML input boundary"
 
 [[exception]]
-path = "src/home/core/backend/root.py"
-rule = "slop:dataclass-count-explosion"
-reason = "backend.rs defines the backend, capability and refusal data types in one module and siblings import them from there"
-
-[[exception]]
 path = "src/home/core/skills.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/issue/edit_id.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
@@ -221,5 +201,40 @@ reason = "each variant of FieldType and Predicate is its own frozen dataclass, a
 
 [[exception]]
 path = "src/home/core/flow/graph.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/number.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/comment.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/relation.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/tracking.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/layout.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/store.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/tracker.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"

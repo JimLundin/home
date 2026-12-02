@@ -6,7 +6,7 @@ import tomlkit
 from ordered import FrozenList
 
 from home.core.checkout import Root
-from home.core.layout import HOME_FILE, PROJECTS
+from home.core.layout import HOME_FILE, PROJECTS, RETIRED
 from home.core.refusal import Refused
 
 
@@ -23,6 +23,10 @@ def root_from(at: Path) -> Path | None:
 
 def home_file(root: Path) -> str:
     return (root / HOME_FILE).read_text(encoding="utf-8")
+
+
+def retired(root: Path) -> FrozenList[str]:
+    return FrozenList(path for path in RETIRED if (root / path).exists())
 
 
 def _folders(path: Path) -> FrozenList[str]:

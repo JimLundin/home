@@ -7,7 +7,6 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenOrderedDict
 from pydantic import AfterValidator, BaseModel
-lazy from ordered import FrozenList
 
 from home.core.decoding import Invalid, TomlValue, validate
 from home.core.refusal import Refused
@@ -19,34 +18,9 @@ class Backend(Enum):
     REPOSITORY_HOSTING = "RepositoryHosting"
 
 
-class Capability(Enum):
-    PREPARE_WORKSPACE = "prepare workspace"
-    CAPTURE_SNAPSHOT = "capture snapshot"
-    INSTALL_SNAPSHOT = "install snapshot"
-    COMPARE_SNAPSHOTS = "compare snapshots"
-    INTEGRATE_SESSION = "integrate session"
-    PRESERVE_WORKSPACE = "preserve workspace"
-    READ_ISSUES = "read issues"
-    WRITE_ISSUES = "write issues"
-    READ_STATUSES = "read statuses"
-    READ_CHECKS = "read checks"
-    READ_WORKFLOWS = "read workflows"
-
-
-class CredentialState(Enum):
-    NOT_REQUIRED = "NotRequired"
-    AVAILABLE = "Available"
-    MISSING = "Missing"
-    EXPIRED = "Expired"
-
-
 @dataclass(frozen=True, slots=True)
 class CredentialRef:
     value: str
-
-
-def capability_label(capability: Capability) -> str:
-    return capability.value
 
 
 ESCAPES: FrozenOrderedDict[str, str] = FrozenOrderedDict([
@@ -62,65 +36,8 @@ UNPRINTABLE = ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs")
 
 
 @dataclass(frozen=True, slots=True)
-class VersionControlNotConfigured:
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class TrackerNotConfigured:
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class HostingNotConfigured:
-    pass
-
-
-@dataclass(frozen=True, slots=True)
 class InvalidConfiguration:
     backend: Backend
-
-
-@dataclass(frozen=True, slots=True)
-class BackendUnavailable:
-    backend: Backend
-    adapter: str
-
-
-@dataclass(frozen=True, slots=True)
-class DuplicateBackend:
-    backend: Backend
-    adapter: str
-
-
-@dataclass(frozen=True, slots=True)
-class CredentialMissing:
-    backend: Backend
-    reference: CredentialRef | None
-
-
-@dataclass(frozen=True, slots=True)
-class CredentialExpired:
-    backend: Backend
-    reference: CredentialRef | None
-
-
-@dataclass(frozen=True, slots=True)
-class CapabilityUnavailable:
-    capability: Capability
-
-
-type Refusal = (
-    VersionControlNotConfigured
-    | TrackerNotConfigured
-    | HostingNotConfigured
-    | InvalidConfiguration
-    | BackendUnavailable
-    | DuplicateBackend
-    | CredentialMissing
-    | CredentialExpired
-    | CapabilityUnavailable
-)
 
 
 def _escape_character(character: str) -> str:
@@ -132,31 +49,14 @@ def _escape_character(character: str) -> str:
     return character
 
 
-def _debug(text: str) -> str:
+def debug_quoted(text: str) -> str:
     return '"' + "".join(_escape_character(c) for c in text) + '"'
 
 
-def refusal_label(refusal: Refusal) -> str:
+def refusal_label(refusal: InvalidConfiguration) -> str:
     match refusal:
-        case VersionControlNotConfigured():
-            label = "version control not configured"
-        case TrackerNotConfigured():
-            label = "tracker not configured"
-        case HostingNotConfigured():
-            label = "hosting not configured"
         case InvalidConfiguration():
-            label = "invalid backend configuration"
-        case BackendUnavailable(adapter=adapter):
-            label = f"adapter {_debug(adapter)} is unavailable"
-        case DuplicateBackend(adapter=adapter):
-            label = f"adapter {_debug(adapter)} is already registered"
-        case CredentialMissing():
-            label = "host credential is missing"
-        case CredentialExpired():
-            label = "host credential has expired"
-        case CapabilityUnavailable(capability=capability):
-            label = f"{capability_label(capability)} is unavailable"
-    return label
+            return "invalid backend configuration"
 
 
 MOST_NAME_LENGTH = 128
@@ -182,20 +82,6 @@ class Backends:
     version_control: Selection | None = None
     tracker: Selection | None = None
     hosting: Selection | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Binding:
-    backend: Backend
-    selection: Selection
-    capabilities: FrozenList[Capability]
-    credential: CredentialState
-
-
-@dataclass(frozen=True, slots=True)
-class Availability:
-    capability: Capability
-    refusal: Refusal | None = None
 
 
 def _valid_name(name: str) -> bool:
@@ -236,10 +122,6 @@ def credential_ref(text: str) -> CredentialRef | Refused:
     return Refused(CREDENTIAL_REASON)
 
 
-def is_fleet(reference: CredentialRef) -> bool:
-    return reference.value.startswith("fleet/")
-
-
 def _selection(table: SelectionTable | None) -> Selection | None:
     return (
         Selection(
@@ -265,20 +147,6 @@ def backends_read(table: Mapping[str, TomlValue]) -> Backends | Invalid:
         _selection(decoded.tracker),
         _selection(decoded.hosting),
     )
-
-
-def capability_backend(capability: Capability) -> Backend:
-    match capability:
-        case Capability.READ_ISSUES | Capability.WRITE_ISSUES:
-            return Backend.ISSUE_TRACKER
-        case (
-            Capability.READ_STATUSES
-            | Capability.READ_CHECKS
-            | Capability.READ_WORKFLOWS
-        ):
-            return Backend.REPOSITORY_HOSTING
-        case _:
-            return Backend.VERSION_CONTROL
 
 
 def backends_selected(backends: Backends, backend: Backend) -> Selection | None:
@@ -318,110 +186,6 @@ def backends_validate(backends: Backends) -> InvalidConfiguration | None:
         if (selection := backends_selected(backends, backend)) is not None
     )
     return next((refusal for refusal in refusals if refusal), None)
-
-
-def _not_configured(
-    backend: Backend,
-) -> VersionControlNotConfigured | TrackerNotConfigured | HostingNotConfigured:
-    match backend:
-        case Backend.VERSION_CONTROL:
-            return VersionControlNotConfigured()
-        case Backend.ISSUE_TRACKER:
-            return TrackerNotConfigured()
-        case Backend.REPOSITORY_HOSTING:
-            return HostingNotConfigured()
-
-
-def _credential(
-    binding: Binding,
-) -> CredentialMissing | CredentialExpired | None:
-    backend = binding.backend
-    reference = binding.selection.credential
-    match binding.credential:
-        case CredentialState.NOT_REQUIRED if reference is None:
-            return None
-        case CredentialState.AVAILABLE if reference is not None:
-            return None
-        case CredentialState.EXPIRED:
-            return CredentialExpired(backend, reference)
-        case _:
-            return CredentialMissing(backend, reference)
-
-
-def preflight(
-    backends: Backends, bindings: Sequence[Binding], capability: Capability
-) -> Binding | Refusal:
-    invalid = backends_validate(backends)
-    if invalid is not None:
-        return invalid
-    backend = capability_backend(capability)
-    selection = backends_selected(backends, backend)
-    if selection is None:
-        return _not_configured(backend)
-    binding = next(
-        (
-            candidate
-            for candidate in bindings
-            if candidate.backend == backend and candidate.selection == selection
-        ),
-        None,
-    )
-    if binding is None:
-        return BackendUnavailable(backend, selection.adapter)
-    if backend is not Backend.VERSION_CONTROL:
-        refusal = _credential(binding)
-        if refusal is not None:
-            return refusal
-    if capability not in binding.capabilities:
-        return CapabilityUnavailable(capability)
-    return binding
-
-
-def register(bindings: Sequence[Binding], binding: Binding) -> Refusal | None:
-    invalid = selection_validate(binding.selection, binding.backend)
-    if invalid is not None:
-        return invalid
-    if any(
-        capability_backend(capability) != binding.backend
-        for capability in binding.capabilities
-    ):
-        return InvalidConfiguration(binding.backend)
-    if any(
-        other.backend == binding.backend
-        and other.selection == binding.selection
-        for other in bindings
-    ):
-        return DuplicateBackend(binding.backend, binding.selection.adapter)
-    return None
-
-
-def requested(args: Sequence[str]) -> str | None:
-    match args:
-        case ["project", "capabilities", project]:
-            return project
-        case _:
-            return None
-
-
-def _outcome(available: Availability, tracker_error: str | None) -> str:
-    if (
-        tracker_error is not None
-        and capability_backend(available.capability) is Backend.ISSUE_TRACKER
-    ):
-        return tracker_error
-    if available.refusal is None:
-        return "available"
-    return refusal_label(available.refusal)
-
-
-def report(
-    name: str, capabilities: Sequence[Availability], tracker_error: str | None
-) -> str:
-    lines = (
-        f"  {capability_label(available.capability)}: {_outcome(available, tracker_error)}\n"
-        for available in capabilities
-    )
-    return f"{name}\n" + "".join(lines)
 
 
 def _with_host_data(

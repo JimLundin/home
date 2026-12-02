@@ -23,6 +23,7 @@ from home.core.canvas.schema import schemars_like
 from home.core.canvas.statechart import Statechart, StatechartError
 from home.core.canvas.wire import U64_MAX, Listed, lone_key
 from home.core.clock import UnixMillis
+from home.core.issue_ids import IssueKey
 lazy from home.core.canvas.code import CodeRef
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue_ids import IssueId
@@ -290,3 +291,7 @@ class CanvasEntry:
 
 def canvas_entry_of(name: CanvasName, file: CanvasFile) -> CanvasEntry:
     return CanvasEntry(name, file.written, file.by)
+
+
+def issue_key(key: CanvasKey) -> IssueKey:
+    return IssueKey(key.project, key.issue)

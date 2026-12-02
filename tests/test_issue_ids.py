@@ -2,7 +2,6 @@ from home.core.ids import ProjectId, Slug, TrackerId, slug_tracker_id
 from home.core.issue_ids import (
     IssueId,
     IssueKey,
-    IssueName,
     issue_id_of,
     kept_issue_id,
     said_from,
@@ -48,7 +47,3 @@ def test_an_issue_is_said_plainly_only_from_its_own_project() -> None:
     key = IssueKey(HERE, IssueId("7"))
     assert said_from(key, HERE) == "7"
     assert said_from(key, THERE) == "7 in 000001"
-
-
-def test_an_issue_name_pairs_a_project_with_text() -> None:
-    assert IssueName(HERE, "x") == IssueName(HERE, "x")

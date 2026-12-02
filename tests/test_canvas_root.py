@@ -27,6 +27,7 @@ from home.core.canvas.root import (
     canvas_new,
     canvas_parse,
     canvas_schema,
+    issue_key,
 )
 from home.core.canvas.rules import (
     LongLabel,
@@ -39,7 +40,7 @@ from home.core.canvas.rules import (
 from home.core.canvas.statechart import UnknownTo
 from home.core.clock import UnixMillis
 from home.core.ids import ProjectId
-from home.core.issue_ids import IssueId
+from home.core.issue_ids import IssueId, IssueKey
 lazy from home.core.canvas.wire import Listed
 
 PROSE = ProseBlock(
@@ -396,3 +397,8 @@ def test_the_schema_gives_a_diagram_step_a_minimum_of_1() -> None:
     schema = _Schema.model_validate_json(canvas_schema())
     assert schema.defs.Node.properties.step.minimum == 1
     assert schema.defs.Edge.properties.step.minimum == 1
+
+
+def test_a_canvas_key_names_its_issue() -> None:
+    key = CanvasKey(ProjectId("000001"), IssueId("7"), CanvasName("design"))
+    assert issue_key(key) == IssueKey(ProjectId("000001"), IssueId("7"))

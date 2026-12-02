@@ -5,13 +5,13 @@ from pathlib import Path
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core import repos, scan
+from home.core import configuration, repos, scan
 from home.core.checkout import candidates
 from home.core.command import HOMELESS, Local, asked, unported
 from home.core.ids import DRAWS
-from home.core.project import Listing, listed
 from home.core.refusal import Refused
 from home.shell import checkouts, files, skills
+lazy from home.core.project import Listing
 lazy from home.core.vcs import Probe
 
 REFUSED = 2
@@ -111,7 +111,9 @@ def main(
     if root is None:
         _ = sys.stdout.write(HOMELESS)
         return REFUSED
-    listing = listed(files.home_file(root))
+    listing = configuration.read(
+        configuration.Configuration(files.home_file(root), files.retired(root))
+    ).projects
     match asked(arguments):
         case Local.STATUS:
             return _status(root, listing)

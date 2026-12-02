@@ -28,12 +28,6 @@ class IssueKey:
         return f"{self.id} in {self.project}"
 
 
-@dataclass(frozen=True, slots=True)
-class IssueName:
-    project: ProjectId
-    id: str
-
-
 def issue_id_of(tracker_id: TrackerId) -> IssueId:
     return IssueId(tracker_id.text)
 

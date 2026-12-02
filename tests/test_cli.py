@@ -220,3 +220,14 @@ def test_run_uses_an_empty_home_as_it_is(
     )
     assert not (tmp_path / "profile").exists()
     assert (root / ".claude/skills/tdd/SKILL.md").is_file()
+
+
+def test_repos_warns_of_a_file_the_home_retired(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = home(tmp_path)
+    (root / "projects").mkdir()
+    assert cli.main(FrozenList(("repos",)), root) == 0
+    assert capsys.readouterr().out.startswith(
+        "home: home.toml [projects.bad]: the table's key is not a project id of 6 base 32 digits\nhome: projects/: retired by home.toml; move what it holds into home.toml and issues/<id>/, then delete it\n"
+    )
