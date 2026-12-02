@@ -103,3 +103,23 @@ reason = "pydantic_core builds the core schema of the ordered list and prints th
 path = "src/home/core/scan.py"
 rule = "PUR001:tomlkit"
 reason = "tomlkit serializes an in-memory project table to TOML text without file I/O"
+[[exception]]
+path = "src/home/core/backend/root.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+[[exception]]
+path = "src/home/core/backend/query.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+[[exception]]
+path = "src/home/core/hosting.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+[[exception]]
+path = "src/home/core/backend/root.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas validate the backends table of home.toml at the TOML input boundary"
+[[exception]]
+path = "src/home/core/backend/kinds.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
