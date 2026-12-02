@@ -2,12 +2,7 @@ import json
 from dataclasses import dataclass
 lazy from collections.abc import Mapping, Sequence
 
-from home.core.github.access import (
-    AccessError,
-    Repositories,
-    Repository,
-    TokenKind,
-)
+from home.core.github.access import AccessError, Repositories, Repository
 from home.core.github.mapping.read import Reading
 from home.shell.github.client import Client, Response
 from home.shell.github.issues import Tracker
@@ -42,7 +37,6 @@ def issue(number: int, **extra: object) -> dict[str, object]:
         "id": 9000 + number,
         "node_id": f"I_{number}",
         "url": f"{API}/repos/owner/work/issues/{number}",
-        "repository_url": f"{API}/repos/owner/work",
         "number": number,
         "state": "open",
         "title": "Native issue",
@@ -80,8 +74,8 @@ def tracker(
     reading = Reading(flow, configured(flow), ids(), repositories, HERE)
     return (
         Tracker(
-            Client(WORK, transport, TokenKind.FINE_GRAINED, writes=True),
-            Client(WORK, transport, TokenKind.CLASSIC, writes=True),
+            Client(WORK, transport, writes=True),
+            Client(WORK, transport, writes=True),
             BOARD,
             reading,
         ),

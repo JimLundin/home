@@ -4,7 +4,11 @@ lazy from pathlib import Path
 
 lazy from ordered import FrozenList
 
-from home.core.github.access import AccessError, repository_parse
+from home.core.github.access import (
+    NO_SERVICE_SELECTED,
+    AccessError,
+    repository_parse,
+)
 from home.core.github.access import report as access_summary
 from home.core.github.board import (
     FieldCreate,
@@ -20,12 +24,15 @@ from home.core.github.board import (
     types_report,
     wanted_statuses,
 )
+from home.core.github.number import ADAPTER
+from home.core.github.routes import issues_route
 from home.core.layout import PROJECTS
 from home.core.refusal import Refused
 from home.shell import files
 from home.shell.credentials import HostCredentials, connect, connect_board
 from home.shell.github import board as hosted
-from home.shell.github.inspect import observations
+from home.shell.github.client import fetch
+lazy from home.core.backend.root import Selection
 lazy from home.core.project import Project
 lazy from home.shell.github.client import Client
 
@@ -67,16 +74,28 @@ def _tracker_lines(
     return line + types, refused or types_refused
 
 
+def _reach(host: HostCredentials, selection: Selection) -> AccessError | None:
+    client = connect(host, selection)
+    if isinstance(client, AccessError):
+        return client
+    reply = fetch(
+        client, "GET", issues_route(client.repository), {"per_page": "1"}
+    )
+    return reply if isinstance(reply, AccessError) else None
+
+
 def access(selected: Selected, host: HostCredentials) -> tuple[str, int]:
-    observed = observations(host, selected.project.backends)
-    failed = any(read.result is not None for read in observed)
-    said = access_summary(observed)
+    selection = selected.project.backends.tracker
+    if selection is None or selection.adapter != ADAPTER:
+        return NO_SERVICE_SELECTED, 0
+    result = _reach(host, selection)
+    said = access_summary(result)
     if selected.tracker is None:
-        return said, int(failed)
+        return said, int(result is not None)
     lines, refused = _tracker_lines(
         host, selected.project.name, selected.tracker
     )
-    return said + lines, int(failed or refused)
+    return said + lines, int(result is not None or refused)
 
 
 def _record(root: Path, project: Project, board_id: str) -> Refused | None:

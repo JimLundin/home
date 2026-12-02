@@ -1,17 +1,13 @@
 from ordered import FrozenList
 
-from home.core.backend.root import Backend, Backends, Selection
+from home.core.backend.root import Backends, Selection
 from home.core.github.access import (
     AccessError,
-    Observation,
-    Read,
     Repositories,
     Repository,
-    TokenKind,
     access_response,
     account,
     read_failure,
-    reads_for_backend,
     report,
     repositories_of,
     repository_parse,
@@ -126,15 +122,6 @@ def test_an_account_is_one_safe_name() -> None:
     assert account("") is AccessError.INVALID_CONFIGURATION
 
 
-def test_checks_require_the_selected_credentials_access() -> None:
-    assert not TokenKind.FINE_GRAINED.permits_checks(private=True)
-    assert not TokenKind.FINE_GRAINED.permits_checks(private=None)
-    assert TokenKind.FINE_GRAINED.permits_checks(private=False)
-    assert TokenKind.INSTALLATION.permits_checks(private=True)
-    assert TokenKind.OAUTH.permits_checks(private=True)
-    assert TokenKind.CLASSIC.permits_checks(private=None)
-
-
 def test_authentication_permission_rate_and_availability_failures_are_distinct() -> (
     None
 ):
@@ -163,30 +150,10 @@ def test_bearer_tokens_require_an_unbroken_token_with_optional_trailing_padding(
         assert validate_bearer(token) is AccessError.INVALID_CONFIGURATION
 
 
-def test_each_backend_reads_its_own_surfaces() -> None:
-    assert reads_for_backend(Backend.ISSUE_TRACKER) == FrozenList((
-        Read.ISSUES,
-    ))
-    assert reads_for_backend(Backend.REPOSITORY_HOSTING) == FrozenList((
-        Read.STATUSES,
-        Read.CHECKS,
-        Read.WORKFLOWS,
-    ))
-    assert reads_for_backend(Backend.VERSION_CONTROL) == FrozenList()
-
-
-def test_a_report_lists_each_surface_or_says_none_was_selected() -> None:
-    assert report(FrozenList()) == (
-        "no GitHub tracker or hosting service selected\n"
-    )
+def test_a_report_names_the_issues_reach_or_the_failure() -> None:
+    assert report(None) == "issues: accessible\n"
     assert (
-        report(
-            FrozenList((
-                Observation(Read.ISSUES, None),
-                Observation(Read.STATUSES, AccessError.PERMISSION_DENIED),
-            ))
-        )
-        == "issues: accessible\ncommit statuses: permission denied\n"
+        report(AccessError.PERMISSION_DENIED) == "issues: permission denied\n"
     )
 
 

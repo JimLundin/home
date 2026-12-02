@@ -5,8 +5,6 @@ from queue import SimpleQueue
 from threading import Thread
 lazy from collections.abc import Generator, Mapping
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from ordered import FrozenList
 
 MINTED = '{"token":"installed","expires_at":"2099-01-01T00:00:00Z"}'
@@ -24,15 +22,6 @@ class Seen:
 class Listening:
     endpoint: str
     arrivals: SimpleQueue[Seen]
-
-
-def rsa_pem() -> str:
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    return key.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.TraditionalOpenSSL,
-        serialization.NoEncryption(),
-    ).decode()
 
 
 def _handler(

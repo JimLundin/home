@@ -4,9 +4,8 @@ from string import ascii_letters, ascii_lowercase, ascii_uppercase, digits
 from typing import override
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenOrderedDict
 
-from home.core.backend.root import Backend
 from home.core.github.number import ADAPTER
 from home.core.ids import ProjectId
 from home.core.issue.comment import (
@@ -24,7 +23,7 @@ PART_CHARACTERS = ascii_letters + digits + ".-_"
 
 ASCII_FOLD = str.maketrans(ascii_uppercase, ascii_lowercase)
 
-NO_SERVICE_SELECTED = "no GitHub tracker or hosting service selected\n"
+NO_SERVICE_SELECTED = "no GitHub tracker selected\n"
 
 FIRST_CLIENT_ERROR = 400
 
@@ -63,16 +62,6 @@ def access_response(
             return AccessError.RATE_LIMITED
         case _:
             return AccessError.REQUEST_FAILED
-
-
-class TokenKind(Enum):
-    FINE_GRAINED = "fine_grained"
-    CLASSIC = "classic"
-    OAUTH = "oauth"
-    INSTALLATION = "installation"
-
-    def permits_checks(self, *, private: bool | None) -> bool:
-        return self is not TokenKind.FINE_GRAINED or private is False
 
 
 def validate_bearer(token: str) -> AccessError | None:
@@ -174,43 +163,8 @@ def repositories_of(projects: Sequence[Project]) -> Repositories:
     return known
 
 
-class Read(Enum):
-    ISSUES = "issues"
-    STATUSES = "commit statuses"
-    CHECKS = "checks"
-    WORKFLOWS = "workflow runs"
-
-    def label(self) -> str:
-        return self.value
-
-
-def reads_for_backend(backend: Backend) -> FrozenList[Read]:
-    match backend:
-        case Backend.ISSUE_TRACKER:
-            return FrozenList((Read.ISSUES,))
-        case Backend.REPOSITORY_HOSTING:
-            return FrozenList((Read.STATUSES, Read.CHECKS, Read.WORKFLOWS))
-        case Backend.VERSION_CONTROL:
-            return FrozenList()
-
-
-@dataclass(frozen=True, slots=True)
-class Observation:
-    read: Read
-    result: AccessError | None
-
-
-def _result_line(observation: Observation) -> str:
-    result = (
-        observation.result if observation.result is not None else "accessible"
-    )
-    return f"{observation.read.label()}: {result}\n"
-
-
-def report(observations: Sequence[Observation]) -> str:
-    if not observations:
-        return NO_SERVICE_SELECTED
-    return "".join(_result_line(observation) for observation in observations)
+def report(result: AccessError | None) -> str:
+    return f"issues: {result if result is not None else 'accessible'}\n"
 
 
 READ_FAILURES: FrozenOrderedDict[AccessError, ReadFailure] = FrozenOrderedDict([

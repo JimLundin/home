@@ -7,9 +7,6 @@ from pathlib import Path
 from typing import Annotated, Literal
 lazy from collections.abc import Mapping
 
-from cryptography.exceptions import UnsupportedAlgorithm
-from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
-from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from pydantic import BaseModel, Field
 
 from home.core.backend.root import CredentialRef, Selection
@@ -18,19 +15,13 @@ from home.core.decoding import Invalid, TomlValue, decode_toml, validate
 from home.core.github.access import (
     AccessError,
     Repository,
-    TokenKind,
     account,
     repository_parse,
     validate_bearer,
 )
 from home.core.github.number import ADAPTER
 from home.core.refusal import Refused
-from home.shell.github.client import (
-    AUTHORITY,
-    Client,
-    installation_transport,
-    token_transport,
-)
+from home.shell.github.client import AUTHORITY, Client, token_transport
 
 STORE_FILE = "project-credentials.toml"
 
@@ -40,40 +31,10 @@ PRIVATE_MODE_BITS = 0o077
 
 DATA_FOLDER = "conductor"
 
-type Identifier = Annotated[int, Field(gt=0, le=U64_MAX)]
 
-
-class FineGrained(BaseModel, frozen=True, extra="forbid"):
-    kind: Literal["fine_grained"]
+class Token(BaseModel, frozen=True, extra="forbid"):
+    kind: Literal["fine_grained", "classic", "oauth"]
     token: str = Field(repr=False)
-
-
-class Classic(BaseModel, frozen=True, extra="forbid"):
-    kind: Literal["classic"]
-    token: str = Field(repr=False)
-
-
-class OAuth(BaseModel, frozen=True, extra="forbid"):
-    kind: Literal["oauth"]
-    token: str = Field(repr=False)
-
-
-class Installation(BaseModel, frozen=True, extra="forbid"):
-    kind: Literal["installation"]
-    app_id: Identifier
-    installation_id: Identifier
-    private_key: str = Field(repr=False)
-
-
-class SshAgent(BaseModel, frozen=True, extra="forbid"):
-    kind: Literal["ssh_agent"]
-    host_key: str
-
-
-type Source = Annotated[
-    FineGrained | Classic | OAuth | Installation | SshAgent,
-    Field(discriminator="kind"),
-]
 
 
 class Entry(BaseModel, frozen=True, extra="forbid"):
@@ -81,7 +42,7 @@ class Entry(BaseModel, frozen=True, extra="forbid"):
     account: str | None = None
     expires_unix: Annotated[int, Field(ge=0, le=U64_MAX)] | None = None
     write_issues: bool = False
-    source: Source
+    source: Token
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,49 +129,13 @@ def validate_binding(entry: Entry, now: int) -> AccessError | None:
     return _bound_to(entry)
 
 
-def _rsa_key(pem: str) -> bool:
-    try:
-        key = load_pem_private_key(pem.encode(), None)
-    except ValueError, TypeError, UnsupportedAlgorithm:
-        return False
-    return isinstance(key, RSAPrivateKey)
-
-
-def _installation_client(
-    repository: Repository, source: Installation, endpoint: str, *, writes: bool
-) -> Client | AccessError:
-    if not _rsa_key(source.private_key):
-        return AccessError.INVALID_CONFIGURATION
-    transport = installation_transport(
-        endpoint,
-        source.app_id,
-        source.installation_id,
-        source.private_key,
-        repository,
-    )
-    return Client(repository, transport, TokenKind.INSTALLATION, writes)
-
-
 def _client(
-    repository: Repository, source: Source, endpoint: str, *, writes: bool
+    repository: Repository, source: Token, endpoint: str, *, writes: bool
 ) -> Client | AccessError:
-    match source:
-        case FineGrained(token=token):
-            kind = TokenKind.FINE_GRAINED
-        case Classic(token=token):
-            kind = TokenKind.CLASSIC
-        case OAuth(token=token):
-            kind = TokenKind.OAUTH
-        case Installation():
-            return _installation_client(
-                repository, source, endpoint, writes=writes
-            )
-        case SshAgent():
-            return AccessError.INVALID_CONFIGURATION
-    invalid = validate_bearer(token)
+    invalid = validate_bearer(source.token)
     if invalid is not None:
         return invalid
-    return Client(repository, token_transport(endpoint, token), kind, writes)
+    return Client(repository, token_transport(endpoint, source.token), writes)
 
 
 def _current(host: HostCredentials, key: str) -> Entry | AccessError:
@@ -287,7 +212,7 @@ def connect_board(
 ) -> Client | AccessError:
     entry = _board_entry(host, repository)
     match entry:
-        case Entry(source=Classic() | OAuth()):
+        case Entry(source=Token(kind="classic" | "oauth")):
             return _client(
                 repository, entry.source, host.endpoint, writes=False
             )

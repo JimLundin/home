@@ -11,7 +11,7 @@ from home.core.github.canvas import canvas_marked
 from home.core.github.log import Posted
 from home.core.github.native import u64_read
 from home.core.github.number import issue_number_read
-from home.core.github.routes import address_number, address_of, issues_route
+from home.core.github.routes import address_of, issues_route
 from home.core.issue.comment import (
     Comment,
     CommentCreate,
@@ -140,9 +140,7 @@ def _listed(client: Client, issue: IssueId) -> Sequence[Wire] | ReadFailure:
     address = address_of(issue)
     if isinstance(address, ReadFailure):
         return address
-    route = (
-        f"{issues_route(client.repository)}/{address_number(address)}/comments"
-    )
+    route = f"{issues_route(client.repository)}/{address}/comments"
     return pages(client, route, NO_PARAMETERS, COMMENTS)
 
 
@@ -207,7 +205,7 @@ def send(
     address = address_of(issue)
     if isinstance(address, ReadFailure):
         return SendRejected(address)
-    match _request(client, address_number(address), write):
+    match _request(client, address, write):
         case Request() as request:
             return _sent(client, request)
         case failure:

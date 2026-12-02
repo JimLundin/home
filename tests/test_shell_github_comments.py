@@ -12,7 +12,7 @@ from home.core.canvas.root import (
     canvas_new,
 )
 from home.core.clock import UnixMillis
-from home.core.github.access import AccessError, Repository, TokenKind
+from home.core.github.access import AccessError, Repository
 from home.core.github.canvas import canvas_comment
 from home.core.github.log import Posted
 from home.core.issue.comment import (
@@ -70,7 +70,7 @@ def _client(
     script: Mapping[str, Sequence[Response | AccessError]],
 ) -> tuple[Client, ScriptedTransport]:
     transport = scripted(script)
-    return Client(WORK, transport, TokenKind.FINE_GRAINED), transport
+    return Client(WORK, transport), transport
 
 
 def _bodies(transport: ScriptedTransport) -> list[str | None]:

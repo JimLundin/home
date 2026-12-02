@@ -15,7 +15,7 @@ from home.core.canvas.root import (
 )
 from home.core.canvas.stray import Held, Stray, StrayReason
 from home.core.clock import UnixMillis
-from home.core.github.access import AccessError, Repository, TokenKind
+from home.core.github.access import AccessError, Repository
 from home.core.github.canvas import LIMIT, Found, canvas_comment
 from home.core.ids import ProjectId
 from home.core.issue_ids import IssueId
@@ -84,7 +84,7 @@ def _client(
     script: Mapping[str, Sequence[Response | AccessError]],
 ) -> tuple[Client, ScriptedTransport]:
     transport = scripted(script)
-    return Client(WORK, transport, TokenKind.FINE_GRAINED), transport
+    return Client(WORK, transport), transport
 
 
 def _held(found: Held[Found] | Refused) -> Held[Found]:

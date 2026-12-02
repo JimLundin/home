@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 
 from ordered import FrozenList
 
-from home.core.github.access import AccessError, Repository, TokenKind
+from home.core.github.access import AccessError, Repository
 from home.core.issue.comment import SendInvalid, SendRejected, SendUnknown
 from home.core.issue.tracking import ReadFailure
 from home.core.milestone.root import (
@@ -62,7 +62,7 @@ class Bodied:
 def _client(
     replies: Mapping[str, Response | AccessError], *, writes: bool = True
 ) -> Client:
-    return Client(WORK, Bodied(replies), TokenKind.CLASSIC, writes)
+    return Client(WORK, Bodied(replies), writes)
 
 
 def _native(

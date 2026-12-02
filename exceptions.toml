@@ -239,11 +239,6 @@ rule = "unused"
 names = ["FooterDocument.operation"]
 reason = "footers written before the operation journal was dropped still carry the key, and the model forbids unknown keys"
 [[exception]]
-path = "src/home/shell/credentials.py"
-rule = "unused"
-names = ["SshAgent.host_key"]
-reason = "the field is read from project-credentials.toml, whose models forbid unknown keys"
-[[exception]]
 path = "src/home/shell/github/client.py"
 rule = "unused"
 names = ["Requester.request.params"]

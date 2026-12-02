@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 from pydantic import BaseModel, Field
 
 from home.core.github.number import issue_number
-from home.core.github.routes import issues_route, verify_record
+from home.core.github.routes import issues_route
 from home.core.issue.comment import SendUnknown
 from home.core.issue.tracking import ReadFailure
 from home.core.issue_ids import IssueId
@@ -22,27 +22,18 @@ class Create(BaseModel, frozen=True):
     issue_type: str | None = Field(serialization_alias="type")
 
 
-def identified(tracker: Tracker, returned: Returned) -> IssueId | ReadFailure:
-    unverified = verify_record(
-        tracker.issues.repository,
-        tracker.endpoint,
-        returned.repository_url,
-        returned.url,
-        returned.number,
-    )
-    if unverified is not None:
-        return unverified
+def identified(returned: Returned) -> IssueId | ReadFailure:
     number = issue_number(returned.number)
     if number is None:
         return ReadFailure.INVALID_RESPONSE
     return IssueId(str(number))
 
 
-def _created(tracker: Tracker, reply: Response) -> IssueId | SendFailure:
+def _created(reply: Response) -> IssueId | SendFailure:
     returned = decoded(reply, ISSUE)
     if isinstance(returned, AccessError):
         return SendUnknown()
-    named = identified(tracker, returned)
+    named = identified(returned)
     return named if isinstance(named, IssueId) else SendUnknown()
 
 
@@ -60,4 +51,4 @@ def open_issue(tracker: Tracker, create: IssueCreate) -> IssueId | SendFailure:
     reply = sent(
         tracker.issues, "POST", issues_route(tracker.issues.repository), body
     )
-    return _created(tracker, reply) if isinstance(reply, Response) else reply
+    return _created(reply) if isinstance(reply, Response) else reply

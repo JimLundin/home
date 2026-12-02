@@ -7,7 +7,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from home.core.backend.root import CredentialRef, Selection
 from home.core.flow.root import load
 from home.core.flow.vocabulary import Flow
-from home.core.github.access import AccessError, Repository, TokenKind
+from home.core.github.access import AccessError, Repository
 from home.core.github.board import (
     Held,
     StatusField,
@@ -71,7 +71,6 @@ def _client(
         Scripted(
             FakeTransport(rest), FrozenOrderedDict(graphql_replies.items())
         ),
-        TokenKind.CLASSIC,
     )
 
 

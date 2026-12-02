@@ -14,12 +14,6 @@ from home.core.refusal import Refused
 lazy from home.core.flow.vocabulary import Relation
 lazy from home.core.github.mapping.read import Reading
 
-SUB_ISSUES = 100
-
-LEVELS = 8
-
-DEPENDENCIES = 50
-
 NATIVE_RELATIONS = (PARENT, BLOCKED_BY)
 
 
@@ -88,19 +82,6 @@ class Step:
 class Plan:
     changes: FrozenList[Change]
     footer: Step | None
-
-
-@dataclass(frozen=True, slots=True)
-class Parent:
-    at: Native
-    sub_issues: int
-    ancestors: int
-
-
-@dataclass(frozen=True, slots=True)
-class Nested:
-    at: Native
-    sub_issues: int | None
 
 
 def effect(change: Change) -> str:
@@ -181,11 +162,6 @@ def _blocker_changes(
     here = [
         number for edge in read if (number := _here_number(edge)) is not None
     ]
-    elsewhere = len(read) - len(here)
-    if len(wanted) + elsewhere > DEPENDENCIES:
-        return Unheld(
-            f"an issue can be blocked by at most {DEPENDENCIES} issues"
-        )
     return FrozenList([
         *(BlockChange(number) for number in wanted if number not in here),
         *(UnblockChange(number) for number in here if number not in wanted),
@@ -314,23 +290,3 @@ def steps(
     if plan.footer is not None:
         built.append(plan.footer)
     return FrozenList(built)
-
-
-def adoptable(parent: Parent, height: int) -> Unheld | None:
-    if parent.sub_issues >= SUB_ISSUES:
-        return Unheld(f"issue {parent.at} already has {SUB_ISSUES} sub-issues")
-    if parent.ancestors + 1 + height > LEVELS:
-        return Unheld(f"sub-issues nest at most {LEVELS} levels deep")
-    return None
-
-
-def deeper(height: int, level: FrozenList[Nested]) -> FrozenList[Native] | None:
-    if not level or height > LEVELS:
-        return None
-    return FrozenList(child.at for child in level if child.sub_issues != 0)
-
-
-def blockable(blocker: int, blocking: int) -> Unheld | None:
-    if blocking >= DEPENDENCIES:
-        return Unheld(f"issue {blocker} already blocks {DEPENDENCIES} issues")
-    return None
