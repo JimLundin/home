@@ -1,0 +1,87 @@
+from ordered import FrozenList
+
+from home.core.flow.given import Listed
+from home.core.flow.snapshot import Snapshot, named
+from home.core.github.access import AccessError, read_failure, repositories_of
+from home.core.github.mapping.read import Reading
+from home.core.github.mapping.root import TrackerMapping, selected
+from home.core.issue.tracking import ReadFailure
+from home.core.refusal import Refused
+from home.core.tracker import Unread
+from home.shell.credentials import HostCredentials, connect, connect_board
+from home.shell.github import issues
+from home.shell.github.issues import Tracker
+lazy from home.core.issue.observation import Observation
+lazy from home.core.project import Project
+
+
+def _refused(name: str, reason: object) -> Refused:
+    return Refused(f"the tracker of {name}: {reason}")
+
+
+def _access(name: str, error: AccessError) -> Refused:
+    return _refused(name, read_failure(error))
+
+
+def _built(
+    home: Snapshot,
+    host: HostCredentials,
+    project: Project,
+    mapped: TrackerMapping,
+) -> Tracker | Refused:
+    board = mapped.selection.board
+    if board is None:
+        return _refused(
+            project.name,
+            f"it has no board; `home project board {project.name}` makes one",
+        )
+    client = connect(host, mapped.selection)
+    if isinstance(client, AccessError):
+        return _access(project.name, client)
+    boards = connect_board(host, client.repository)
+    if isinstance(boards, AccessError):
+        return _access(project.name, boards)
+    reading = Reading(
+        mapped.flow,
+        mapped.mapping,
+        home.ids,
+        repositories_of(home.listing.projects),
+        project.key,
+    )
+    return Tracker(client, boards, board, reading, host.endpoint)
+
+
+def connected(
+    home: Snapshot, host: HostCredentials, project: Project
+) -> Tracker | Refused:
+    chosen = selected(home, project.name)
+    if isinstance(chosen, Refused):
+        return chosen
+    if chosen.tracker is None:
+        return Refused(Unread.UNTRACKED.said(named(home, project.key), ""))
+    return _built(home, host, project, chosen.tracker)
+
+
+def _listing(
+    home: Snapshot, host: HostCredentials, project: Project
+) -> FrozenList[Observation] | Refused:
+    tracker = connected(home, host, project)
+    if isinstance(tracker, Refused):
+        return tracker
+    found = issues.listing(tracker)
+    if isinstance(found, ReadFailure):
+        return _refused(project.name, found)
+    return found
+
+
+def cataloged(
+    home: Snapshot, host: HostCredentials
+) -> tuple[Snapshot, FrozenList[Listed]]:
+    held = home
+    listed: list[Listed] = []
+    for project in home.listing.projects:
+        if project.key in home.ids.tracked:
+            found = _listing(home, host, project)
+            held = held.cataloged(project.key, found)
+            listed.append(Listed(project.key, found))
+    return held, FrozenList(listed)
