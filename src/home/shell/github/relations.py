@@ -1,11 +1,11 @@
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import Literal
 lazy from collections.abc import Mapping
 
 from ordered import FrozenList, FrozenOrderedDict
 from pydantic import BaseModel, TypeAdapter
 
+from home.core.clock import U64_MAX
 from home.core.github.access import AccessError, read_failure
 from home.core.github.mapping.relate import (
     LEVELS,
@@ -41,7 +41,7 @@ from home.core.github.routes import (
     sub_issues_route,
 )
 from home.core.issue.comment import SendRejected
-from home.core.issue.relation import RelationChange, Unheld
+from home.core.issue.relation import RelationChange, Unheld, Unrelatable
 from home.core.issue.tracking import ReadFailure
 from home.shell.github import issues
 from home.shell.github.client import Response, decoded, fetch, sent
@@ -49,8 +49,6 @@ lazy from home.core.github.native import Record
 lazy from home.core.issue.comment import SendFailure
 lazy from home.core.issue_ids import IssueId
 lazy from home.shell.github.issues import Tracker
-
-type Unrelatable = ReadFailure | Unheld
 
 
 class SubIssues(BaseModel, frozen=True):
@@ -85,12 +83,6 @@ class BodyText(BaseModel, frozen=True):
 LINKED = TypeAdapter(Linked)
 
 CHILDREN = TypeAdapter(Sequence[Linked])
-
-
-@dataclass(frozen=True, slots=True)
-class Relating:
-    revision: str
-    steps: FrozenList[Step]
 
 
 def _linked(tracker: Tracker, route: str) -> Linked | ReadFailure:
@@ -253,7 +245,7 @@ def _stepped(
     tracker: Tracker, number: int, record: Record, planned: Plan
 ) -> FrozenList[Step] | Unrelatable:
     child = record.locator.addresses.get("id", "")
-    if not child.isdecimal():
+    if not (child.isascii() and child.isdecimal() and int(child) <= U64_MAX):
         return ReadFailure.INVALID_RESPONSE
     identities = _identities(tracker, number, planned)
     if isinstance(identities, ReadFailure | Unheld):
@@ -264,7 +256,7 @@ def _stepped(
 
 def relating(
     tracker: Tracker, issue: IssueId, change: RelationChange
-) -> Relating | Unrelatable:
+) -> FrozenList[Step] | Unrelatable:
     current = issues.current(tracker, issue)
     if isinstance(current, ReadFailure):
         return current
@@ -277,10 +269,7 @@ def relating(
     planned = plan(tracker.reading, record, change)
     if isinstance(planned, Unheld):
         return planned
-    built = _stepped(tracker, address_number(address), record, planned)
-    if isinstance(built, ReadFailure | Unheld):
-        return built
-    return Relating(observed.revision, built)
+    return _stepped(tracker, address_number(address), record, planned)
 
 
 def _call(

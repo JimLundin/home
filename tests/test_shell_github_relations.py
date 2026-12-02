@@ -13,11 +13,10 @@ from home.core.github.mapping.relate import (
 )
 from home.core.github.native import Elsewhere, Here
 from home.core.issue.comment import SendInvalid, SendRejected
-from home.core.issue.relation import RelationChange, Unheld
+from home.core.issue.relation import RelationChange, Unheld, Unrelatable
 from home.core.issue.tracking import ReadFailure
 from home.core.issue_ids import IssueId, IssueKey
 from home.shell.github import relations
-from home.shell.github.relations import Relating
 from tests.fake_transport import reply
 from tests.github_mapping import HERE, OTHER
 from tests.shell_tracker import (
@@ -66,9 +65,9 @@ def _setting(relation: str, *targets: IssueKey) -> RelationChange:
     return RelationChange(relation, FrozenList(targets))
 
 
-def _steps(found: object) -> FrozenList[Step]:
-    assert isinstance(found, Relating)
-    return found.steps
+def _steps(found: FrozenList[Step] | Unrelatable) -> FrozenList[Step]:
+    assert isinstance(found, FrozenList)
+    return found
 
 
 def _script(
@@ -92,12 +91,10 @@ def test_setting_parent_to_an_issue_of_the_same_repository_adds_a_sub_issue() ->
         )
     )
     found = relations.relating(subject, SEEN, _setting("parent", _here(140)))
-    assert isinstance(found, Relating)
-    assert len(found.revision) == 64
-    assert found.steps == FrozenList([
+    assert found == FrozenList([
         Step("sub-issue of 140", Adopt(Here(140), 9146, replace=False))
     ])
-    assert relations.relate(subject, SEEN, next(iter(found.steps))) is None
+    assert relations.relate(subject, SEEN, next(iter(_steps(found)))) is None
     assert writes(transport) == [Write("POST", ADOPT, '{"sub_issue_id":9146}')]
 
 
@@ -403,12 +400,20 @@ def test_a_parent_kept_in_the_footer_moves_to_a_sub_issue_and_leaves_the_footer(
 
 
 def test_a_blocker_of_another_tracked_repository_stays_in_the_footer() -> None:
-    subject, _ = tracker(_script((f"GET {ISSUE}", _child())))
+    subject, transport = tracker(
+        _script((f"GET {ISSUE}", _child()), (f"PATCH {ISSUE}", one({})))
+    )
     target = IssueKey(OTHER, SEEN)
     found = relations.relating(subject, SEEN, _setting("blocked_by", target))
     (step,) = _steps(found)
-    assert isinstance(step.request, Body)
-    assert "[[relations.blocked_by]]" in step.request.text
+    footed = f'{PROSE}\n\n```project-data\nschema = 1\n\n[[relations.blocked_by]]\nid = "146"\nproject = "{OTHER}"\n```\n'
+    assert step.request == Body(footed)
+    assert relations.relate(subject, SEEN, step) is None
+    assert writes(transport) == [
+        Write(
+            "PATCH", ISSUE, json.dumps({"body": footed}, separators=(",", ":"))
+        )
+    ]
 
 
 def test_a_sub_issue_github_finds_invalid_is_invalid() -> None:

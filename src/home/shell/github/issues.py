@@ -414,7 +414,7 @@ def held_by(tracker: Tracker, node: str) -> Held | ReadFailure:
     )
     if isinstance(held, ReadFailure):
         return held
-    return next(iter(held))
+    return next(iter(held), Held())
 
 
 def _found(
