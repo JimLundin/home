@@ -1,11 +1,16 @@
 from dataclasses import dataclass
 from typing import override
 
+lazy from ordered import FrozenList
+
 from home.core.clock import U64_MAX
 from home.core.github.access import Repositories, Repository, repository_parse
 from home.core.github.number import IssueNumber, issue_number
 from home.core.issue_ids import IssueId, IssueKey
+lazy from home.core.clock import UnixMillis
 lazy from home.core.ids import ProjectId
+lazy from home.core.issue.native import NativeIssue
+lazy from home.core.issue.observation import Locator
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +33,16 @@ class Elsewhere:
 
 
 type Native = Here | Elsewhere
+
+
+@dataclass(frozen=True, slots=True)
+class Record:
+    id: IssueId
+    locator: Locator
+    created: UnixMillis
+    native: NativeIssue
+    parent: Native | None
+    blocked_by: FrozenList[Native] | None
 
 
 def _u64(text: str) -> int | None:

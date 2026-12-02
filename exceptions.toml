@@ -398,3 +398,28 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/core/flow/check.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/mapping/footer.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/mapping/milestone.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/mapping/root.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/mapping/footer.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas validate the project-data footer of an issue body at the TOML input boundary"
+
+[[exception]]
+path = "src/home/core/github/mapping/footer.py"
+rule = "PUR001:tomlkit"
+reason = "tomlkit serializes the in-memory project-data footer to TOML text without file I/O"
