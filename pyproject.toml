@@ -8,6 +8,7 @@ dependencies = [
     "ordered",
     "pydantic>=2.13",
     "pygit2>=1.19",
+    "tomlkit>=0.15.3",
 ]
 
 [project.scripts]

@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+import tomlkit
 from ordered import FrozenList, FrozenOrderedDict
 
 from home.core import layout
@@ -23,24 +24,6 @@ START = "<!-- repos:start"
 END = "<!-- repos:end -->"
 
 LOCAL_ONLY = "local only"
-
-BARE_CHARACTERS = (
-    "-_.:/ abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-)
-
-ESCAPES = FrozenOrderedDict({
-    "\b": "\\b",
-    "\t": "\\t",
-    "\n": "\\n",
-    "\f": "\\f",
-    "\r": "\\r",
-    '"': '\\"',
-    "\\": "\\\\",
-})
-
-LAST_CONTROL = 0x1F
-
-DELETE = 0x7F
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,41 +74,17 @@ def profiles(names: FrozenList[str]) -> FrozenList[str]:
     )
 
 
-def _is_control(char: str) -> bool:
-    return ord(char) <= LAST_CONTROL or ord(char) == DELETE
-
-
-def _escaped(text: str) -> str:
-    return "".join(
-        ESCAPES.get(char, f"\\u{ord(char):04X}" if _is_control(char) else char)
-        for char in text
-    )
-
-
-def _toml_string(text: str) -> str:
-    plain = not any(_is_control(char) and char != "\t" for char in text)
-    if all(char in BARE_CHARACTERS for char in text):
-        return f'"{text}"'
-    if plain and not any(char in text for char in '\\"'):
-        return f'"{_escaped(text)}"'
-    if plain and "'" not in text:
-        return f"'{text}'"
-    return f'"{_escaped(text)}"'
-
-
-def _toml_array(items: FrozenList[str]) -> str:
-    return "[" + ", ".join(_toml_string(item) for item in items) + "]"
-
-
 def _file_text(
     name: str, title: str, remote: str | None, root: str, names: FrozenList[str]
 ) -> str:
-    origin = f"remote = {_toml_string(remote)}\n" if remote is not None else ""
-    return (
-        f"name = {_toml_string(name)}\ntitle = {_toml_string(title)}\n"
-        f"{origin}root = {_toml_string(root)}\n"
-        f"profiles = {_toml_array(profiles(names))}\n"
-    )
+    origin = {"remote": remote} if remote is not None else {}
+    return tomlkit.dumps({
+        "name": name,
+        "title": title,
+        **origin,
+        "root": root,
+        "profiles": [*profiles(names)],
+    })
 
 
 def _slug(title: str) -> str:

@@ -53,6 +53,8 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/core/scan.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
 path = "src/home/core/canvas/root.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -96,3 +98,8 @@ reason = "pydantic_core builds the core schema of the ordered list and prints th
 path = "src/home/core/canvas/wire.py"
 rule = "PUR001:pydantic_core"
 reason = "pydantic_core builds the core schema of the ordered list and prints the JSON Schema; it does no I/O"
+
+[[exception]]
+path = "src/home/core/scan.py"
+rule = "PUR001:tomlkit"
+reason = "tomlkit serializes an in-memory project table to TOML text without file I/O"

@@ -140,17 +140,12 @@ def test_scan_writes_an_empty_profile_list_and_no_remote_when_there_is_none() ->
     )
 
 
-def test_scan_quotes_titles_the_way_toml_does() -> None:
-    literal = registered(new(repository('apps/say "hi"', OTHER), (), 1))
-    assert "title = 'say \"hi\"'\n" in literal
-    both = registered(new(repository('apps/it\'s "x"', OTHER), (), 1))
-    assert 'title = "it\'s \\"x\\""\n' in both
-    assert 'name = "it-s--x-"\n' in both
-
-
-def test_scan_escapes_control_characters_in_titles() -> None:
-    text = registered(new(repository("apps/a\tb\x01", OTHER), (), 1))
-    assert 'title = "a\\tb\\u0001"\n' in text
+def test_scan_writes_titles_as_toml_strings_that_read_back() -> None:
+    quoted = registered(new(repository('apps/it\'s "x"', OTHER), (), 1))
+    assert 'title = "it\'s \\"x\\""\n' in quoted
+    assert 'name = "it-s--x-"\n' in quoted
+    control = registered(new(repository("apps/a\tb\x01", OTHER), (), 1))
+    assert 'title = "a\\tb\\u0001"\n' in control
 
 
 def test_scan_names_the_home_after_its_folder() -> None:
