@@ -7,6 +7,7 @@ lazy import pytest
 from home.core.backend.root import Selection
 from home.core.github.access import AccessError, Repository
 from home.core.refusal import Refused
+from home.core.scan import NOT_GITHUB, Tracker
 from home.shell import credentials
 from home.shell.credentials import HostCredentials
 from home.shell.github.client import Client
@@ -281,3 +282,34 @@ def test_no_home_at_all_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     assert credentials.data_dir(None, {}) == Refused(
         "no home directory to put the data dir in"
     )
+
+
+def test_a_github_remote_is_tracked_with_the_credential_bound_to_it(
+    tmp_path: Path,
+) -> None:
+    _ = _store(tmp_path, WORK)
+    remote = "git@github.com:Owner/Work.git"
+    assert credentials.tracking(tmp_path, remote) == Tracker(
+        "Owner/Work", "host/work"
+    )
+    assert credentials.tracking(tmp_path, "https://github.com/owner/other") == (
+        Refused("no credential for owner/other")
+    )
+    assert credentials.tracking(
+        tmp_path, "https://example.test/owner/work"
+    ) == (NOT_GITHUB)
+    assert credentials.tracking(tmp_path, None) == NOT_GITHUB
+
+
+def test_a_missing_store_or_data_dir_says_why_nothing_is_tracked(
+    tmp_path: Path,
+) -> None:
+    remote = "https://github.com/owner/work"
+    assert credentials.tracking(tmp_path, remote) == Refused(
+        "no credential for owner/work"
+    )
+    assert credentials.tracking(Refused("no data dir"), remote) == Refused(
+        "no data dir"
+    )
+    _ = _store(tmp_path, "not = [toml", 0o600)
+    assert isinstance(credentials.tracking(tmp_path, remote), Refused)

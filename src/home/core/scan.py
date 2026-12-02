@@ -5,6 +5,7 @@ from ordered import FrozenList
 
 from home.core import layout
 from home.core.checkout import is_checkout
+from home.core.github.number import ADAPTER
 from home.core.ids import ProjectId, mint
 from home.core.project import Project, listed
 from home.core.refusal import Refused
@@ -19,11 +20,20 @@ END = "<!-- repos:end -->"
 
 LOCAL_ONLY = "local only"
 
+NOT_GITHUB = Refused("not a github.com remote")
+
+
+@dataclass(frozen=True, slots=True)
+class Tracker:
+    resource: str
+    credential: str
+
 
 @dataclass(frozen=True, slots=True)
 class New:
     probe: Probe
     draws: FrozenList[int]
+    tracker: Tracker | Refused = NOT_GITHUB
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,10 +46,19 @@ class Scanning:
 
 
 @dataclass(frozen=True, slots=True)
+class Registered:
+    key: str
+    table: str
+    said: str
+    tracker: Tracker | Refused
+
+
+@dataclass(frozen=True, slots=True)
 class Scan:
-    projects: FrozenList[tuple[str, str]]
+    projects: FrozenList[Registered]
     doc: str | None
     said: str
+    names: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +66,7 @@ class _Added:
     project: Project
     table: str
     path: str
+    tracker: Tracker | Refused
 
 
 def unmatched(
@@ -59,9 +79,28 @@ def unmatched(
     )
 
 
-def _file_text(name: str, title: str, remote: str | None, root: str) -> str:
+def _file(
+    name: str,
+    title: str,
+    remote: str | None,
+    root: str,
+    tracker: Tracker | Refused,
+) -> dict[str, object]:
     origin = {"remote": remote} if remote is not None else {}
-    return tomlkit.dumps({"name": name, "title": title, **origin, "root": root})
+    backends = (
+        {
+            "backends": {
+                "tracker": {
+                    "adapter": ADAPTER,
+                    "resource": tracker.resource,
+                    "credential": tracker.credential,
+                }
+            }
+        }
+        if isinstance(tracker, Tracker)
+        else {}
+    )
+    return {"name": name, "title": title, **origin, "root": root, **backends}
 
 
 def _slug(title: str) -> str:
@@ -78,18 +117,23 @@ def _title(home: str, path: str) -> str:
     return last
 
 
-def _described(home: str, probe: Probe, key: ProjectId) -> _Added | Refused:
+def _described(home: str, new: New, key: ProjectId) -> _Added | Refused:
+    probe = new.probe
     title = _title(home, probe.path)
-    text = _file_text(
-        _slug(title), title, probe.remote, "".join(probe.roots[-1:])
+    file = _file(
+        _slug(title),
+        title,
+        probe.remote,
+        "".join(probe.roots[-1:]),
+        new.tracker,
     )
-    listing = listed(f"[{layout.PROJECTS}.{key}]\n{text}")
+    listing = listed(tomlkit.dumps({layout.PROJECTS: {str(key): file}}))
     project = next(iter(listing.projects), None)
     if project is None:
         why = next(iter(listing.problems), "")
         heading = layout.project(str(key))
         return Refused(f"{probe.path}: {why.removeprefix(f'{heading}: ')}")
-    return _Added(project, text, probe.path)
+    return _Added(project, tomlkit.dumps(file), probe.path, new.tracker)
 
 
 def _by_name(projects: FrozenList[Project]) -> FrozenList[Project]:
@@ -143,27 +187,25 @@ def _register(
         if key is None:
             return Refused(f"no fresh project id for {repository.probe.path}")
         taken.append(key)
-        described = _described(home, repository.probe, key)
+        described = _described(home, repository, key)
         if isinstance(described, Refused):
             return described
         added.append(described)
     return FrozenList(added)
 
 
-def _said(
-    added: FrozenList[_Added],
-    rewritten: str | Refused,
-    everything: FrozenList[Project],
-) -> str:
-    registered = "".join(
-        f"added {each.project.name} as {layout.project(str(each.project.key))} from {each.path}\n"
-        for each in added
-    )
-    failed = (
+def _added_line(each: _Added) -> str:
+    return f"added {each.project.name} as {layout.project(str(each.project.key))} from {each.path}\n"
+
+
+def _said(rewritten: str | Refused) -> str:
+    return (
         f"{DOC}: {rewritten.reason}\n" if isinstance(rewritten, Refused) else ""
     )
-    names = "".join(f"{project.name}\n" for project in _by_name(everything))
-    return registered + failed + names
+
+
+def _names(everything: FrozenList[Project]) -> str:
+    return "".join(f"{project.name}\n" for project in _by_name(everything))
 
 
 def scan(scanning: Scanning) -> Scan | Refused:
@@ -189,7 +231,16 @@ def scan(scanning: Scanning) -> Scan | Refused:
         else scanning.doc
     )
     return Scan(
-        FrozenList((str(each.project.key), each.table) for each in added),
+        FrozenList(
+            Registered(
+                str(each.project.key),
+                each.table,
+                _added_line(each),
+                each.tracker,
+            )
+            for each in added
+        ),
         rewritten if isinstance(rewritten, str) else None,
-        _said(added, rewritten, everything),
+        _said(rewritten),
+        _names(everything),
     )

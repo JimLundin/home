@@ -5,7 +5,6 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core import layout
 from home.core.flow.vocabulary import Colour, FieldTypeEnum, Flow, Status
 from home.core.github.access import AccessError, ascii_lower
 from home.core.issue.model import STAGE as STAGE_NAME
@@ -130,15 +129,6 @@ class FieldPlan:
     name: str
     sync: Sync
     write: FieldWrite
-
-
-@dataclass(frozen=True, slots=True)
-class SetUp:
-    created: str | None
-    view: View
-    sync: Sync
-    fields: FrozenList[FieldPlan]
-    added: int
 
 
 def field_of(name: str) -> str | None:
@@ -359,30 +349,7 @@ def workflow_report(url: str, workflows: Sequence[Workflow]) -> str:
     )
 
 
-def _options_lines(label: str, sync: Sync) -> str:
-    names = ", ".join(option.name for option in sync.options)
-    said = f"{label} options: {names}\n"
-    if sync.removed:
-        said += f"removed {label} options: {', '.join(sync.removed)}\n"
-    return said
-
-
-def set_up_report(set_up: SetUp) -> str:
-    said = ""
-    if set_up.created is not None:
-        said += f"created board {set_up.created} and wrote its id to {layout.HOME_FILE}\n"
-    said += f"board: {set_up.view.url}\n"
-    said += _options_lines("status", set_up.sync)
-    said += "".join(
-        _options_lines(plan.name, plan.sync) for plan in set_up.fields
-    )
-    said += f"added {set_up.added} open issues\n"
-    return said + workflow_report(set_up.view.url, set_up.view.workflows)
-
-
-def access_report(
-    project: str, viewed: View | AccessError | None
-) -> tuple[str, bool]:
+def access_report(viewed: View | AccessError | None) -> tuple[str, bool]:
     match viewed:
         case View(url=url, workflows=workflows):
             return (
@@ -390,10 +357,7 @@ def access_report(
                 False,
             )
         case None:
-            return (
-                f"board: none yet; `home project board {project}` creates it\n",
-                False,
-            )
+            return ("board: none yet\n", False)
         case AccessError():
             return f"board: {viewed}\n", True
 

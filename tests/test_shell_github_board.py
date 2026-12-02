@@ -480,7 +480,7 @@ def _line(
     data: Path, board_id: str | None, resource: str = "owner/work"
 ) -> tuple[str, bool]:
     return board.access_line(
-        HostCredentials(data, NOW), "work", _selection(board_id, resource)
+        HostCredentials(data, NOW), _selection(board_id, resource)
     )
 
 
@@ -490,10 +490,7 @@ def test_access_says_a_project_has_no_board_yet_without_asking_github(
     path = tmp_path / "project-credentials.toml"
     _ = path.write_text(STORE, "utf-8")
     path.chmod(0o600)
-    assert _line(tmp_path, None) == (
-        "board: none yet; `home project board work` creates it\n",
-        False,
-    )
+    assert _line(tmp_path, None) == ("board: none yet\n", False)
 
 
 def test_access_names_why_a_board_cannot_be_reached(tmp_path: Path) -> None:

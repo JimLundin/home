@@ -25,7 +25,7 @@ home issue list my-project
 home project access my-project
 ```
 
-Running `home` without arguments prints the command list from a home checkout. The [flow fixture](tests/fixtures/flow.toml) shows the tables a home can use to define its issue flow.
+Run `home init` in the folder that becomes the home. It writes `home.toml` with a [starter flow](src/home/starter.toml) and a project for each repository below the folder, and gives each GitHub repository whose credential is in the host data dir its tracker and board. `home repos scan` does the same for repositories added later. Running `home` without arguments prints the command list from a home checkout.
 
 ## GitHub credentials
 

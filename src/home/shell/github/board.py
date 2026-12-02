@@ -515,6 +515,6 @@ def viewed(
 
 
 def access_line(
-    host: HostCredentials, project: str, selection: Selection
+    host: HostCredentials, selection: Selection
 ) -> tuple[str, bool]:
-    return access_report(project, viewed(host, selection))
+    return access_report(viewed(host, selection))

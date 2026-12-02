@@ -1,6 +1,6 @@
 # Home glossary
 
-**Home checkout.** A Git checkout containing `home.toml`. The file defines projects and their default issue flow. The checkout holds no issues.
+**Home checkout.** A Git checkout containing `home.toml`, started by `home init`. The file defines projects and their default issue flow. The checkout holds no issues.
 
 **Project.** An entry in `home.toml` with a stable project ID and a name used in CLI commands. Its configured root commit identifies its Git history across checkouts.
 

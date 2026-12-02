@@ -15,11 +15,13 @@ from home.core.github.access import (
     AccessError,
     Repository,
     account,
+    github_repository,
     repository_parse,
     validate_bearer,
 )
 from home.core.github.number import ADAPTER
 from home.core.refusal import Refused
+from home.core.scan import NOT_GITHUB, Tracker
 from home.shell.github.client import AUTHORITY, Client, token_transport
 lazy from home.core.backend.root import Selection
 
@@ -109,6 +111,38 @@ def stored(data: Path, key: str) -> Entry | AccessError:
             return entries
         case _:
             return _entry(entries, key)
+
+
+def _names(value: TomlValue | None, repository: Repository) -> bool:
+    entry = validate(value, Entry)
+    return (
+        isinstance(entry, Entry)
+        and entry.repository is not None
+        and repository.matches(entry.repository)
+    )
+
+
+def tracking(data: Path | Refused, remote: str | None) -> Tracker | Refused:
+    repository = github_repository(remote) if remote is not None else None
+    if repository is None:
+        return NOT_GITHUB
+    if isinstance(data, Refused):
+        return data
+    text = _read_store(data)
+    entries = _entries(text) if isinstance(text, str) else text
+    if isinstance(entries, AccessError):
+        return Refused(
+            f"no credential for {repository}"
+            if entries is AccessError.CREDENTIAL_MISSING
+            else str(entries)
+        )
+    key = next(
+        (key for key, value in entries.items() if _names(value, repository)),
+        None,
+    )
+    if key is None:
+        return Refused(f"no credential for {repository}")
+    return Tracker(str(repository), key)
 
 
 def _bound_to(entry: Entry) -> AccessError | None:

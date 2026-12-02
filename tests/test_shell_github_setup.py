@@ -8,6 +8,7 @@ from pydantic import BaseModel, JsonValue, TypeAdapter
 from home.core.configuration import Configuration as HomeConfiguration
 from home.core.configuration import read
 from home.core.flow.vocabulary import Flow
+from home.core.github.board import View
 from home.core.github.configuration import Configuration, load
 from home.core.github.mapping.root import Selected, TrackerMapping
 from home.core.project import listed
@@ -195,9 +196,7 @@ def test_a_tracker_written_as_an_inline_table_gets_the_new_boards_id(
         said = setup.board(
             root, _selected(root), _host(tmp_path, listening.endpoint)
         )
-    assert isinstance(said, tuple)
-    _, code = said
-    assert code == 0
+    assert isinstance(said, View)
     assert _recorded_board(root) == "PVT_new"
 
 
@@ -211,9 +210,8 @@ def test_a_project_without_a_board_gets_one_named_after_its_title_with_its_statu
         )
         arrived = received(listening)
     sent = _variables(arrived)
-    assert isinstance(said, tuple)
-    report, code = said
-    assert code == 0
+    assert isinstance(said, View)
+    assert said.url == URL
     created, viewed, status, *rest = sent
     stage, priority, added = rest
     assert created == {
@@ -247,16 +245,6 @@ def test_a_project_without_a_board_gets_one_named_after_its_title_with_its_statu
         ],
     }
     assert added == {"board": "PVT_new", "c0": "I_one", "c1": "I_three"}
-    assert (
-        "Stage options: intake, shape, spec, slice, build, review, land"
-        in report
-    )
-    assert "added 2 open issues" in report
-    assert (
-        f"board workflow Item reopened is off; turn it on at {URL}/workflows"
-        in report
-    )
-    assert "created board PVT_new and wrote its id to home.toml" in report
     assert _recorded_board(root) == "PVT_new"
 
 
@@ -277,8 +265,7 @@ def test_after_a_status_is_added_the_sync_adds_its_option_and_sends_every_existi
             root, _selected(root), _host(tmp_path, listening.endpoint)
         )
         _, status, *_ = _variables(received(listening))
-    assert isinstance(said, tuple)
-    report, _ = said
+    assert isinstance(said, View)
     assert status.get("options") == [
         _option("o1", "open", "GRAY", "idle"),
         _option(None, "ready", "BLUE", "startable"),
@@ -288,7 +275,6 @@ def test_after_a_status_is_added_the_sync_adds_its_option_and_sends_every_existi
         _option("o6", "dropped", "GRAY", "dropped"),
     ]
     assert (root / "home.toml").read_text() == before
-    assert "created board" not in report
 
 
 def test_a_project_whose_tracker_names_a_board_gets_no_new_board_and_keeps_its_option_ids(
@@ -319,8 +305,7 @@ def test_a_project_whose_tracker_names_a_board_gets_no_new_board_and_keeps_its_o
             root, _selected(root), _host(tmp_path, listening.endpoint)
         )
         viewed, status, *_ = _variables(received(listening))
-    assert isinstance(said, tuple)
-    report, _ = said
+    assert isinstance(said, View)
     assert viewed == {"board": "PVT_adopted"}
     assert status.get("options") == [
         _option("7788d3c8", "backlog", "GRAY", "Awaiting scope"),
@@ -330,8 +315,6 @@ def test_a_project_whose_tracker_names_a_board_gets_no_new_board_and_keeps_its_o
         _option("1810ab04", "done", "GREEN", "Closed"),
         _option(None, "not-planned", "GRAY", "dropped"),
     ]
-    assert "removed status options: Blocked" in report
-    assert "board workflow" not in report
 
 
 def test_a_missing_credential_refuses_the_board_set_up_and_names_the_step(
@@ -435,9 +418,7 @@ def test_access_to_a_tracker_without_a_board_reports_none_yet_and_skips_issue_ty
         report, code = setup.access(
             _selected(root), _host(tmp_path, listening.endpoint)
         )
-    assert report == (
-        "issues: accessible\nboard: none yet; `home project board work` creates it\n"
-    )
+    assert report == ("issues: accessible\nboard: none yet\n")
     assert code == 0
 
 

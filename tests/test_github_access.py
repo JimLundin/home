@@ -7,6 +7,7 @@ from home.core.github.access import (
     Repository,
     access_response,
     account,
+    github_repository,
     read_failure,
     report,
     repositories_of,
@@ -183,3 +184,19 @@ def test_a_send_failure_is_invalid_rejected_or_unknown_by_status() -> None:
     )
     assert send_failure(500, error) == SendUnknown()
     assert send_failure(None, error) == SendUnknown()
+
+
+def test_only_a_github_com_remote_names_a_repository() -> None:
+    for remote in (
+        "https://github.com/owner/work.git",
+        "git@GitHub.com:owner/work",
+        "ssh://git@github.com/owner/work/",
+    ):
+        assert github_repository(remote) == Repository("owner", "work"), remote
+    for remote in (
+        "https://example.test/owner/work",
+        "https://github.com/owner",
+        "https://github.com/owner/work/extra",
+        "/srv/owner/work",
+    ):
+        assert github_repository(remote) is None, remote

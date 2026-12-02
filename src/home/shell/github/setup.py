@@ -14,12 +14,10 @@ from home.core.github.board import (
     FieldCreate,
     FieldPlan,
     FieldUpdate,
-    SetUp,
     Sync,
     View,
     board_entry,
     field_plans,
-    set_up_report,
     synced,
     types_report,
     wanted_statuses,
@@ -64,9 +62,9 @@ def _types_line(
 
 
 def _tracker_lines(
-    host: HostCredentials, name: str, tracker: TrackerMapping
+    host: HostCredentials, tracker: TrackerMapping
 ) -> tuple[str, bool]:
-    line, refused = hosted.access_line(host, name, tracker.selection)
+    line, refused = hosted.access_line(host, tracker.selection)
     if tracker.selection.board is None:
         return line, refused
     types, types_refused = _types_line(host, tracker)
@@ -88,7 +86,7 @@ def access(selected: Selected, host: HostCredentials) -> tuple[str, int]:
     if tracker is None:
         return NO_SERVICE_SELECTED, 0
     result = _reach(host, tracker.selection)
-    lines, refused = _tracker_lines(host, selected.project.name, tracker)
+    lines, refused = _tracker_lines(host, tracker)
     return access_summary(result) + lines, int(result is not None or refused)
 
 
@@ -160,14 +158,14 @@ def _sync_fields(
     return None
 
 
-def _add_open_issues(clients: Clients, board_id: str) -> int | Refused:
+def _add_open_issues(clients: Clients, board_id: str) -> Refused | None:
     open_issues = hosted.open_issues(clients.issues)
     if isinstance(open_issues, AccessError):
         return _failed("open issues", open_issues)
     added = hosted.add_items(clients.boards, board_id, open_issues)
     if isinstance(added, AccessError):
         return _failed("adding open issues", added)
-    return len(open_issues)
+    return None
 
 
 def _viewed(boards: Client, board_id: str) -> View | Refused:
@@ -177,10 +175,11 @@ def _viewed(boards: Client, board_id: str) -> View | Refused:
 
 def _set_up(
     root: Path, project: Project, tracker: TrackerMapping, clients: Clients
-) -> tuple[str, int] | Refused:
-    existing = tracker.selection.board
+) -> View | Refused:
     board_id = (
-        existing if existing is not None else _create(root, project, clients)
+        tracker.selection.board
+        if tracker.selection.board is not None
+        else _create(root, project, clients)
     )
     if isinstance(board_id, Refused):
         return board_id
@@ -190,15 +189,10 @@ def _set_up(
     sync = _synced_statuses(clients.boards, tracker, project, view)
     if isinstance(sync, Refused):
         return sync
-    plans = field_plans(tracker.flow, view)
-    refused = _sync_fields(clients.boards, board_id, plans)
-    if refused is not None:
-        return refused
-    added = _add_open_issues(clients, board_id)
-    if isinstance(added, Refused):
-        return added
-    created = None if existing is not None else board_id
-    return set_up_report(SetUp(created, view, sync, plans, added)), 0
+    refused = _sync_fields(
+        clients.boards, board_id, field_plans(tracker.flow, view)
+    ) or _add_open_issues(clients, board_id)
+    return refused if refused is not None else view
 
 
 def _clients(
@@ -218,7 +212,7 @@ def _clients(
 
 def board(
     root: Path, selected: Selected, host: HostCredentials
-) -> tuple[str, int] | Refused:
+) -> View | Refused:
     tracker = selected.tracker
     if tracker is None:
         return Refused(f"{selected.project.name} has no GitHub tracker")

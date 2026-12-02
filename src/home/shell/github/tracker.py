@@ -38,10 +38,7 @@ def _built(
 ) -> Tracker | Refused:
     board = mapped.selection.board
     if board is None:
-        return _refused(
-            project.name,
-            f"it has no board; `home project board {project.name}` makes one",
-        )
+        return _refused(project.name, "it has no board")
     client = connect(host, mapped.selection)
     if isinstance(client, AccessError):
         return _access(project.name, client)

@@ -50,14 +50,15 @@ lazy from home.core.ids import ProjectId
 
 USAGE = """usage: home <command>, from anywhere in the home
 
+  home init [host-data-dir]
+      Run in the folder that becomes the home, which must not be in one
+      already. Writes home.toml with a starter flow and a project for each
+      repository below the folder. Each GitHub repository whose credential
+      is in the host data dir gets its tracker and board, set up to match
+      the flow, and its open issues added to the board.
   home project access <project> [host-data-dir]
       Checks the configured credentials' access to the project repository
       and its board, and names each board workflow to turn on.
-  home project board <project> [host-data-dir]
-      Creates the GitHub project's board when its tracker names none and
-      writes the board's id to home.toml, brings the board's Status
-      options in line with the project's statuses, and adds the
-      repository's open issues to the board.
   home check
       Checks every project and issue against the flow; fails only on errors.
   home issue list <project>
@@ -117,7 +118,8 @@ USAGE = """usage: home <command>, from anywhere in the home
       Clones each project with a remote and no checkout here.
   home repos scan
       Registers each repository here that matches no project, under a fresh
-      id, and rewrites the project list in AGENTS.md.
+      id, with a tracker and board for each GitHub one, and rewrites the
+      project list in AGENTS.md.
   home skills
       Installs the home's skills for every harness, at user level, keeping
       any skill installed some other way.

@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from home.core.backend.root import access_requested, board_requested
+from home.core.backend.root import access_requested
 from home.core.canvas.root import Canvas, CanvasFile, CanvasKey
 from home.core.canvas.stray import Held
 from home.core.clock import secs
@@ -84,7 +84,7 @@ def _refused(refused: Refused) -> tuple[str, int]:
     return refusal(refused.reason), FAILED
 
 
-def _host(
+def host(
     environment: Environment, directory: str | None
 ) -> HostCredentials | Refused:
     data = Path(directory) if directory is not None else environment.data
@@ -97,30 +97,13 @@ def _access(
     home: Snapshot, requested: tuple[str, str | None], environment: Environment
 ) -> tuple[str, int]:
     name, directory = requested
-    host = _host(environment, directory)
-    if isinstance(host, Refused):
-        return _refused(host)
+    hosted = host(environment, directory)
+    if isinstance(hosted, Refused):
+        return _refused(hosted)
     chosen = selected(home, name)
     if isinstance(chosen, Refused):
         return _refused(chosen)
-    return setup.access(chosen, host)
-
-
-def _board(
-    root: Path,
-    home: Snapshot,
-    requested: tuple[str, str | None],
-    environment: Environment,
-) -> tuple[str, int]:
-    name, directory = requested
-    host = _host(environment, directory)
-    if isinstance(host, Refused):
-        return _refused(host)
-    chosen = selected(home, name)
-    if isinstance(chosen, Refused):
-        return _refused(chosen)
-    done = setup.board(root, chosen, host)
-    return _refused(done) if isinstance(done, Refused) else done
+    return setup.access(chosen, hosted)
 
 
 def _milestone(
@@ -375,17 +358,11 @@ def _list_misused(
 
 
 def answered(
-    root: Path,
-    home: Snapshot,
-    arguments: FrozenList[str],
-    environment: Environment,
+    home: Snapshot, arguments: FrozenList[str], environment: Environment
 ) -> tuple[str, int] | Local:
     access = access_requested(arguments)
     if access is not None:
         return _access(home, access, environment)
-    board = board_requested(arguments)
-    if board is not None:
-        return _board(root, home, board, environment)
     misused = _list_misused(home, arguments)
     if misused is not None:
         return misused
