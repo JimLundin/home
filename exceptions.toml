@@ -110,11 +110,6 @@ rule = "PUR001:pydantic"
 reason = "the frozen models validate the JSON plan a Standards check prints at the input boundary"
 
 [[exception]]
-path = "src/home/core/scan.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/backend/root.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
