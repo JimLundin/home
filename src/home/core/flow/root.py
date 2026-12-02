@@ -112,8 +112,12 @@ class FieldEntry(BaseModel, frozen=True, extra="forbid"):
     role: FieldRoleWord | None = None
 
 
-class KindEntry(BaseModel, frozen=True, extra="ignore"):
+class KindEntry(BaseModel, frozen=True, extra="forbid"):
     name: str
+    label: TomlValue | None = None
+    icon: TomlValue | None = None
+    colour: TomlValue | None = None
+    order: TomlValue | None = None
     sections: Sequence[str] = ()
     fields: Sequence[TomlValue] = ()
 
@@ -128,8 +132,9 @@ class RelationEntry(BaseModel, frozen=True, extra="forbid"):
     reverse: str
 
 
-class StageEntry(BaseModel, frozen=True, extra="ignore"):
+class StageEntry(BaseModel, frozen=True, extra="forbid"):
     name: str
+    skills: TomlValue | None = None
     next: Sequence[str] = ()
     sign_off: bool = False
 

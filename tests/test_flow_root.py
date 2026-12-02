@@ -130,10 +130,25 @@ def test_a_rule_reads_as_composed_predicates() -> None:
 
 
 def test_retired_display_keys_of_kinds_and_stages_are_ignored() -> None:
-    flow = edited(
-        'name = "intake"\n', 'name = "intake"\nskills = ["x"]\nicon = "i"\n'
-    )
+    flow = edited('name = "intake"\n', 'name = "intake"\nskills = ["x"]\n')
     assert isinstance(flow, Flow)
+    kind = edited(
+        '[[kind]]\nname = "spec"',
+        '[[kind]]\nname = "spec"\nlabel = "S"\nicon = "i"\ncolour = "red"\norder = 1',
+    )
+    assert isinstance(kind, Flow)
+
+
+def test_a_typo_on_a_kind_or_stage_is_refused() -> None:
+    assert isinstance(
+        edited(
+            '[[kind]]\nname = "spec"', '[[kind]]\nname = "spec"\nsectons = []'
+        ),
+        Refused,
+    )
+    assert isinstance(
+        edited('name = "intake"\n', 'name = "intake"\nnxt = []\n'), Refused
+    )
 
 
 def test_every_role_needs_a_status() -> None:

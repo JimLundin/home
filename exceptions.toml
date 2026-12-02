@@ -248,3 +248,8 @@ path = "src/home/shell/github/relations.py"
 rule = "unused"
 names = ["SubIssue.sub_issue_id", "SubIssue.replace_parent", "Blocker.issue_id"]
 reason = "the fields are serialised into the request body GitHub reads"
+[[exception]]
+path = "src/home/core/flow/root.py"
+rule = "unused"
+names = ["KindEntry.icon", "KindEntry.order"]
+reason = "the retired display keys are declared so that flow files still carrying them load, while any other unknown key is refused"
