@@ -1,0 +1,406 @@
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal
+lazy from collections.abc import Mapping
+
+from ordered import FrozenList, FrozenOrderedDict
+from pydantic import AwareDatetime, BaseModel, JsonValue, TypeAdapter
+
+from home.core.github.access import AccessError, read_failure
+from home.core.github.mapping.root import noted, observe
+from home.core.github.native import Native, Record
+from home.core.github.number import issue_number
+from home.core.github.routes import (
+    address_of,
+    address_returned,
+    address_route,
+    blockers_route,
+    issue_native,
+    issues_route,
+)
+from home.core.issue.native import NativeIssue
+from home.core.issue.observation import (
+    Deleted,
+    Locator,
+    Observation,
+    Unreadable,
+)
+from home.core.issue.tracking import ReadFailure
+from home.core.issue_ids import IssueId
+from home.shell.github import comments
+from home.shell.github.board import Items, held_on_board
+from home.shell.github.client import (
+    AUTHORITY,
+    FIRST_SUCCESS,
+    LAST_SUCCESS,
+    NO_PARAMETERS,
+    Client,
+    Response,
+    classify,
+    decoded,
+    fetch,
+    has_next,
+)
+lazy from home.core.github.board import Held
+lazy from home.core.github.mapping.read import Reading
+
+DELETED = 410
+
+
+@dataclass(frozen=True, slots=True)
+class Tracker:
+    issues: Client
+    boards: Client
+    board: str
+    reading: Reading
+    endpoint: str = AUTHORITY
+
+    def items(self) -> Items:
+        return Items(self.boards, self.board)
+
+
+class Label(BaseModel, frozen=True):
+    name: str
+
+
+class Milestoned(BaseModel, frozen=True):
+    title: str
+
+
+class Dependencies(BaseModel, frozen=True):
+    total_blocked_by: int
+
+
+class Returned(BaseModel, frozen=True):
+    id: int
+    node_id: str
+    url: str
+    number: int
+    state: Literal["open", "closed"]
+    title: str
+    created_at: AwareDatetime
+    state_reason: str | None = None
+    body: str | None = None
+    labels: Sequence[Label] = ()
+    milestone: Milestoned | None = None
+    assignees: Sequence[comments.Author] = ()
+    type: Label | None = None
+    pull_request: Mapping[str, JsonValue] | None = None
+    parent_issue_url: str | None = None
+    issue_dependencies_summary: Dependencies | None = None
+
+
+class Blocker(BaseModel, frozen=True):
+    url: str
+
+
+ISSUES = TypeAdapter(Sequence[Returned])
+
+ISSUE = TypeAdapter(Returned)
+
+BLOCKERS = TypeAdapter(Sequence[Blocker])
+
+PAGE_QUERY: FrozenOrderedDict[str, str] = FrozenOrderedDict([
+    ("state", "all"),
+    ("sort", "created"),
+    ("direction", "asc"),
+    ("per_page", "100"),
+])
+
+ONE_HUNDRED: FrozenOrderedDict[str, str] = FrozenOrderedDict([
+    ("per_page", "100")
+])
+
+
+@dataclass(frozen=True, slots=True)
+class Missing:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class _Found:
+    record: Record
+    held: Held
+
+
+@dataclass(frozen=True, slots=True)
+class _Gone:
+    observation: Observation
+
+
+def _page_of(
+    tracker: Tracker, page: int
+) -> tuple[Sequence[Returned], bool] | ReadFailure:
+    client = tracker.issues
+    route = issues_route(client.repository)
+    reply = fetch(client, "GET", route, {**PAGE_QUERY, "page": str(page)})
+    if isinstance(reply, AccessError):
+        return read_failure(reply)
+    items = decoded(reply, ISSUES)
+    if isinstance(items, AccessError):
+        return ReadFailure.INVALID_RESPONSE
+    kept = FrozenList(item for item in items if item.pull_request is None)
+    return kept, has_next(reply)
+
+
+def _blockers(
+    tracker: Tracker, number: int
+) -> FrozenList[Native] | ReadFailure:
+    client = tracker.issues
+    reply = fetch(
+        client, "GET", blockers_route(client.repository, number), ONE_HUNDRED
+    )
+    if isinstance(reply, AccessError):
+        return read_failure(reply)
+    found = decoded(reply, BLOCKERS)
+    if isinstance(found, AccessError) or has_next(reply):
+        return ReadFailure.INVALID_RESPONSE
+    return comments.collected(
+        issue_native(client.repository, tracker.endpoint, blocker.url)
+        for blocker in found
+    )
+
+
+def _blocked_by(
+    tracker: Tracker, returned: Returned
+) -> FrozenList[Native] | ReadFailure | None:
+    match returned.issue_dependencies_summary:
+        case None:
+            return None
+        case Dependencies(total_blocked_by=0):
+            return FrozenList()
+        case _:
+            return _blockers(tracker, returned.number)
+
+
+def _parent(tracker: Tracker, url: str | None) -> Native | ReadFailure | None:
+    return (
+        issue_native(tracker.issues.repository, tracker.endpoint, url)
+        if url is not None
+        else None
+    )
+
+
+def native(
+    returned: Returned, board: FrozenOrderedDict[str, str]
+) -> NativeIssue:
+    return NativeIssue(
+        returned.title,
+        returned.type.name if returned.type is not None else None,
+        returned.body if returned.body is not None else "",
+        FrozenList(label.name for label in returned.labels),
+        open=returned.state == "open",
+        reason=returned.state_reason,
+        board=board,
+        milestone=(
+            returned.milestone.title if returned.milestone is not None else None
+        ),
+        assignees=FrozenList(user.login for user in returned.assignees),
+    )
+
+
+def _locator(tracker: Tracker, returned: Returned) -> Locator:
+    owned = str(tracker.issues.repository)
+    return Locator(
+        owned,
+        f"https://github.com/{owned}/issues/{returned.number}",
+        FrozenOrderedDict([
+            ("id", str(returned.id)),
+            ("node_id", returned.node_id),
+        ]),
+    )
+
+
+def _record(
+    tracker: Tracker,
+    returned: Returned,
+    blocked_by: FrozenList[Native] | None,
+    board: FrozenOrderedDict[str, str],
+) -> Record | ReadFailure:
+    parent = _parent(tracker, returned.parent_issue_url)
+    number = issue_number(returned.number)
+    created = comments.millis_of(returned.created_at)
+    if isinstance(parent, ReadFailure):
+        return parent
+    if number is None:
+        return ReadFailure.INVALID_RESPONSE
+    if isinstance(created, ReadFailure):
+        return created
+    return Record(
+        IssueId(str(number)),
+        _locator(tracker, returned),
+        created,
+        native(returned, board),
+        parent,
+        blocked_by,
+    )
+
+
+def _page_observations(
+    tracker: Tracker, items: Sequence[Returned]
+) -> FrozenList[Observation] | ReadFailure:
+    blockers = comments.collected(_blocked_by(tracker, item) for item in items)
+    if isinstance(blockers, ReadFailure):
+        return blockers
+    held = held_on_board(
+        tracker.items(),
+        [item.node_id for item in items],
+        tracker.reading.flow,
+        tracker.reading.project,
+    )
+    if isinstance(held, ReadFailure):
+        return held
+    records = comments.collected(
+        _record(tracker, item, blocked_by, on_board.values)
+        for item, blocked_by, on_board in zip(
+            items, blockers, held, strict=True
+        )
+    )
+    if isinstance(records, ReadFailure):
+        return records
+    return FrozenList(observe(tracker.reading, record) for record in records)
+
+
+def listing(tracker: Tracker) -> FrozenList[Observation] | ReadFailure:
+    found: FrozenList[Observation] = FrozenList()
+    page = 1
+    while True:
+        fetched = _page_of(tracker, page)
+        if isinstance(fetched, ReadFailure):
+            return fetched
+        items, more = fetched
+        observed = _page_observations(tracker, items)
+        if isinstance(observed, ReadFailure):
+            return observed
+        found = FrozenList((*found, *observed))
+        if not more:
+            return found
+        page += 1
+
+
+def fetch_issue(
+    tracker: Tracker, address: int
+) -> Returned | Missing | ReadFailure:
+    client = tracker.issues
+    reply = client.transport.request(
+        "GET", address_route(address, client.repository), NO_PARAMETERS, None
+    )
+    match reply:
+        case AccessError():
+            return read_failure(reply)
+        case Response(status=410):
+            return Missing()
+        case Response(status=status) if not (
+            FIRST_SUCCESS <= status <= LAST_SUCCESS
+        ):
+            return read_failure(classify(reply))
+        case Response():
+            returned = decoded(reply, ISSUE)
+            return (
+                ReadFailure.INVALID_RESPONSE
+                if isinstance(returned, AccessError)
+                else returned
+            )
+
+
+def _gone(tracker: Tracker, issue: IssueId) -> _Gone:
+    record = Unreadable(
+        issue,
+        tracker.reading.project,
+        None,
+        None,
+        None,
+        str(ReadFailure.DELETED),
+    )
+    return _Gone(Observation(Deleted(record)))
+
+
+def held_by(tracker: Tracker, node: str) -> Held | ReadFailure:
+    held = held_on_board(
+        tracker.items(), [node], tracker.reading.flow, tracker.reading.project
+    )
+    if isinstance(held, ReadFailure):
+        return held
+    return next(iter(held), Held())
+
+
+def _found(
+    tracker: Tracker, address: int, returned: Returned
+) -> _Found | ReadFailure:
+    mismatch = address_returned(
+        address, returned.number, pull_request=returned.pull_request is not None
+    )
+    if mismatch is not None:
+        return mismatch
+    blocked_by = _blocked_by(tracker, returned)
+    if isinstance(blocked_by, ReadFailure):
+        return blocked_by
+    held = held_by(tracker, returned.node_id)
+    if isinstance(held, ReadFailure):
+        return held
+    record = _record(tracker, returned, blocked_by, held.values)
+    if isinstance(record, ReadFailure):
+        return record
+    return _Found(record, held)
+
+
+def _located(tracker: Tracker, issue: IssueId) -> _Found | _Gone | ReadFailure:
+    address = address_of(issue)
+    if isinstance(address, ReadFailure):
+        return address
+    fetched = fetch_issue(tracker, address)
+    match fetched:
+        case Missing():
+            return _gone(tracker, issue)
+        case ReadFailure():
+            return fetched
+        case Returned():
+            return _found(tracker, address, fetched)
+
+
+def _verified(
+    tracker: Tracker, issue: IssueId, record: Record
+) -> Observation | ReadFailure:
+    observed = observe(tracker.reading, record)
+    if observed.project() != tracker.reading.project or observed.id() != issue:
+        return ReadFailure.IDENTITY_CONFLICT
+    return observed
+
+
+def _with_notes(
+    tracker: Tracker, observed: Observation, issue: IssueId
+) -> Observation:
+    posted = comments.issue_comments(tracker.issues, issue)
+    if isinstance(posted, ReadFailure):
+        return observed
+    return noted(observed, posted)
+
+
+def read(tracker: Tracker, issue: IssueId) -> Observation | ReadFailure:
+    located = _located(tracker, issue)
+    match located:
+        case ReadFailure():
+            return located
+        case _Gone(observation=observation):
+            return observation
+        case _Found(record=record):
+            observed = _verified(tracker, issue, record)
+            if isinstance(observed, ReadFailure):
+                return observed
+            return _with_notes(tracker, observed, issue)
+
+
+def current(
+    tracker: Tracker, issue: IssueId
+) -> tuple[Record, Observation] | ReadFailure:
+    located = _located(tracker, issue)
+    match located:
+        case ReadFailure():
+            return located
+        case _Gone():
+            return ReadFailure.DELETED
+        case _Found(record=record):
+            observed = _verified(tracker, issue, record)
+            if isinstance(observed, ReadFailure):
+                return observed
+            return record, observed

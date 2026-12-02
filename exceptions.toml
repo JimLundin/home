@@ -1,51 +1,219 @@
-# Exceptions for the Home workspace under the shared Rust standard.
+[[exception]]
+path = "src/home/shell/cli.py"
+rule = "banned-api"
+reason = "the CLI entry point reads sys.argv and writes to stdout"
 
 [[exception]]
-path = "Cargo.toml"
-rule = "drift:lints.clippy.multiple_crate_versions"
-reason = "GitHub and Git dependencies bring in multiple major versions of transitive crates."
+path = "src/home/core/decoding.py"
+rule = "banned-api"
+reason = "the typed decoder validates TOML parser output and uses Pydantic to enforce the caller's schema"
 
 [[exception]]
-path = "crates/home/src/id/issue.rs"
-rule = "api"
-reason = "an IssueId is built only from a tracker's own ID type, so IssueId::of and IssueId::tracked are bounded by TrackerId, which describes an ID's text form and carries no effect; taking plain text instead would give the core a parser of IDs"
+path = "src/home/core/decoding.py"
+rule = "PUR001:pydantic"
+reason = "the type adapter decodes and validates in-memory data at the input boundary"
 
 [[exception]]
-path = "crates/home/src/tracker.rs"
-rule = "api"
-reason = "Issuer::of turns a tracker's ID type into that tracker's reader, bounded by TrackerId, which describes an ID's text form and carries no effect"
+path = "src/home/core/decoding.py"
+rule = "PUR003"
+reason = "the decoding boundary takes a declared Python type to validate incoming records"
 
 [[exception]]
-path = "Cargo.toml"
-rule = "shell"
-reason = "The CLI dispatches effects and handles their I/O results in the shell."
+path = "src/home/core/project.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas validate home.toml records at the TOML input boundary"
 
 [[exception]]
-path = "crates/home/src/flow.rs"
-rule = "box"
-reason = "boxes recursive or large values, which predates the plain-values rule"
+path = "src/home/shell/checkouts.py"
+rule = "unused"
+names = ["Ambient.credentials"]
+reason = "pygit2 calls the credentials callback while it clones"
 
 [[exception]]
-path = "crates/home/src/flow/eval.rs"
-rule = "box"
-reason = "boxes recursive or large values, which predates the plain-values rule"
+path = "src/home/core/canvas/root.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
 
 [[exception]]
-path = "crates/home/src/flow/vocabulary.rs"
-rule = "box"
-reason = "boxes recursive or large values, which predates the plain-values rule"
+path = "src/home/core/canvas/wire.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
 
 [[exception]]
-path = "crates/home/src/home.rs"
-rule = "box"
-reason = "boxes recursive or large values, which predates the plain-values rule"
+path = "src/home/core/canvas/root.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core builds the core schema of the ordered list and prints the JSON Schema; it does no I/O"
 
 [[exception]]
-path = "crates/home/src/lib.rs"
-rule = "box"
-reason = "boxes recursive or large values, which predates the plain-values rule"
+path = "src/home/core/canvas/wire.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core builds the core schema of the ordered list and prints the JSON Schema; it does no I/O"
 
 [[exception]]
-path = "crates/home/src/issue/observation.rs"
-rule = "box"
-reason = "the observation holds either one complete Issue or an invalid, unavailable or deleted record; boxing only the valid payload keeps the states disjoint without fragmenting Issue or adding contradictory optional payloads"
+path = "src/home/core/scan.py"
+rule = "PUR001:tomlkit"
+reason = "tomlkit serializes an in-memory project table to TOML text without file I/O"
+
+[[exception]]
+path = "src/home/core/backend/root.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas validate the backends table of home.toml at the TOML input boundary"
+
+[[exception]]
+path = "src/home/core/issue/native.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each IssueWrite variant is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
+
+[[exception]]
+path = "src/home/core/canvas/diagram.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+
+[[exception]]
+path = "src/home/core/canvas/statechart.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+
+[[exception]]
+path = "src/home/core/canvas/diagram.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core builds the custom validation error that carries the Rust wording; it does no I/O"
+
+[[exception]]
+path = "src/home/core/issue/model.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each variant of Datum and IssueChange is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
+
+[[exception]]
+path = "src/home/core/flow/root.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate the flow's TOML tables at the input boundary"
+
+[[exception]]
+path = "src/home/core/flow/vocabulary.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each variant of FieldType and Predicate is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
+
+[[exception]]
+path = "src/home/core/milestone/root.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models encode the milestone listing JSON that home prints"
+
+[[exception]]
+path = "src/home/core/github/canvas.py"
+rule = "PUR001:pydantic"
+reason = "the type adapter encodes and decodes the signer's JSON string in the comment marker at the input boundary"
+
+[[exception]]
+path = "src/home/core/github/configuration.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas validate the tracker options of home.toml at the TOML input boundary"
+
+[[exception]]
+path = "src/home/core/github/board.py"
+rule = "slop:dataclass-count-explosion"
+reason = "the module is one Rust module: its board view, field plan and report records, the field-write variants and the GraphQL reply shapes are each their own frozen dataclass, and they cannot be fewer than the Rust structs and variants"
+
+[[exception]]
+path = "src/home/core/flow/change.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each variant of Edit and Mutation is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
+
+[[exception]]
+path = "src/home/core/flow/given.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each variant of Source, Need and Given is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
+
+[[exception]]
+path = "src/home/core/github/milestone.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas decode GitHub's milestone JSON and encode the milestone write bodies at the HTTP boundary"
+
+[[exception]]
+path = "tests/local_github.py"
+rule = "banned-api"
+reason = "the loopback GitHub stand-in serves requests from a background thread so the real transport can be exercised over HTTP"
+
+[[exception]]
+path = "tests/local_github.py"
+rule = "unused"
+reason = "http.server calls the handler methods do_GET and do_POST by name"
+
+[[exception]]
+path = "src/home/core/github/mapping/footer.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas validate the project-data footer of an issue body at the TOML input boundary"
+
+[[exception]]
+path = "src/home/core/github/mapping/footer.py"
+rule = "PUR001:tomlkit"
+reason = "tomlkit serializes the in-memory project-data footer to TOML text without file I/O"
+
+[[exception]]
+path = "src/home/core/flow/command.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each variant of Command and Asked is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
+
+[[exception]]
+path = "src/home/core/github/mapping/writes.py"
+rule = "PUR001:tomlkit"
+reason = "tomlkit serializes the in-memory project-data footer to TOML text without file I/O"
+
+[[exception]]
+path = "src/home/core/github/mapping/relate.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each variant of Change and Request is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
+
+[[exception]]
+path = "tests/scripted_transport.py"
+rule = "IMM001"
+reason = "the scripted transport stands in for a server that answers each request once and records what it was sent"
+
+[[exception]]
+path = "tests/scripted_transport.py"
+rule = "IMM002"
+reason = "the scripted transport stands in for a server that answers each request once and records what it was sent"
+
+[[exception]]
+path = "src/home/core/issue/wire.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core prints the JSON text of the issue listing with serde-compatible pretty printing; it does no I/O"
+
+[[exception]]
+path = "tests/scripted_server.py"
+rule = "banned-api"
+reason = "the scripted GitHub stand-in serves requests from a background thread so the real transport can be exercised over HTTP"
+
+[[exception]]
+path = "tests/scripted_server.py"
+rule = "unused"
+reason = "http.server calls the handler methods do_GET and do_POST by name"
+
+[[exception]]
+path = "src/home/shell/commands.py"
+rule = "banned-api"
+reason = "the stdin that canvas put and issue body read comes from the process, which only the shell may touch"
+
+[[exception]]
+path = "src/home/core/flow/vocabulary.py"
+rule = "unused"
+names = ["Colour.BLUE", "Colour.GREEN", "Colour.YELLOW", "Colour.ORANGE", "Colour.RED", "Colour.PINK", "Colour.PURPLE", "Role.STARTABLE", "Role.REVIEW", "Shape.DEPENDENCY", "Shape.HIERARCHY"]
+reason = "enum members are chosen by the word a flow file names, through the enum's value lookup"
+
+[[exception]]
+path = "src/home/shell/github/client.py"
+rule = "unused"
+names = ["Requester.request.params"]
+reason = "the protocol names the keyword that httpx's request method takes"
+
+[[exception]]
+path = "src/home/shell/github/relations.py"
+rule = "unused"
+names = ["SubIssue.sub_issue_id", "SubIssue.replace_parent", "Blocker.issue_id"]
+reason = "the fields are serialised into the request body GitHub reads"
+
+[[exception]]
+path = "src/home/core/flow/root.py"
+rule = "unused"
+names = ["KindEntry.icon", "KindEntry.order"]
+reason = "the retired display keys are declared so that flow files still carrying them load, while any other unknown key is refused"

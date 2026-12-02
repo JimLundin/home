@@ -1,0 +1,68 @@
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, override
+
+lazy from ordered import FrozenList
+
+from home.core.github.number import IssueNumber, issue_number
+from home.core.issue_ids import IssueId, IssueKey
+lazy from home.core.clock import UnixMillis
+lazy from home.core.ids import ProjectId
+lazy from home.core.issue.native import NativeIssue
+lazy from home.core.issue.observation import Locator
+
+if TYPE_CHECKING:
+    from home.core.github.access import Repositories, Repository
+
+
+@dataclass(frozen=True, slots=True)
+class Here:
+    number: int
+
+    @override
+    def __str__(self) -> str:
+        return str(self.number)
+
+
+@dataclass(frozen=True, slots=True)
+class Elsewhere:
+    repository: Repository
+    number: int
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.repository}#{self.number}"
+
+
+type Native = Here | Elsewhere
+
+
+@dataclass(frozen=True, slots=True)
+class Record:
+    id: IssueId
+    locator: Locator
+    created: UnixMillis
+    native: NativeIssue
+    parent: Native | None
+    blocked_by: FrozenList[Native] | None
+
+
+def _located(
+    native: Native, here: ProjectId, repositories: Repositories
+) -> tuple[ProjectId | None, int]:
+    match native:
+        case Here(number=number):
+            return here, number
+        case Elsewhere(repository=repository, number=number):
+            return repositories.project(repository), number
+
+
+def native_key(
+    native: Native, here: ProjectId, repositories: Repositories
+) -> IssueKey | None:
+    project, number = _located(native, here, repositories)
+    issue = issue_number(number)
+    match (project, issue):
+        case (ProjectId(), IssueNumber()):
+            return IssueKey(project, IssueId(str(issue)))
+        case _:
+            return None

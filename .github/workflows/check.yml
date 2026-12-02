@@ -6,11 +6,15 @@ permissions:
   contents: read
 
 jobs:
-  rust:
+  python:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - run: rustup show
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --workspace --all-targets
-      - run: cargo test --locked --workspace
+      - uses: actions/checkout@v6
+        with:
+          repository: JimLundin/standards
+          ref: 50c01c7cfd126a11c6fa7dd800e145ad56a0385e
+          path: .standards
+      - run: pipx install uv==0.13.8
+      - run: .standards/python/check.sh step .
+

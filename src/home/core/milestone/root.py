@@ -1,0 +1,261 @@
+import re
+from dataclasses import dataclass, replace
+from datetime import date
+from enum import Enum
+lazy from collections.abc import Sequence
+
+from ordered import FrozenList, FrozenOrderedDict
+from pydantic import BaseModel
+
+from home.core.issue.model import issue_text
+from home.core.refusal import Refused
+lazy from home.core.canvas.wire import Listed
+lazy from home.core.issue.model import Issue
+
+LIST = "home milestone list <project>"
+
+NEW = "home milestone new <project> <title> [due=<YYYY-MM-DD>] [--file <path>]"
+
+SHOW = "home milestone show <project> <title>"
+
+CLOSE = "home milestone close <project> <title>"
+
+USAGES = FrozenOrderedDict({"new": NEW, "show": SHOW, "close": CLOSE})
+
+FIELD = "milestone"
+
+DUE_PREFIX = "due="
+
+FILE_OPTION = "--file"
+
+
+class State(Enum):
+    OPEN = "open"
+    CLOSED = "closed"
+
+
+def due_parse(text: str) -> date | None:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text, re.ASCII):
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class Milestone:
+    title: str
+    due: date | None
+    state: State
+    description: str
+
+
+@dataclass(frozen=True, slots=True)
+class Record:
+    key: str
+    milestone: Milestone
+
+
+@dataclass(frozen=True, slots=True)
+class Tally:
+    open: int = 0
+    closed: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    milestone: Milestone
+    tally: Tally
+
+
+@dataclass(frozen=True, slots=True)
+class Listing:
+    milestones: FrozenList[Entry]
+
+
+class EntryWire(BaseModel, frozen=True):
+    title: str
+    due: str | None
+    state: State
+    description: str
+    open: int
+    closed: int
+
+
+class MilestoneWire(BaseModel, frozen=True):
+    title: str
+    due: str | None
+    state: State
+    description: str
+
+
+class ListingWire(BaseModel, frozen=True):
+    milestones: Listed[EntryWire]
+
+
+def _place(record: Record) -> tuple[int, int, str]:
+    due = record.milestone.due
+    title = record.milestone.title
+    return (0, due.toordinal(), title) if due is not None else (1, 0, title)
+
+
+def ordered(records: Sequence[Record]) -> FrozenList[Record]:
+    return FrozenList(sorted(records, key=_place))
+
+
+def listing_of(
+    records: Sequence[Record], tallies: FrozenOrderedDict[str, Tally]
+) -> Listing:
+    return Listing(
+        FrozenList(
+            Entry(
+                record.milestone, tallies.get(record.milestone.title, Tally())
+            )
+            for record in ordered(records)
+        )
+    )
+
+
+def milestone_wire(milestone: Milestone) -> MilestoneWire:
+    return MilestoneWire(
+        title=milestone.title,
+        due=str(milestone.due) if milestone.due is not None else None,
+        state=milestone.state,
+        description=milestone.description,
+    )
+
+
+def listing_wire(listing: Listing) -> ListingWire:
+    return ListingWire(
+        milestones=FrozenList(
+            EntryWire(
+                title=entry.milestone.title,
+                due=str(entry.milestone.due)
+                if entry.milestone.due is not None
+                else None,
+                state=entry.milestone.state,
+                description=entry.milestone.description,
+                open=entry.tally.open,
+                closed=entry.tally.closed,
+            )
+            for entry in listing.milestones
+        )
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class AskedList:
+    project: str
+
+
+@dataclass(frozen=True, slots=True)
+class AskedNew:
+    project: str
+    title: str
+    due: date | None
+    file: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class AskedShow:
+    project: str
+    title: str
+
+
+@dataclass(frozen=True, slots=True)
+class AskedClose:
+    project: str
+    title: str
+
+
+type Asked = AskedList | AskedNew | AskedShow | AskedClose
+
+
+def _opening(project: str, title: str, options: Sequence[str]) -> Asked | None:
+    due: date | None = None
+    file: str | None = None
+    rest = list(options)
+    while rest:
+        match rest:
+            case [pair, *tail] if pair.startswith(DUE_PREFIX) and due is None:
+                due = due_parse(pair.removeprefix(DUE_PREFIX))
+                if due is None:
+                    return None
+                rest = tail
+            case [flag, path, *tail] if flag == FILE_OPTION and file is None:
+                file = path
+                rest = tail
+            case _:
+                return None
+    return AskedNew(project, title, due, file)
+
+
+def _well_formed(command: str, rest: Sequence[str]) -> Asked | None:
+    match (command, list(rest)):
+        case ("list", [project]):
+            return AskedList(project)
+        case ("new", [project, title, *options]) if title:
+            return _opening(project, title, options)
+        case ("show", [project, title]):
+            return AskedShow(project, title)
+        case ("close", [project, title]):
+            return AskedClose(project, title)
+        case _:
+            return None
+
+
+def _asked_command(command: str, rest: Sequence[str]) -> Asked | Refused:
+    found = _well_formed(command, rest)
+    return found if found is not None else Refused(USAGES.get(command, LIST))
+
+
+def asked(args: Sequence[str]) -> Asked | Refused | None:
+    match list(args):
+        case ["milestone", command, *rest]:
+            return _asked_command(command, rest)
+        case _:
+            return None
+
+
+def opened(
+    project: str,
+    held: Sequence[Record],
+    title: str,
+    due: date | None,
+    description: str,
+) -> Milestone | Refused:
+    trimmed = title.strip()
+    if any(record.milestone.title == trimmed for record in held):
+        return Refused(f'{project} already has a milestone "{trimmed}"')
+    return Milestone(trimmed, due, State.OPEN, description.rstrip())
+
+
+def named(project: str, held: Sequence[Record], title: str) -> Record | Refused:
+    found = next(
+        (record for record in held if record.milestone.title == title), None
+    )
+    if found is not None:
+        return found
+    known = [f'"{record.milestone.title}"' for record in ordered(held)]
+    if not known:
+        return Refused(f'{project} has no milestones, so none is "{title}"')
+    return Refused(
+        f'{project} has no milestone "{title}"; its milestones are {", ".join(known)}'
+    )
+
+
+def closed(record: Record) -> Record | Refused:
+    if record.milestone.state is State.CLOSED:
+        return Refused(
+            f'milestone "{record.milestone.title}" is already closed'
+        )
+    return replace(
+        record, milestone=replace(record.milestone, state=State.CLOSED)
+    )
+
+
+def own(issue: Issue) -> str | None:
+    title = issue_text(issue, FIELD)
+    trimmed = title.strip() if title is not None else ""
+    return trimmed or None
