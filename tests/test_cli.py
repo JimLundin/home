@@ -125,3 +125,73 @@ def test_scan_registers_nothing_while_a_project_does_not_read(
     )
     assert (tmp_path / "home.toml").read_text() == before
     assert not (tmp_path / "AGENTS.md").exists()
+
+
+def test_skills_copies_the_home_s_skills_into_the_user_s_folders(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = home(tmp_path / "home")
+    skill = root / "skills" / "tdd"
+    (skill / "more").mkdir(parents=True)
+    _ = (skill / "SKILL.md").write_text("tdd")
+    _ = (skill / "more" / "notes.md").write_text("notes")
+    user = tmp_path / "user"
+    assert cli.main(FrozenList(("skills",)), root, user) == 0
+    claude = user / ".claude" / "skills"
+    assert (claude / "tdd" / "more" / "notes.md").read_text() == "notes"
+    assert (claude / ".home-skills").read_text() == "tdd\n"
+    assert (user / ".agents" / "skills" / "tdd" / "SKILL.md").is_file()
+    assert capsys.readouterr().out.endswith(
+        f"{user / '.agents' / 'skills'}: 1 skills from the home\n"
+    )
+
+
+def test_skills_without_a_user_folder_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(FrozenList(("skills",)), home(tmp_path)) == 1
+    assert capsys.readouterr().out == (
+        "home: no HOME or USERPROFILE to install skills in\n"
+    )
+
+
+def test_skills_reports_a_folder_it_cannot_make(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    user = tmp_path / "user"
+    _ = user.write_text("")
+    assert cli.main(FrozenList(("skills",)), home(tmp_path / "h"), user) == 1
+    assert capsys.readouterr().out.startswith(
+        f"home: {user / '.claude' / 'skills'}: "
+    )
+
+
+def test_run_installs_skills_into_the_folder_named_by_home_or_userprofile(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = home(tmp_path / "h")
+    skill = root / "skills" / "tdd"
+    skill.mkdir(parents=True)
+    _ = (skill / "SKILL.md").write_text("tdd")
+    monkeypatch.chdir(root)
+    monkeypatch.setattr("sys.argv", ["home", "skills"])
+    monkeypatch.delenv("HOME", raising=False)
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "profile"))
+    with pytest.raises(SystemExit) as stopped:
+        cli.run()
+    assert stopped.value.code == 0
+    assert (tmp_path / "profile/.claude/skills/tdd/SKILL.md").is_file()
+    monkeypatch.setenv("HOME", str(tmp_path / "me"))
+    with pytest.raises(SystemExit):
+        cli.run()
+    assert (tmp_path / "me/.agents/skills/tdd/SKILL.md").is_file()
+    monkeypatch.delenv("HOME")
+    monkeypatch.delenv("USERPROFILE")
+    with pytest.raises(SystemExit) as refused:
+        cli.run()
+    assert refused.value.code == 1
+    assert capsys.readouterr().out.endswith(
+        "home: no HOME or USERPROFILE to install skills in\n"
+    )
