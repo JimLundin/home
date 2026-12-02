@@ -385,11 +385,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/github/mapping/root.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/github/mapping/footer.py"
 rule = "PUR001:pydantic"
 reason = "the frozen schemas validate the project-data footer of an issue body at the TOML input boundary"
@@ -413,3 +408,23 @@ reason = "each variant of Command and Asked is its own frozen dataclass, as the 
 path = "src/home/shell/github/board.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/issues.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/comments.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "tests/scripted_transport.py"
+rule = "IMM001"
+reason = "the scripted transport stands in for a server that answers each request once and records what it was sent"
+
+[[exception]]
+path = "tests/scripted_transport.py"
+rule = "IMM002"
+reason = "the scripted transport stands in for a server that answers each request once and records what it was sent"
