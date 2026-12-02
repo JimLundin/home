@@ -1,12 +1,15 @@
+import random
 import sys
 from pathlib import Path
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core import repos
+from home.core import repos, scan
 from home.core.checkout import candidates
 from home.core.command import HOMELESS, Local, asked, unported
+from home.core.ids import DRAWS
 from home.core.project import Listing, listed
+from home.core.refusal import Refused
 from home.shell import checkouts, files
 lazy from home.core.vcs import Probe
 
@@ -54,6 +57,39 @@ def _sync(root: Path, listing: Listing) -> int:
     return int(bool(failures))
 
 
+def _new(root: Path, probe: Probe, chance: random.Random) -> scan.New:
+    return scan.New(
+        probe,
+        files.names(root / probe.path),
+        FrozenList(chance.getrandbits(64) for _ in range(DRAWS)),
+    )
+
+
+def _scan(root: Path, listing: Listing) -> int:
+    chance = random.SystemRandom()
+    done = scan.scan(
+        scan.Scanning(
+            root.name,
+            listing.projects,
+            FrozenList(
+                _new(root, probe, chance)
+                for probe in scan.unmatched(listing.projects, _probes(root))
+            ),
+            listing.problems,
+            files.text(root / scan.DOC),
+        )
+    )
+    if isinstance(done, Refused):
+        _ = sys.stdout.write(f"home: {done.reason}\n")
+        return 1
+    for key, table in done.projects:
+        files.record_project(root, key, table)
+    if done.doc is not None:
+        files.write(root / scan.DOC, done.doc)
+    _ = sys.stdout.write(done.said)
+    return 0
+
+
 def main(arguments: FrozenList[str], start: Path) -> int:
     root = files.root_from(start.resolve())
     if root is None:
@@ -65,6 +101,8 @@ def main(arguments: FrozenList[str], start: Path) -> int:
             return _status(root, listing)
         case Local.SYNC:
             return _sync(root, listing)
+        case Local.SCAN:
+            return _scan(root, listing)
         case None:
             _ = sys.stdout.write(unported(arguments))
             return REFUSED

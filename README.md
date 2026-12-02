@@ -6,7 +6,7 @@ See the [glossary](GLOSSARY.md) and [architecture decisions](docs/adr/README.md)
 
 ## Python and Rust
 
-Home is moving from Rust to Python, as [decision 2](docs/adr/0002-home-is-written-in-python.md) records. The Python package at the repository root runs `home repos` and `home repos sync`. The Rust workspace under `rust/` runs every command and stays until the Python package does too.
+Home is moving from Rust to Python, as [decision 2](docs/adr/0002-home-is-written-in-python.md) records. The Python package at the repository root runs `home repos`, `home repos sync` and `home repos scan`. The Rust workspace under `rust/` runs every command and stays until the Python package does too.
 
 ## Install
 

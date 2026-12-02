@@ -6,10 +6,16 @@ from home.core.command import HOMELESS, Local, asked, unported
 def test_the_repos_commands_run_on_this_machine() -> None:
     assert asked(FrozenList(("repos",))) is Local.STATUS
     assert asked(FrozenList(("repos", "sync"))) is Local.SYNC
+    assert asked(FrozenList(("repos", "scan"))) is Local.SCAN
 
 
 def test_any_other_command_is_not_one_of_them() -> None:
-    for words in ((), ("repos", "scan"), ("repos", "sync", "now"), ("check",)):
+    for words in (
+        (),
+        ("repos", "verify"),
+        ("repos", "sync", "now"),
+        ("check",),
+    ):
         assert asked(FrozenList(words)) is None, words
 
 

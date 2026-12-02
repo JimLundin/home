@@ -1,9 +1,13 @@
+from typing import cast
+lazy from collections.abc import MutableMapping
 lazy from pathlib import Path
 
+import tomlkit
 from ordered import FrozenList
 
 from home.core.checkout import Root
-from home.core.layout import HOME_FILE
+from home.core.layout import HOME_FILE, PROJECTS
+from home.core.refusal import Refused
 
 
 def root_from(at: Path) -> Path | None:
@@ -50,3 +54,37 @@ def root(path: Path) -> Root:
             )
         ),
     )
+
+
+def names(path: Path) -> FrozenList[str]:
+    try:
+        return FrozenList(sorted(entry.name for entry in path.iterdir()))
+    except OSError:
+        return FrozenList()
+
+
+def text(path: Path) -> str | Refused:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        return Refused(str(error))
+
+
+def write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _ = path.write_text(content, encoding="utf-8")
+
+
+def _tables(table: object) -> MutableMapping[str, object]:
+    return cast("MutableMapping[str, object]", table)
+
+
+def record_project(root: Path, key: str, entries: str) -> None:
+    document = tomlkit.parse(home_file(root))
+    tables = _tables(document)
+    if PROJECTS not in tables:
+        tables.update({PROJECTS: tomlkit.table(is_super_table=True)})
+    added = tomlkit.table()
+    _tables(added).update(_tables(tomlkit.parse(entries)))
+    _tables(tables.get(PROJECTS)).update({key: added})
+    write(root / HOME_FILE, tomlkit.dumps(document))

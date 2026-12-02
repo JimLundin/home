@@ -50,11 +50,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/scan.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/canvas/root.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"

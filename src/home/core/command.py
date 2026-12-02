@@ -10,6 +10,7 @@ HOMELESS = f"home: no home here: no folder above holds {HOME_FILE}\n"
 class Local(Enum):
     STATUS = auto()
     SYNC = auto()
+    SCAN = auto()
 
 
 def asked(arguments: FrozenList[str]) -> Local | None:
@@ -18,6 +19,8 @@ def asked(arguments: FrozenList[str]) -> Local | None:
             return Local.STATUS
         case ("repos", "sync"):
             return Local.SYNC
+        case ("repos", "scan"):
+            return Local.SCAN
         case _:
             return None
 
