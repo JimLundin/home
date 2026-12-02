@@ -120,11 +120,6 @@ rule = "PUR001:pydantic"
 reason = "the frozen schemas validate the backends table of home.toml at the TOML input boundary"
 
 [[exception]]
-path = "src/home/core/skills.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/issue/native.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -231,11 +226,6 @@ reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/store.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/tracker.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
