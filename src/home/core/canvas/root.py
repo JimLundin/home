@@ -6,16 +6,11 @@ from ordered import FrozenList
 from pydantic import BaseModel, Discriminator, Tag, ValidationError
 from pydantic_core import to_json
 
-from home.core.canvas.changes import Changes, ChangesError
 from home.core.canvas.diagram import Diagram, DiagramError
-from home.core.canvas.options import Options, OptionsError
-from home.core.canvas.progress import Progress, ProgressError
 from home.core.canvas.rules import LongLabel, Twice, trimmed
-from home.core.canvas.schema import schemars_like
 from home.core.canvas.statechart import Statechart, StatechartError
 from home.core.canvas.wire import Listed, lone_key
 from home.core.issue_ids import IssueKey
-lazy from home.core.canvas.code import CodeRef
 lazy from home.core.clock import UnixMillis
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue_ids import IssueId
@@ -32,16 +27,7 @@ class Json:
         return f"not a canvas: {self.reason}"
 
 
-type CanvasError = (
-    Json
-    | LongLabel
-    | Twice
-    | DiagramError
-    | StatechartError
-    | ProgressError
-    | OptionsError
-    | ChangesError
-)
+type CanvasError = Json | LongLabel | Twice | DiagramError | StatechartError
 
 
 class ProseText(BaseModel, frozen=True, extra="forbid"):
@@ -60,30 +46,10 @@ class StatechartBlock(BaseModel, frozen=True, extra="forbid"):
     statechart: Statechart
 
 
-class ProgressBlock(BaseModel, frozen=True, extra="forbid"):
-    progress: Progress
-
-
-class OptionsBlock(BaseModel, frozen=True, extra="forbid"):
-    options: Options
-
-
-class CodeBlock(BaseModel, frozen=True, extra="forbid"):
-    code: CodeRef
-
-
-class ChangesBlock(BaseModel, frozen=True, extra="forbid"):
-    changes: Changes
-
-
 type Block = Annotated[
     Annotated[ProseBlock, Tag("prose")]
     | Annotated[DiagramBlock, Tag("diagram")]
-    | Annotated[StatechartBlock, Tag("statechart")]
-    | Annotated[ProgressBlock, Tag("progress")]
-    | Annotated[OptionsBlock, Tag("options")]
-    | Annotated[ChangesBlock, Tag("changes")]
-    | Annotated[CodeBlock, Tag("code")],
+    | Annotated[StatechartBlock, Tag("statechart")],
     Discriminator(lone_key),
 ]
 
@@ -108,31 +74,17 @@ def block_markdown(block: Block) -> str:
             text = diagram.mermaid()
         case StatechartBlock(statechart=chart):
             text = chart.mermaid()
-        case ProgressBlock(progress=progress):
-            text = progress.markdown()
-        case OptionsBlock(options=options):
-            text = options.markdown()
-        case ChangesBlock(changes=changes):
-            text = changes.markdown()
-        case CodeBlock(code=code):
-            text = f"{code.link()}\n"
     return text
 
 
 def block_checked(block: Block) -> Block | CanvasError:
     match block:
-        case ProseBlock() | CodeBlock():
+        case ProseBlock():
             return block
         case DiagramBlock(diagram=diagram):
             return diagram.check() or block
         case StatechartBlock(statechart=chart):
             return chart.check() or block
-        case ProgressBlock(progress=progress):
-            return progress.check() or block
-        case OptionsBlock(options=options):
-            return options.check() or block
-        case ChangesBlock(changes=changes):
-            return changes.check() or block
 
 
 def _all_checked(blocks: Sequence[Block]) -> FrozenList[Block] | CanvasError:
@@ -184,10 +136,7 @@ def canvas_parse(text: str) -> Canvas | CanvasError:
 
 
 def canvas_schema() -> str:
-    return (
-        to_json(schemars_like(Canvas.model_json_schema()), indent=2).decode()
-        + "\n"
-    )
+    return to_json(Canvas.model_json_schema(), indent=2).decode() + "\n"
 
 
 def canvas_encode(canvas: Canvas) -> str:
