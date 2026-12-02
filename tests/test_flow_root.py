@@ -27,9 +27,7 @@ from home.core.flow.vocabulary import (
 from home.core.issue.model import Bool, Text, Texts
 from home.core.refusal import Refused
 
-FLOW = (
-    Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
-).read_text()
+FLOW = (Path(__file__).parent.parent / "tests/fixtures/flow.toml").read_text()
 
 FIELD_BRANCH = 'name = "branch"\ntype = "text"\n'
 

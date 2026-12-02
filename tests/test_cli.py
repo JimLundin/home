@@ -89,8 +89,7 @@ def test_a_command_outside_a_home_or_not_yet_ported_is_refused(
         refused
     )
     assert capsys.readouterr().out == (
-        "home: `home repos --verify` is not in the Python build yet; "
-        "run it with the Rust build under rust/\n"
+        "home: `home repos --verify` is not available yet; it waits on the Standards verification API\n"
     )
 
 

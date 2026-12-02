@@ -52,7 +52,7 @@ from home.core.github.board import (
 from home.core.refusal import Refused
 
 FLOW_TEXT = (
-    Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
+    Path(__file__).parent.parent / "tests/fixtures/flow.toml"
 ).read_text()
 
 URL = "https://github.com/users/owner/projects/3"

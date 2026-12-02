@@ -18,9 +18,7 @@ from home.core.issue_ids import IssueId
 from home.core.tracker import Ids
 lazy from home.core.issue.model import Issue
 
-FLOW_PATH = (
-    Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
-)
+FLOW_PATH = Path(__file__).parent.parent / "tests/fixtures/flow.toml"
 
 HERE = ProjectId("000071")
 

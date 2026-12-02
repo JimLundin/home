@@ -374,8 +374,7 @@ def test_the_project_a_command_is_aimed_at() -> None:
 
 def test_repos_verify_names_the_build_that_has_it() -> None:
     assert VERIFY_UNPORTED == (
-        "home: `home repos --verify` is not in the Python build yet; "
-        "run it with the Rust build under rust/\n"
+        "home: `home repos --verify` is not available yet; it waits on the Standards verification API\n"
     )
 
 

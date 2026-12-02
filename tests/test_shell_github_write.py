@@ -45,7 +45,7 @@ lazy from home.core.ids import ProjectId
 lazy from home.shell.github.client import Response
 
 FLOW_TEXT = (
-    Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
+    Path(__file__).parent.parent / "tests/fixtures/flow.toml"
 ).read_text()
 
 TABLE = f'[projects.{HERE}]\nname = "work"\ntitle = "Work"\nroot = "{ROOT}"\n[projects.{HERE}.backends.tracker]\nadapter = "github"\nresource = "owner/work"\n'

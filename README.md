@@ -4,22 +4,16 @@ Home manages projects and issues from a Git checkout containing a `home.toml` fi
 
 See the [glossary](GLOSSARY.md) and [architecture decisions](docs/adr/README.md).
 
-## Python and Rust
+## History
 
-Home is moving from Rust to Python, as [decision 2](docs/adr/0002-home-is-written-in-python.md) records. The Python package at the repository root runs every command except `home repos --verify`. The Rust workspace under `rust/` runs that one too and stays until the Python package does; [decision 3](docs/adr/0003-what-home-leaves-behind.md) lists what the Python build leaves behind.
+Home was extracted from Conductor as a Rust workspace and rewritten in Python, as [decision 2](docs/adr/0002-home-is-written-in-python.md) records. [Decision 3](docs/adr/0003-what-home-leaves-behind.md) lists what the rewrite left behind. The Rust source is in the Git history before its removal.
 
 ## Install
 
-For the Python build, install [uv](https://docs.astral.sh/uv/) and run:
+Install [uv](https://docs.astral.sh/uv/) and run:
 
 ```sh
 uv tool install git+https://github.com/JimLundin/home.git
-```
-
-For the Rust build, install [rustup](https://rustup.rs/). On Ubuntu, install `build-essential`, `pkg-config` and `libssl-dev` for the native Git dependencies. From a checkout of this repository, run:
-
-```sh
-cargo install --locked --path rust/crates/home-cli
 ```
 
 Run the installed `home` from your home checkout or any directory below it.
@@ -31,7 +25,7 @@ home issue list my-project
 home project access my-project
 ```
 
-Running `home` without arguments prints the command list from a home checkout. The [flow fixture](rust/crates/home/src/flow/test-flow.toml) shows the tables a home can use to define its issue flow.
+Running `home` without arguments prints the command list from a home checkout. The [flow fixture](tests/fixtures/flow.toml) shows the tables a home can use to define its issue flow.
 
 ## GitHub credentials
 
@@ -45,12 +39,4 @@ The Python package follows the Python profile of [Standards](https://github.com/
 
 ```sh
 python/check.sh commit /path/to/home
-```
-
-For the Rust workspace, run from `rust/`:
-
-```sh
-cargo fmt --all --check
-cargo clippy --locked --workspace --all-targets
-cargo test --locked --workspace
 ```

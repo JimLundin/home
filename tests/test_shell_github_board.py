@@ -25,7 +25,7 @@ from home.shell.github.client import Client, Response
 from tests.fake_transport import FakeTransport, reply
 
 FLOW_TEXT = (
-    Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
+    Path(__file__).parent.parent / "tests/fixtures/flow.toml"
 ).read_text()
 
 WORK = Repository("owner", "work")

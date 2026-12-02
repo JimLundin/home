@@ -188,7 +188,7 @@ def test_a_kept_milestone_set_is_either_records_or_a_reason() -> None:
 
 
 FLOW_TEXT = (
-    Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
+    Path(__file__).parent.parent / "tests/fixtures/flow.toml"
 ).read_text()
 
 PROJECT = ProjectId("hme000")

@@ -274,7 +274,7 @@ def project_of(command: Command) -> ProjectId | None:
             return key.project if key is not None else None
 
 
-VERIFY_UNPORTED = "home: `home repos --verify` is not in the Python build yet; run it with the Rust build under rust/\n"
+VERIFY_UNPORTED = "home: `home repos --verify` is not available yet; it waits on the Standards verification API\n"
 
 
 def listed_name(arguments: Sequence[str]) -> str | Refused | None:

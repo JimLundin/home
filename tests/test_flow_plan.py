@@ -52,7 +52,7 @@ from home.core.project import listed
 from home.core.refusal import Refused
 
 FLOW_TEXT = (
-    Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
+    Path(__file__).parent.parent / "tests/fixtures/flow.toml"
 ).read_text()
 
 FOLDER = ProjectId("7w85je")

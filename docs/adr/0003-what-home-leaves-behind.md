@@ -1,4 +1,4 @@
-# 3. What Home leaves behind in Rust
+# 3. What Home leaves behind
 
 ## Context
 
@@ -6,7 +6,7 @@ The Rust workspace carried everything Home did inside Conductor. Moving to Pytho
 
 ## Decision
 
-The Python build does not take these over. They stay in `rust/` until it is deleted, and then they are gone.
+The Python build does not take these over. They remain only in the Git history of the Rust workspace.
 
 - **Session workspaces.** Preparing, capturing, installing, comparing and releasing Git worktrees for agent sessions, the version-control backend registry, branch ownership and `home project capabilities`. Only Conductor drives these.
 - **Fleet bridge.** Handing a command to `orchestrator home` on a host that has joined a Conductor fleet, and the fleet credential resolver. Conductor runs `home`; Home does not run Conductor.

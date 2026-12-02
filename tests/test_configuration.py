@@ -9,9 +9,7 @@ from home.core.project import Listing
 from home.core.refusal import Refused
 from tests.helpers import ROOT, project_table
 
-FLOW = (
-    Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
-).read_text()
+FLOW = (Path(__file__).parent.parent / "tests/fixtures/flow.toml").read_text()
 
 STATUSES = "".join(
     f'\n[[projects.a1fa00.status]]\nname = "{name}"\nrole = "{role}"\n'

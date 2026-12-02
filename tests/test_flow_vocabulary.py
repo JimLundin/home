@@ -20,9 +20,7 @@ from home.core.ids import ProjectId
 from home.core.issue.model import Issue
 from home.core.issue_ids import IssueId
 
-FLOW = (
-    Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
-).read_text()
+FLOW = (Path(__file__).parent.parent / "tests/fixtures/flow.toml").read_text()
 
 OWN = ProjectId("a1fa00")
 

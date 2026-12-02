@@ -9,7 +9,7 @@ Home reads and writes Git repositories and GitHub trackers. After the extraction
 Home reaches Git and GitHub through libraries. It does not start `git` or `gh`, and it does not parse their output.
 
 - In Python, Git goes through `pygit2`.
-- In the Rust workspace under `rust/`, Git goes through `git2` and GitHub through `octocrab`.
+- GitHub goes through `githubkit`.
 
 Tests build their Git fixtures with the same library.
 

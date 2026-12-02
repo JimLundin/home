@@ -12,7 +12,7 @@ from home.core.ids import ProjectId
 from home.core.refusal import Refused
 
 FLOW_TEXT = (
-    Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
+    Path(__file__).parent.parent / "tests/fixtures/flow.toml"
 ).read_text()
 
 PROJECT = ProjectId("000071")
