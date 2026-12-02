@@ -44,7 +44,7 @@ class Unread(Enum):
     UNTRACKED = "untracked"
     UNKNOWN = "unknown"
 
-    def said(self, project: ProjectId, text: str) -> str:
+    def said(self, project: ProjectId | str, text: str) -> str:
         match self:
             case Unread.UNTRACKED:
                 return f"no tracker of {project} reads issue IDs"
