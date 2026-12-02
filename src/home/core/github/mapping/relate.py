@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 lazy from collections.abc import Mapping
 
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedSet
 
 from home.core.github.mapping import footer
 from home.core.github.mapping.relations import BLOCKED_BY, PARENT
@@ -29,12 +29,12 @@ class OrphanChange:
 
 @dataclass(frozen=True, slots=True)
 class BlockChange:
-    blocker: int
+    blocker: Native
 
 
 @dataclass(frozen=True, slots=True)
 class UnblockChange:
-    blocker: int
+    blocker: Native
 
 
 type Change = AdoptChange | OrphanChange | BlockChange | UnblockChange
@@ -101,35 +101,22 @@ def _held(target: IssueKey) -> int | None:
 
 
 def _elsewhere(
-    name: str, target: IssueKey, number: int, reading: Reading
+    target: IssueKey, number: int, reading: Reading
 ) -> Native | None:
     here = reading.repositories.repository(reading.project)
     there = reading.repositories.repository(target.project)
-    if (
-        name == PARENT
-        and here is not None
-        and there is not None
-        and here.owned_by(there.owner)
-    ):
+    if here is not None and there is not None and here.owned_by(there.owner):
         return Elsewhere(there, number)
     return None
 
 
-def _located(name: str, target: IssueKey, reading: Reading) -> Native | None:
+def _located(target: IssueKey, reading: Reading) -> Native | None:
     number = _held(target)
     if number is None:
         return None
     if target.project == reading.project:
         return Here(number)
-    return _elsewhere(name, target, number, reading)
-
-
-def _here_number(native: Native) -> int | None:
-    match native:
-        case Here(number=number):
-            return number
-        case Elsewhere():
-            return None
+    return _elsewhere(target, number, reading)
 
 
 def _parent_changes(
@@ -150,7 +137,9 @@ def _parent_changes(
 
 
 def _blocker_changes(
-    read: FrozenList[Native] | None, wanted: FrozenList[int]
+    read: FrozenList[Native] | None,
+    wanted: FrozenList[tuple[IssueKey, Native]],
+    reading: Reading,
 ) -> FrozenList[Change] | Unheld:
     if read is None:
         return (
@@ -158,22 +147,20 @@ def _blocker_changes(
             if not wanted
             else Unheld("GitHub reported no dependencies for this issue")
         )
-    here = [
-        number for edge in read if (number := _here_number(edge)) is not None
+    held = [
+        (native_key(edge, reading.project, reading.repositories), edge)
+        for edge in read
     ]
+    had = FrozenOrderedSet(key for key, _ in held)
+    want = FrozenOrderedSet(key for key, _ in wanted)
     return FrozenList([
-        *(BlockChange(number) for number in wanted if number not in here),
-        *(UnblockChange(number) for number in here if number not in wanted),
+        *(BlockChange(edge) for key, edge in wanted if key not in had),
+        *(
+            UnblockChange(edge)
+            for key, edge in held
+            if key is not None and key not in want
+        ),
     ])
-
-
-def _blockers_planned(
-    record: Record, wanted: FrozenList[tuple[IssueKey, Native]]
-) -> FrozenList[Change] | Unheld:
-    numbers = FrozenList(
-        number for _, at in wanted if (number := _here_number(at)) is not None
-    )
-    return _blocker_changes(record.blocked_by, numbers)
 
 
 def _changes(
@@ -191,7 +178,7 @@ def _changes(
         )
         return _parent_changes(current, next(iter(wanted), None))
     return (
-        _blockers_planned(record, wanted)
+        _blocker_changes(record.blocked_by, wanted, reading)
         if name == BLOCKED_BY
         else FrozenList()
     )
@@ -240,9 +227,7 @@ def plan(
     located = [
         (
             target,
-            _located(name, target, reading)
-            if name in NATIVE_RELATIONS
-            else None,
+            _located(target, reading) if name in NATIVE_RELATIONS else None,
         )
         for target in change.targets
     ]
@@ -260,7 +245,7 @@ def plan(
 
 
 def _request(
-    change: Change, child: int, blockers: Mapping[int, int]
+    change: Change, child: int, blockers: Mapping[Native, int]
 ) -> Request | None:
     match change:
         case AdoptChange(parent=parent, replace=replace):
@@ -276,7 +261,7 @@ def _request(
 
 
 def steps(
-    plan: Plan, child: int, blockers: Mapping[int, int]
+    plan: Plan, child: int, blockers: Mapping[Native, int]
 ) -> FrozenList[Step] | None:
     built: list[Step] = []
     for change in plan.changes:

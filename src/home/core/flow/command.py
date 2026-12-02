@@ -77,7 +77,9 @@ USAGE = """usage: home <command>, from anywhere in the home
       Sets any other field or relation, title, parent and blocked_by among
       them. A list's value is comma-separated: blocked_by=<id>,<id>.
       Name another project's issue as <project> <id>, the project by its
-      name or id, and quote the pair: parent="standards 146".
+      name or id, and quote the pair: parent="standards 146". Parent and
+      blocked_by are GitHub's own sub-issues and dependencies, also across
+      repositories of one owner; other cases stay in the issue's footer.
       An issue names a milestone of its project by its title,
       milestone="Beta".
   home issue comment <project> <id> <text>...
