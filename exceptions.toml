@@ -313,3 +313,13 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/core/github/canvas.py"
 rule = "PUR001:pydantic"
 reason = "the type adapter encodes and decodes the signer's JSON string in the comment marker at the input boundary"
+
+[[exception]]
+path = "src/home/shell/record.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/files.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"

@@ -86,14 +86,6 @@ def _harnessed(
     return planned.said
 
 
-def _failure(error: OSError) -> str:
-    match error.strerror:
-        case str() as reason:
-            return f"{reason} (os error {error.errno})"
-        case _:
-            return str(error)
-
-
 def install(home: Path, user: str) -> str | Refused:
     source = home / skills.SKILLS
     offered = _offered(source)
@@ -103,5 +95,5 @@ def install(home: Path, user: str) -> str | Refused:
         try:
             said.append(_harnessed(shown, source, offered))
         except OSError as error:
-            return Refused(f"{shown}: {_failure(error)}")
+            return Refused(f"{shown}: {files.os_failure(error)}")
     return "".join(said)
