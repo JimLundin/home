@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Protocol, cast
 lazy from collections.abc import Mapping, Sequence
 
-from githubkit import AppInstallationAuthStrategy, GitHub
+from githubkit import GitHub
 from githubkit.exception import GitHubException, RequestFailed
 from httpx import Timeout
 from ordered import FrozenList, FrozenOrderedDict
@@ -11,7 +11,6 @@ from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 from home.core.github.access import (
     AccessError,
     Repository,
-    TokenKind,
     access_response,
     read_failure,
     send_failure,
@@ -72,7 +71,6 @@ class Transport(Protocol):
 class Client:
     repository: Repository
     transport: Transport
-    kind: TokenKind
     writes: bool = False
 
 
@@ -136,11 +134,9 @@ class GithubTransport:
         return self.request("POST", "/graphql", NO_PARAMETERS, payload)
 
 
-def _github(
-    endpoint: str, auth: AppInstallationAuthStrategy | None
-) -> Requester:
+def _github(endpoint: str) -> Requester:
     return GitHub(
-        auth,
+        None,
         base_url=endpoint,
         user_agent="home",
         follow_redirects=False,
@@ -152,22 +148,9 @@ def _github(
 
 def token_transport(endpoint: str, token: str) -> GithubTransport:
     return GithubTransport(
-        _github(endpoint, None),
+        _github(endpoint),
         FrozenOrderedDict([("Authorization", f"Bearer {token}")]),
     )
-
-
-def installation_transport(
-    endpoint: str,
-    app_id: int,
-    installation_id: int,
-    private_key: str,
-    repository: Repository,
-) -> GithubTransport:
-    auth = AppInstallationAuthStrategy(
-        app_id, private_key, installation_id, repositories=[repository.name]
-    )
-    return GithubTransport(_github(endpoint, auth), NO_PARAMETERS)
 
 
 class Problem(BaseModel, frozen=True):

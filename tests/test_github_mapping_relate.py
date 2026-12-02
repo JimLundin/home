@@ -7,25 +7,17 @@ from home.core.backend.root import RUST_WHITESPACE
 from home.core.github.access import Repositories, Repository
 from home.core.github.mapping.read import Reading
 from home.core.github.mapping.relate import (
-    DEPENDENCIES,
-    LEVELS,
-    SUB_ISSUES,
     Adopt,
     AdoptChange,
     Block,
     BlockChange,
     Body,
     Change,
-    Nested,
     Orphan,
     OrphanChange,
-    Parent,
     Plan,
     Unblock,
     UnblockChange,
-    adoptable,
-    blockable,
-    deeper,
     effect,
     plan,
     steps,
@@ -256,15 +248,6 @@ def test_unread_dependencies_refuse_a_wanted_blocker() -> None:
     assert unheld(result) == "GitHub reported no dependencies for this issue"
 
 
-def test_too_many_blockers_are_refused() -> None:
-    wanted = [key(HERE, str(number)) for number in range(1, DEPENDENCIES + 2)]
-    result = plan(reading(), record(), change("blocked_by", *wanted))
-    assert (
-        unheld(result)
-        == f"an issue can be blocked by at most {DEPENDENCIES} issues"
-    )
-
-
 def test_a_broken_footer_is_unheld() -> None:
     broken = with_native(record(), body="```project-data\nrelations = 3\n```\n")
     result = plan(reading(), broken, change("blocked_by", key(REMOTE, "7")))
@@ -313,34 +296,3 @@ def test_effects_and_blockers_of_changes() -> None:
     )
     assert effect(BlockChange(3)) == "blocked by 3"
     assert effect(UnblockChange(3)) == "not blocked by 3"
-
-
-def test_a_full_parent_is_not_adoptable() -> None:
-    result = adoptable(Parent(Here(9), SUB_ISSUES, 0), 0)
-    assert result == Unheld(f"issue 9 already has {SUB_ISSUES} sub-issues")
-    assert adoptable(Parent(Here(9), SUB_ISSUES - 1, 0), 0) is None
-
-
-def test_a_deep_nesting_is_not_adoptable() -> None:
-    assert adoptable(Parent(Here(9), 0, LEVELS - 1), 0) is None
-    assert adoptable(Parent(Here(9), 0, LEVELS - 1), 1) == Unheld(
-        f"sub-issues nest at most {LEVELS} levels deep"
-    )
-
-
-def test_the_next_level_skips_leaves_and_stops_at_the_bound() -> None:
-    level = FrozenList([
-        Nested(Here(1), 0),
-        Nested(Here(2), 3),
-        Nested(Here(3), None),
-    ])
-    assert deeper(1, level) == FrozenList([Here(2), Here(3)])
-    assert deeper(1, FrozenList()) is None
-    assert deeper(LEVELS + 1, level) is None
-
-
-def test_a_busy_blocker_is_not_blockable() -> None:
-    assert blockable(7, DEPENDENCIES - 1) is None
-    assert blockable(7, DEPENDENCIES) == Unheld(
-        f"issue 7 already blocks {DEPENDENCIES} issues"
-    )

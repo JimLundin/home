@@ -178,7 +178,7 @@ def test_a_native_issue_carries_its_text_labels_state_and_board() -> None:
 def test_a_native_issue_is_never_followed_through_a_redirect() -> None:
     moved = reply(301, "{}", location=f"{API}/repositories/88/issues/146")
     subject, _ = tracker({f"GET {ISSUE}": [moved]})
-    assert edits.native_issue(subject, SEEN) is ReadFailure.IDENTITY_CONFLICT
+    assert edits.native_issue(subject, SEEN) is ReadFailure.UNAVAILABLE
 
 
 def test_a_deleted_issue_has_no_native_form() -> None:
@@ -193,12 +193,6 @@ def test_a_pull_request_or_another_number_is_not_the_issue() -> None:
         GRAPHQL: [off_board()],
     })
     assert edits.native_issue(subject, SEEN) is ReadFailure.UNAVAILABLE
-    assert edits.native_issue(subject, SEEN) is ReadFailure.IDENTITY_CONFLICT
-
-
-def test_an_issue_of_another_repository_is_a_conflict() -> None:
-    elsewhere = issue(146, repository_url=f"{API}/repos/owner/other")
-    subject, _ = tracker({f"GET {ISSUE}": [one(elsewhere)]})
     assert edits.native_issue(subject, SEEN) is ReadFailure.IDENTITY_CONFLICT
 
 

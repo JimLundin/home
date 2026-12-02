@@ -1,15 +1,9 @@
 import json
-from dataclasses import replace
 lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList
 
-from home.core.github.access import (
-    AccessError,
-    Repositories,
-    Repository,
-    TokenKind,
-)
+from home.core.github.access import AccessError, Repositories, Repository
 from home.core.github.mapping.read import Reading
 from home.core.issue.model import Status
 from home.core.issue.observation import Deleted, Invalid, Observation
@@ -48,7 +42,6 @@ def _issue(number: int, identifier: int) -> dict[str, object]:
         "id": identifier,
         "node_id": "I_test",
         "url": f"{API}/repos/owner/work/issues/{number}",
-        "repository_url": f"{API}/repos/owner/work",
         "number": number,
         "state": "open",
         "title": "Native issue",
@@ -109,10 +102,6 @@ def _moved(location: str) -> Response:
     return reply(301, "{}", location=location)
 
 
-def _repository(identity: int = 88) -> Response:
-    return _one({"id": identity, "name": "work", "full_name": "owner/work"})
-
-
 def _tracker(
     script: Mapping[str, Sequence[Response | AccessError]],
 ) -> tuple[Tracker, ScriptedTransport]:
@@ -126,10 +115,7 @@ def _tracker(
     reading = Reading(flow, configured(flow), ids(), repositories, HERE)
     return (
         Tracker(
-            Client(WORK, transport, TokenKind.FINE_GRAINED),
-            Client(WORK, transport, TokenKind.CLASSIC),
-            BOARD,
-            reading,
+            Client(WORK, transport), Client(WORK, transport), BOARD, reading
         ),
         transport,
     )
@@ -166,48 +152,12 @@ def test_all_issue_pages_are_authenticated_and_pull_requests_are_excluded() -> (
     assert issues.read(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE
 
 
-def test_redirects_verify_the_destination_and_keep_the_issue_s_number() -> None:
+def test_a_redirect_reads_as_unavailable() -> None:
     tracker, _ = _tracker({
-        NUMBER: [
-            _moved(f"{API}/repositories/88/issues/7"),
-            _moved(f"{API}/repositories/88/issues/12"),
-            _moved("https://elsewhere.example/repos/owner/work/issues/12"),
-            _moved(f"{API}/repos/owner/different/issues/12"),
-            _moved(f"{API}/repositories/99/issues/12"),
-        ],
-        REPOSITORY: [_repository(), _repository(), _repository()],
-        "GET /repositories/88/issues/7": [_one(_issue(7, 901))],
-        "GET /repositories/88/issues/12": [_one(_issue(12, 901))],
-        GRAPHQL: [_off_board(), _off_board()],
-        COMMENTS: [_ok()],
+        NUMBER: [_moved(f"{API}/repositories/88/issues/7"), reply(301, "{}")]
     })
-    found = _observed(issues.read(tracker, IssueId("7")))
-    assert str(found.id()) == "7"
-    for _ in range(4):
-        assert (
-            issues.read(tracker, IssueId("7")) is ReadFailure.IDENTITY_CONFLICT
-        )
-
-
-def test_a_redirect_without_a_location_is_an_invalid_response() -> None:
-    tracker, _ = _tracker({NUMBER: [reply(301, "{}")]})
-    assert issues.read(tracker, IssueId("7")) is ReadFailure.INVALID_RESPONSE
-
-
-def test_a_redirect_to_an_unreadable_repository_is_unavailable() -> None:
-    tracker, _ = _tracker({
-        NUMBER: [_moved(f"{API}/repositories/88/issues/7")],
-        REPOSITORY: [_one({"id": 88, "full_name": "owner/other"})],
-    })
-    assert issues.read(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE
-
-
-def test_a_repository_without_an_identity_is_unavailable() -> None:
-    tracker, _ = _tracker({
-        NUMBER: [_moved(f"{API}/repositories/88/issues/7")],
-        REPOSITORY: [reply(200, "[]")],
-    })
-    assert issues.read(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE
+    for _ in range(2):
+        assert issues.read(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE
 
 
 def test_permission_rate_limits_and_confirmed_deletion_remain_distinct() -> (
@@ -258,37 +208,6 @@ def test_a_body_that_is_not_an_issue_is_an_invalid_response() -> None:
     })
     assert issues.read(tracker, IssueId("7")) is ReadFailure.INVALID_RESPONSE
     assert issues.listing(tracker) is ReadFailure.INVALID_RESPONSE
-
-
-def test_a_foreign_page_or_mismatched_issue_url_cannot_replace_the_project_snapshot() -> (
-    None
-):
-    listed = _ok(_issue(7, 901))
-    wrong_repository = {
-        **_issue(7, 901),
-        "repository_url": f"{API}/repos/owner/transferred",
-    }
-
-    def foreign(link: str) -> Response:
-        return replace(listed, headers=reply(200, "", link=link).headers)
-
-    tracker, _ = _tracker({
-        FIRST: [
-            foreign(
-                '<https://elsewhere.example/repos/owner/work/issues?page=2>; rel="next"'
-            ),
-            foreign(f'<{API}/repos/elsewhere/work/issues?page=2>; rel="next"'),
-            foreign(f'<{API}/repos/owner/work/issues?page=1>; rel="next"'),
-        ],
-        NUMBER: [_one(wrong_repository), _one(_issue(3, 901))],
-        GRAPHQL: [_off_board()],
-    })
-    for _ in range(3):
-        assert issues.listing(tracker) is ReadFailure.INVALID_RESPONSE
-    for _ in range(2):
-        assert (
-            issues.read(tracker, IssueId("7")) is ReadFailure.IDENTITY_CONFLICT
-        )
 
 
 def test_an_unrecognized_native_reason_preserves_the_issue_and_its_diagnostic() -> (

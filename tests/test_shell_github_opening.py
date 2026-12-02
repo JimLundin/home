@@ -8,7 +8,7 @@ from home.core.issue_ids import IssueId
 from home.shell.github import opening
 from home.shell.github.issues import ISSUE as RETURNED
 from tests.fake_transport import reply
-from tests.shell_tracker import API, GRAPHQL, Write, issue, one, tracker, writes
+from tests.shell_tracker import GRAPHQL, Write, issue, one, tracker, writes
 
 OPEN = "/repos/owner/work/issues"
 
@@ -71,19 +71,10 @@ def test_a_create_github_refuses_is_invalid_or_rejected_or_unknown() -> None:
 
 
 def test_a_reply_that_cannot_be_read_back_leaves_the_outcome_unknown() -> None:
-    elsewhere = issue(147, repository_url=f"{API}/repos/owner/other")
-    subject, _ = tracker({
-        f"POST {OPEN}": [reply(201, "not json"), one(elsewhere, 201)]
-    })
-    assert opening.open_issue(subject, _create(None)) == SendUnknown()
+    subject, _ = tracker({f"POST {OPEN}": [reply(201, "not json")]})
     assert opening.open_issue(subject, _create(None)) == SendUnknown()
 
 
-def test_an_issue_is_identified_by_its_number_in_this_repository() -> None:
-    subject, _ = tracker({})
+def test_an_issue_is_identified_by_its_number() -> None:
     made = RETURNED.validate_python(issue(147))
-    assert opening.identified(subject, made) == IssueId("147")
-    other = RETURNED.validate_python(
-        issue(147, url=f"{API}/repos/owner/work/issues/148")
-    )
-    assert opening.identified(subject, other) is ReadFailure.IDENTITY_CONFLICT
+    assert opening.identified(made) == IssueId("147")

@@ -397,7 +397,6 @@ def test_a_board_whose_item_reopened_workflow_is_off_makes_access_name_it_and_th
 ) -> None:
     root = _home(tmp_path, _tracker_text('board = "PVT_work"\n'))
     with serving([
-        _rest("/repos/owner/work", REPOSITORY),
         _rest(PROBE, "[]"),
         _graphql("workflows(first", _view("[]", TWO_WORKFLOWS_OFF)),
         _types("Task", "Spec", "Decision", "Review", "Bug"),
@@ -415,11 +414,7 @@ def test_access_refuses_a_board_credential_bound_to_another_account(
     tmp_path: Path,
 ) -> None:
     root = _home(tmp_path, _tracker_text('board = "PVT_work"\n'))
-    with serving([
-        _rest("/repos/owner/work", REPOSITORY),
-        _rest(PROBE, "[]"),
-        _types("Task"),
-    ]) as listening:
+    with serving([_rest(PROBE, "[]"), _types("Task")]) as listening:
         host = _host(
             tmp_path,
             listening.endpoint,
@@ -436,10 +431,7 @@ def test_access_to_a_tracker_without_a_board_reports_none_yet_and_skips_issue_ty
     tmp_path: Path,
 ) -> None:
     root = _home(tmp_path, _tracker_text())
-    with serving([
-        _rest("/repos/owner/work", REPOSITORY),
-        _rest(PROBE, "[]"),
-    ]) as listening:
+    with serving([_rest(PROBE, "[]")]) as listening:
         report, code = setup.access(
             _selected(root), _host(tmp_path, listening.endpoint)
         )
@@ -454,7 +446,6 @@ def test_access_to_a_failing_issue_type_listing_is_reported_and_fails(
 ) -> None:
     root = _home(tmp_path, _tracker_text('board = "PVT_work"\n'))
     with serving([
-        _rest("/repos/owner/work", REPOSITORY),
         _rest(PROBE, "[]"),
         _graphql("workflows(first", _view("[]", "[]")),
     ]) as listening:
@@ -481,6 +472,6 @@ def test_access_without_a_tracker_says_no_service_is_selected(
         tracker=None,
     )
     assert setup.access(bare, HostCredentials(tmp_path, NOW)) == (
-        "no GitHub tracker or hosting service selected\n",
+        "no GitHub tracker selected\n",
         0,
     )

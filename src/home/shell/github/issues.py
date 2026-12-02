@@ -11,18 +11,12 @@ from home.core.github.mapping.root import logged, observe
 from home.core.github.native import Native, Record
 from home.core.github.number import issue_number
 from home.core.github.routes import (
-    Address,
-    RepositoryId,
-    Resolution,
     address_of,
     address_returned,
     address_route,
     blockers_route,
-    continuation,
     issue_native,
     issues_route,
-    redirect,
-    verify_record,
 )
 from home.core.issue.native import NativeIssue
 from home.core.issue.observation import (
@@ -49,8 +43,6 @@ from home.shell.github.client import (
 lazy from home.core.github.board import Held
 lazy from home.core.github.mapping.read import Reading
 lazy from home.core.issue.model import Entry
-
-REDIRECTS = (301, 302, 307, 308)
 
 DELETED = 410
 
@@ -83,7 +75,6 @@ class Returned(BaseModel, frozen=True):
     id: int
     node_id: str
     url: str
-    repository_url: str
     number: int
     state: Literal["open", "closed"]
     title: str
@@ -102,18 +93,11 @@ class Blocker(BaseModel, frozen=True):
     url: str
 
 
-class Identity(BaseModel, frozen=True):
-    id: int | None = None
-    full_name: str | None = None
-
-
 ISSUES = TypeAdapter(Sequence[Returned])
 
 ISSUE = TypeAdapter(Returned)
 
 BLOCKERS = TypeAdapter(Sequence[Blocker])
-
-IDENTITY = TypeAdapter(Identity)
 
 PAGE_QUERY: FrozenOrderedDict[str, str] = FrozenOrderedDict([
     ("state", "all"),
@@ -125,11 +109,6 @@ PAGE_QUERY: FrozenOrderedDict[str, str] = FrozenOrderedDict([
 ONE_HUNDRED: FrozenOrderedDict[str, str] = FrozenOrderedDict([
     ("per_page", "100")
 ])
-
-
-@dataclass(frozen=True, slots=True)
-class Redirect:
-    location: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,17 +146,8 @@ def _page_of(
     items = decoded(reply, ISSUES)
     if isinstance(items, AccessError):
         return ReadFailure.INVALID_RESPONSE
-    following = continuation(
-        client.repository,
-        tracker.endpoint,
-        page,
-        next_url(reply),
-        incomplete=None,
-    )
-    if isinstance(following, ReadFailure):
-        return following
     kept = FrozenList(item for item in items if item.pull_request is None)
-    return kept, following is not None
+    return kept, next_url(reply) is not None
 
 
 def _blockers(
@@ -253,19 +223,9 @@ def _record(
     blocked_by: FrozenList[Native] | None,
     board: FrozenOrderedDict[str, str],
 ) -> Record | ReadFailure:
-    client = tracker.issues
-    mismatch = verify_record(
-        client.repository,
-        tracker.endpoint,
-        returned.repository_url,
-        returned.url,
-        returned.number,
-    )
     parent = _parent(tracker, returned.parent_issue_url)
     number = issue_number(returned.number)
     created = comments.millis_of(returned.created_at)
-    if mismatch is not None:
-        return mismatch
     if isinstance(parent, ReadFailure):
         return parent
     if number is None:
@@ -325,8 +285,8 @@ def listing(tracker: Tracker) -> FrozenList[Observation] | ReadFailure:
 
 
 def fetch_issue(
-    tracker: Tracker, address: Address
-) -> Returned | Redirect | Missing | ReadFailure:
+    tracker: Tracker, address: int
+) -> Returned | Missing | ReadFailure:
     client = tracker.issues
     reply = client.transport.request(
         "GET", address_route(address, client.repository), NO_PARAMETERS, None
@@ -334,12 +294,6 @@ def fetch_issue(
     match reply:
         case AccessError():
             return read_failure(reply)
-        case Response(status=status) if status in REDIRECTS:
-            match reply.headers.get("location"):
-                case str() as location:
-                    return Redirect(location)
-                case _:
-                    return ReadFailure.INVALID_RESPONSE
         case Response(status=410):
             return Missing()
         case Response(status=status) if not (
@@ -355,48 +309,7 @@ def fetch_issue(
             )
 
 
-def _repository_id(client: Client) -> int | ReadFailure:
-    repository = client.repository
-    reply = fetch(client, "GET", f"/repos/{repository.owner}/{repository.name}")
-    if isinstance(reply, AccessError):
-        return read_failure(reply)
-    match decoded(reply, IDENTITY):
-        case Identity(id=int() as identity, full_name=str() as name) if (
-            repository.matches(name)
-        ):
-            return identity
-        case _:
-            return ReadFailure.UNAVAILABLE
-
-
-def _unconfirmed(client: Client, repository: int) -> ReadFailure | None:
-    identity = _repository_id(client)
-    if isinstance(identity, ReadFailure):
-        return identity
-    return ReadFailure.IDENTITY_CONFLICT if identity != repository else None
-
-
-def _redirected(
-    tracker: Tracker, resolution: Resolution, location: str
-) -> Resolution | ReadFailure:
-    address = redirect(tracker.issues.repository, tracker.endpoint, location)
-    if isinstance(address, ReadFailure):
-        return address
-    unconfirmed = (
-        _unconfirmed(tracker.issues, address.repository)
-        if isinstance(address, RepositoryId)
-        else None
-    )
-    return (
-        unconfirmed if unconfirmed is not None else resolution.follow(address)
-    )
-
-
-def _gone(
-    tracker: Tracker, issue: IssueId, resolution: Resolution
-) -> _Gone | ReadFailure:
-    if not resolution.original():
-        return ReadFailure.IDENTITY_CONFLICT
+def _gone(tracker: Tracker, issue: IssueId) -> _Gone:
     record = Unreadable(
         issue,
         tracker.reading.project,
@@ -418,12 +331,10 @@ def held_by(tracker: Tracker, node: str) -> Held | ReadFailure:
 
 
 def _found(
-    tracker: Tracker, resolution: Resolution, returned: Returned
+    tracker: Tracker, address: int, returned: Returned
 ) -> _Found | ReadFailure:
     mismatch = address_returned(
-        resolution.address,
-        returned.number,
-        pull_request=returned.pull_request is not None,
+        address, returned.number, pull_request=returned.pull_request is not None
     )
     if mismatch is not None:
         return mismatch
@@ -443,21 +354,14 @@ def _located(tracker: Tracker, issue: IssueId) -> _Found | _Gone | ReadFailure:
     address = address_of(issue)
     if isinstance(address, ReadFailure):
         return address
-    resolution = Resolution(address)
-    while True:
-        fetched = fetch_issue(tracker, resolution.address)
-        match fetched:
-            case Redirect(location=location):
-                followed = _redirected(tracker, resolution, location)
-                if isinstance(followed, ReadFailure):
-                    return followed
-                resolution = followed
-            case Missing():
-                return _gone(tracker, issue, resolution)
-            case ReadFailure():
-                return fetched
-            case Returned():
-                return _found(tracker, resolution, fetched)
+    fetched = fetch_issue(tracker, address)
+    match fetched:
+        case Missing():
+            return _gone(tracker, issue)
+        case ReadFailure():
+            return fetched
+        case Returned():
+            return _found(tracker, address, fetched)
 
 
 def _verified(

@@ -5,12 +5,12 @@ from pathlib import Path
 lazy import pytest
 
 from home.core.backend.root import CredentialRef, Selection
-from home.core.github.access import AccessError, Repository, TokenKind
+from home.core.github.access import AccessError, Repository
 from home.core.refusal import Refused
 from home.shell import credentials
 from home.shell.credentials import HostCredentials
 from home.shell.github.client import Client
-from tests.local_github import listening, received, rsa_pem
+from tests.local_github import listening, received
 
 NOW = 1_800_000_000
 
@@ -68,15 +68,12 @@ def test_a_project_cannot_select_another_repositorys_host_credential(
     assert _connected(tmp_path) is AccessError.CREDENTIAL_MISSING
 
 
-def test_a_connection_carries_the_token_kind_and_whether_it_may_write(
-    tmp_path: Path,
-) -> None:
+def test_a_connection_carries_whether_it_may_write(tmp_path: Path) -> None:
     _ = _store(
         tmp_path, WORK.replace("repository", "write_issues = true\nrepository")
     )
     client = _connected(tmp_path)
     assert isinstance(client, Client)
-    assert client.kind is TokenKind.FINE_GRAINED
     assert client.writes
     assert client.repository == Repository("owner", "work")
 
@@ -131,22 +128,6 @@ def test_a_malformed_store_or_entry_is_an_invalid_configuration(
     assert _connected(tmp_path) is AccessError.INVALID_CONFIGURATION
 
 
-def test_an_ssh_agent_entry_is_checked_for_expiry_and_binding_first(
-    tmp_path: Path,
-) -> None:
-    agent = WORK.replace('kind = "fine_grained"', 'kind = "ssh_agent"').replace(
-        'token = "controlled-test-token"', 'host_key = "key"'
-    )
-    path = _store(tmp_path, agent)
-    assert _connected(tmp_path) is AccessError.INVALID_CONFIGURATION
-    _ = path.write_text(
-        agent.replace("repository =", "expires_unix = 1\nrepository ="), "utf-8"
-    )
-    assert _connected(tmp_path) is AccessError.EXPIRED
-    _ = path.write_text(agent.replace("owner/work", "other/repo"), "utf-8")
-    assert _connected(tmp_path) is AccessError.PERMISSION_DENIED
-
-
 def test_another_entry_being_unreadable_does_not_hide_the_selected_one(
     tmp_path: Path,
 ) -> None:
@@ -175,36 +156,6 @@ def test_an_entry_binds_exactly_one_of_repository_and_account(
 
 def test_a_token_with_forbidden_characters_is_refused(tmp_path: Path) -> None:
     _ = _store(tmp_path, WORK.replace("controlled-test-token", "bad token"))
-    assert _connected(tmp_path) is AccessError.INVALID_CONFIGURATION
-
-
-def _installation(private_key: str) -> str:
-    return f"""
-["host/work"]
-repository = "owner/work"
-write_issues = true
-["host/work".source]
-kind = "installation"
-app_id = 9
-installation_id = 42
-private_key = '''{private_key}'''
-"""
-
-
-def test_installation_credentials_connect_with_a_valid_key(
-    tmp_path: Path,
-) -> None:
-    _ = _store(tmp_path, _installation(rsa_pem()))
-    client = _connected(tmp_path)
-    assert isinstance(client, Client)
-    assert client.kind is TokenKind.INSTALLATION
-    assert client.writes
-
-
-def test_installation_credentials_with_an_invalid_key_are_refused(
-    tmp_path: Path,
-) -> None:
-    _ = _store(tmp_path, _installation("not a key"))
     assert _connected(tmp_path) is AccessError.INVALID_CONFIGURATION
 
 
@@ -249,7 +200,6 @@ def test_a_board_connection_needs_an_account_credential_of_the_owner(
     path = _store(tmp_path, BOARDS.format(kind="classic"))
     client = credentials.connect_board(host, work)
     assert isinstance(client, Client)
-    assert client.kind is TokenKind.CLASSIC
     assert not client.writes
     assert (
         credentials.connect_board(host, Repository("another", "work"))
@@ -258,7 +208,6 @@ def test_a_board_connection_needs_an_account_credential_of_the_owner(
     _ = path.write_text(BOARDS.format(kind="oauth"), "utf-8")
     oauth = credentials.connect_board(host, work)
     assert isinstance(oauth, Client)
-    assert oauth.kind is TokenKind.OAUTH
     _ = path.write_text(BOARDS.format(kind="fine_grained"), "utf-8")
     assert (
         credentials.connect_board(host, work)

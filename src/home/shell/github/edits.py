@@ -5,14 +5,7 @@ from pydantic import BaseModel, Field
 
 from home.core.github.access import AccessError, read_failure
 from home.core.github.board import issue_type as named_issue_type
-from home.core.github.routes import (
-    Address,
-    address_number,
-    address_of,
-    address_returned,
-    address_route,
-    verify_record,
-)
+from home.core.github.routes import address_of, address_returned, address_route
 from home.core.issue.comment import SendInvalid, SendRejected
 from home.core.issue.native import (
     AddLabel,
@@ -62,22 +55,13 @@ class Call:
 
 
 def _identified(
-    tracker: Tracker, address: Address, returned: Returned
+    tracker: Tracker, address: int, returned: Returned
 ) -> NativeIssue | ReadFailure:
     mismatch = address_returned(
         address, returned.number, pull_request=returned.pull_request is not None
     )
     if mismatch is not None:
         return mismatch
-    unverified = verify_record(
-        tracker.issues.repository,
-        tracker.endpoint,
-        returned.repository_url,
-        returned.url,
-        returned.number,
-    )
-    if unverified is not None:
-        return unverified
     held = issues.held_by(tracker, returned.node_id)
     if isinstance(held, ReadFailure):
         return held
@@ -89,8 +73,6 @@ def native_issue(tracker: Tracker, issue: IssueId) -> NativeIssue | ReadFailure:
     if isinstance(address, ReadFailure):
         return address
     match issues.fetch_issue(tracker, address):
-        case issues.Redirect():
-            return ReadFailure.IDENTITY_CONFLICT
         case issues.Missing():
             return ReadFailure.DELETED
         case ReadFailure() as failure:
@@ -158,7 +140,7 @@ def _call(
 
 
 def _patched(
-    tracker: Tracker, address: Address, write: IssueWrite
+    tracker: Tracker, address: int, write: IssueWrite
 ) -> SendFailure | None:
     route = address_route(address, tracker.issues.repository)
     match _call(tracker, route, write):
@@ -177,8 +159,8 @@ def apply(
         return SendRejected(address)
     match write:
         case Board(name=name, to=to):
-            return set_field(tracker.items(), address_number(address), name, to)
+            return set_field(tracker.items(), address, name, to)
         case Milestone(to=to):
-            return set_milestone(tracker.issues, address_number(address), to)
+            return set_milestone(tracker.issues, address, to)
         case _:
             return _patched(tracker, address, write)

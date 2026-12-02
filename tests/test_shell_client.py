@@ -3,19 +3,13 @@ from collections.abc import Sequence
 from ordered import FrozenList
 from pydantic import BaseModel, TypeAdapter
 
-from home.core.github.access import AccessError, Repository, TokenKind
+from home.core.github.access import AccessError, Repository
 from home.core.issue.comment import SendInvalid, SendRejected, SendUnknown
 from home.core.issue.tracking import ReadFailure
 from home.shell.github import client as github_client
-from home.shell.github.client import (
-    Client,
-    Envelope,
-    Response,
-    installation_transport,
-    token_transport,
-)
+from home.shell.github.client import Client, Envelope, Response, token_transport
 from tests.fake_transport import FakeTransport, reply
-from tests.local_github import listening, received, rsa_pem
+from tests.local_github import listening, received
 
 WORK = Repository("owner", "work")
 
@@ -34,7 +28,7 @@ SEEN = _Counted
 
 
 def _client(**replies: Response | AccessError) -> Client:
-    return Client(WORK, FakeTransport(replies), TokenKind.CLASSIC)
+    return Client(WORK, FakeTransport(replies))
 
 
 def test_the_transport_reports_an_unreachable_service() -> None:
@@ -90,22 +84,6 @@ def test_the_transport_does_not_follow_redirects() -> None:
         assert isinstance(got, Response)
         assert got.status == 301
         assert len(received(server)) == 1
-
-
-def test_an_installation_transport_authenticates_as_the_app_installation() -> (
-    None
-):
-    with listening() as server:
-        transport = installation_transport(
-            server.endpoint, 9, 42, rsa_pem(), WORK
-        )
-        got = transport.request("GET", "/x", {}, None)
-    assert isinstance(got, Response)
-    mint, work = received(server)
-    assert mint.path == "/app/installations/42/access_tokens"
-    assert mint.headers.get("authorization", "").startswith("Bearer ")
-    assert '"work"' in mint.body
-    assert work.headers.get("authorization") == "token installed"
 
 
 def test_responses_are_classified_by_status_and_rate_limit_hints() -> None:
