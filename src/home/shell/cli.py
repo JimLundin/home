@@ -2,6 +2,7 @@ import os
 import random
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 lazy from collections.abc import Mapping
 
@@ -13,12 +14,17 @@ from home.core.clock import UnixMillis, secs
 from home.core.flow.change import Context
 from home.core.flow.command import VERIFY_UNPORTED, Local, homeless
 from home.core.flow.snapshot import Inputs, snapshot_of
+from home.core.github.mapping.root import selected
 from home.core.ids import DRAWS
+from home.core.layout import HOME_FILE
 from home.core.refusal import Refused
 from home.shell import checkouts, commands, files, skills
 from home.shell.commands import Environment
-from home.shell.credentials import HostCredentials, data_dir
+from home.shell.credentials import HostCredentials, data_dir, tracking
+from home.shell.github import setup
 from home.shell.github.tracker import connecting
+lazy from home.core.flow.snapshot import Snapshot
+lazy from home.core.github.board import View
 lazy from home.core.project import Listing
 lazy from home.core.vcs import Probe
 
@@ -68,20 +74,61 @@ def _sync(root: Path, listing: Listing) -> int:
     return int(bool(failures))
 
 
-def _new(probe: Probe, chance: random.Random) -> scan.New:
+def _new(
+    probe: Probe, chance: random.Random, environment: Environment
+) -> scan.New:
     return scan.New(
-        probe, FrozenList(chance.getrandbits(64) for _ in range(DRAWS))
+        probe,
+        FrozenList(chance.getrandbits(64) for _ in range(DRAWS)),
+        tracking(environment.data, probe.remote),
     )
 
 
-def _scan(root: Path, listing: Listing) -> int:
+def _boarded(
+    root: Path, home: Snapshot, environment: Environment, key: str
+) -> View | Refused:
+    hosted = commands.host(environment, None)
+    if isinstance(hosted, Refused):
+        return hosted
+    chosen = selected(home, key)
+    if isinstance(chosen, Refused):
+        return chosen
+    return setup.board(root, chosen, hosted)
+
+
+def _tracker_line(
+    root: Path, home: Snapshot, environment: Environment, added: scan.Registered
+) -> str:
+    tracker = added.tracker
+    if isinstance(tracker, Refused):
+        return f"  no GitHub tracker: {tracker.reason}\n"
+    boarded = _boarded(root, home, environment, added.key)
+    if isinstance(boarded, Refused):
+        return f"  no GitHub tracker: board set-up failed: {boarded.reason}\n"
+    return f"  tracker {tracker.resource}, board {boarded.url}\n"
+
+
+def _registered(
+    root: Path, environment: Environment, added: FrozenList[scan.Registered]
+) -> str:
+    configured = configuration.read(files.configured(root))
+    home = snapshot_of(Inputs(configured.flow, configured.projects))
+    return "".join(
+        each.said + _tracker_line(root, home, environment, each)
+        for each in added
+    )
+
+
+def _scan(
+    root: Path, listing: Listing, environment: Environment, *, listed: bool
+) -> int:
     chance = random.SystemRandom()
     done = scan.scan(
         scan.Scanning(
             root.name,
             listing.projects,
             FrozenList(
-                _new(probe, chance)
+                _new(probe, chance, environment)
                 for probe in scan.unmatched(listing.projects, _probes(root))
             ),
             listing.problems,
@@ -91,12 +138,30 @@ def _scan(root: Path, listing: Listing) -> int:
     if isinstance(done, Refused):
         _ = sys.stdout.write(f"home: {done.reason}\n")
         return 1
-    for key, table in done.projects:
-        files.record_project(root, key, table)
+    for added in done.projects:
+        files.record_project(root, added.key, added.table)
     if done.doc is not None:
         files.write(root / scan.DOC, done.doc)
-    _ = sys.stdout.write(done.said)
+    _ = sys.stdout.write(_registered(root, environment, done.projects))
+    if listed or (root / scan.DOC).is_file():
+        _ = sys.stdout.write(done.said)
+    if listed:
+        _ = sys.stdout.write(done.names)
     return 0
+
+
+def _init(start: Path, data: str | None, environment: Environment) -> int:
+    existing = files.root_from(start)
+    if existing is not None:
+        return _said(f"home: already in the home at {existing}\n", REFUSED)
+    files.write(start / HOME_FILE, files.starter())
+    configured = configuration.read(files.configured(start))
+    chosen = (
+        replace(environment, data=Path(data))
+        if data is not None
+        else environment
+    )
+    return _scan(start, configured.projects, chosen, listed=False)
 
 
 def _skills(root: Path, user: str | None) -> int:
@@ -117,16 +182,18 @@ def _said(text: str, code: int) -> int:
     return code
 
 
-def _local(root: Path, listing: Listing, local: Local, user: str | None) -> int:
+def _local(
+    root: Path, listing: Listing, local: Local, environment: Environment
+) -> int:
     match local:
         case Local.STATUS:
             return _status(root, listing)
         case Local.SYNC:
             return _sync(root, listing)
         case Local.SCAN:
-            return _scan(root, listing)
+            return _scan(root, listing, environment, listed=True)
         case Local.SKILLS:
-            return _skills(root, user)
+            return _skills(root, environment.user)
         case Local.VERIFY:
             return _said(VERIFY_UNPORTED, REFUSED)
 
@@ -134,14 +201,21 @@ def _local(root: Path, listing: Listing, local: Local, user: str | None) -> int:
 def main(
     arguments: FrozenList[str], start: Path, environment: Environment
 ) -> int:
+    match arguments:
+        case ["init"]:
+            return _init(start.resolve(), None, environment)
+        case ["init", data]:
+            return _init(start.resolve(), data, environment)
+        case _:
+            pass
     root = files.root_from(start.resolve())
     if root is None:
         return _said(*homeless())
     configured = configuration.read(files.configured(root))
     home = snapshot_of(Inputs(configured.flow, configured.projects))
-    match commands.answered(root, home, arguments, environment):
+    match commands.answered(home, arguments, environment):
         case Local() as local:
-            return _local(root, home.listing, local, environment.user)
+            return _local(root, home.listing, local, environment)
         case (text, code):
             return _said(text, code)
 

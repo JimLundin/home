@@ -71,7 +71,3 @@ def _with_host_data(
 
 def access_requested(args: Sequence[str]) -> tuple[str, str | None] | None:
     return _with_host_data(args, "access")
-
-
-def board_requested(args: Sequence[str]) -> tuple[str, str | None] | None:
-    return _with_host_data(args, "board")

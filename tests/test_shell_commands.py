@@ -581,21 +581,6 @@ def test_a_malformed_milestone_command_prints_its_usage(
     assert ran.said.startswith("usage: home milestone ")
 
 
-def test_project_board_names_the_credential_it_misses(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    data = tmp_path / "data"
-    data.mkdir()
-    ran = _run(
-        _home(tmp_path, TABLE),
-        ("project", "board", "work", str(data)),
-        {},
-        capsys,
-    )
-    assert ran.code == 1
-    assert ran.said == "home: issues: host credential is missing\n"
-
-
 def test_project_access_reports_the_credentials_it_misses(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -618,7 +603,9 @@ def test_project_access_reports_the_credentials_it_misses(
 def test_a_project_command_without_a_data_dir_names_the_lack(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    ran = _run(_home(tmp_path, TABLE), ("project", "board", "work"), {}, capsys)
+    ran = _run(
+        _home(tmp_path, TABLE), ("project", "access", "work"), {}, capsys
+    )
     assert ran.said == "home: no data dir\n"
     assert ran.code == 1
 

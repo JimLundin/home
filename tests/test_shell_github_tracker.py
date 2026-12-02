@@ -112,7 +112,7 @@ def test_a_project_without_a_board_is_told_how_to_make_one(
 ) -> None:
     home = _home(_project("work", UNBOARDED))
     assert connected(home, _host(tmp_path), _named(home, "work")) == Refused(
-        "the tracker of work: it has no board; `home project board work` makes one"
+        "the tracker of work: it has no board"
     )
 
 

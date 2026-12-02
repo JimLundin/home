@@ -5,7 +5,6 @@ from home.core.backend.root import (
     Selection,
     access_requested,
     backends_read,
-    board_requested,
 )
 from home.core.decoding import Invalid
 
@@ -55,20 +54,6 @@ def test_a_board_option_and_options_are_read() -> None:
     assert backends_read(_tracker(options="x", board="main")) == Backends(
         tracker=Selection(adapter="a", resource="b", options="x", board="main")
     )
-
-
-def test_project_board_takes_a_project_and_an_optional_host_data_dir() -> None:
-    assert board_requested(words("project", "board", "sample")) == (
-        "sample",
-        None,
-    )
-    assert board_requested(words("project", "board", "sample", "data")) == (
-        "sample",
-        "data",
-    )
-    assert board_requested(words("project", "board", "a", "b", "c")) is None
-    assert board_requested(words("project", "access", "a")) is None
-    assert board_requested(words("project")) is None
 
 
 def test_project_access_takes_a_project_and_an_optional_host_data_dir() -> None:

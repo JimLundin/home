@@ -16,14 +16,11 @@ from home.core.github.board import (
     FieldCreate,
     FieldKeep,
     FieldName,
-    FieldPlan,
     FieldUpdate,
     FieldValue,
     Held,
-    SetUp,
     StatusField,
     StatusOption,
-    Sync,
     View,
     Workflow,
     access_report,
@@ -37,7 +34,6 @@ from home.core.github.board import (
     issue_type,
     kind_of,
     option_for,
-    set_up_report,
     status_named,
     synced,
     types_report,
@@ -256,50 +252,14 @@ def test_field_plans_create_update_or_keep_each_field() -> None:
     assert [plan.write for plan in plans] == [FieldKeep(), FieldUpdate("p")]
 
 
-def test_a_set_up_report_lists_the_board_its_options_and_the_workflows() -> (
-    None
-):
-    sync = Sync(
-        FrozenList([new("open", "GRAY", "idle")]), FrozenList(["Blocked"])
-    )
-    field_sync = Sync(FrozenList([new("low", "GRAY", "")]), FrozenList(["old"]))
-    on = FrozenList([Workflow(AUTO_ADD, enabled=True)])
-    report = set_up_report(
-        SetUp(
-            "PVT_1",
-            view(workflows=on),
-            sync,
-            FrozenList([FieldPlan(PRIORITY, field_sync, FieldCreate())]),
-            3,
-        )
-    )
-    assert report == (
-        "created board PVT_1 and wrote its id to home.toml\n"
-        f"board: {URL}\n"
-        "status options: open\n"
-        "removed status options: Blocked\n"
-        "Priority options: low\n"
-        "removed Priority options: old\n"
-        "added 3 open issues\n"
-        f"board workflow Item reopened is off; turn it on at {URL}/workflows\n"
-    )
-    bare = set_up_report(
-        SetUp(None, view(), Sync(FrozenList(), FrozenList()), FrozenList(), 0)
-    )
-    assert bare.startswith(f"board: {URL}\nstatus options: \n")
-
-
 def test_an_access_report_says_whether_a_board_is_reachable() -> None:
     on = FrozenList([Workflow(AUTO_ADD, enabled=True)])
-    assert access_report("work", view(workflows=on)) == (
+    assert access_report(view(workflows=on)) == (
         f"board: accessible at {URL}\nboard workflow Item reopened is off; turn it on at {URL}/workflows\n",
         False,
     )
-    assert access_report("work", None) == (
-        "board: none yet; `home project board work` creates it\n",
-        False,
-    )
-    assert access_report("work", AccessError.RATE_LIMITED) == (
+    assert access_report(None) == ("board: none yet\n", False)
+    assert access_report(AccessError.RATE_LIMITED) == (
         "board: request was rate limited\n",
         True,
     )

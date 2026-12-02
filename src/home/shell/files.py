@@ -1,3 +1,4 @@
+from importlib.resources import files as packaged
 from typing import cast
 lazy from collections.abc import MutableMapping, Sequence
 lazy from pathlib import Path
@@ -83,6 +84,10 @@ def text(path: Path) -> str | Refused:
 def write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     _ = path.write_text(content, encoding="utf-8")
+
+
+def starter() -> str:
+    return packaged("home").joinpath("starter.toml").read_text(encoding="utf-8")
 
 
 def configured(root: Path) -> Configuration:

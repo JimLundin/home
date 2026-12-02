@@ -15,6 +15,7 @@ from home.core.issue.comment import (
     SendUnknown,
 )
 from home.core.issue.tracking import ReadFailure
+from home.core.remote import normal
 lazy from home.core.project import Project
 
 BEARER_CHARACTERS = ascii_letters + digits + "-._~+/"
@@ -193,3 +194,14 @@ def send_failure(status: int | None, error: AccessError) -> SendFailure:
             return SendRejected(read_failure(error))
         case _:
             return SendUnknown()
+
+
+GITHUB_PREFIX = "network:github.com/"
+
+
+def github_repository(remote: str) -> Repository | None:
+    address = normal(remote)
+    if not address.startswith(GITHUB_PREFIX):
+        return None
+    parsed = repository_parse(address.removeprefix(GITHUB_PREFIX))
+    return parsed if isinstance(parsed, Repository) else None
