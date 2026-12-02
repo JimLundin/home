@@ -55,11 +55,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/canvas/stray.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/canvas/code.py"
 rule = "PUR001:pydantic"
 reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
@@ -220,11 +215,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/layout.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/store.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -313,3 +303,23 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/shell/files.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/milestone.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/milestone.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas decode GitHub's milestone JSON and encode the milestone write bodies at the HTTP boundary"
+
+[[exception]]
+path = "src/home/shell/store.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "tests/memory_store.py"
+rule = "IMM002"
+reason = "the in-memory test double stands in for a store that changes what it holds"
