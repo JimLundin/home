@@ -190,6 +190,17 @@ def test_the_labels_field_adds_and_removes_ordinary_labels_ignoring_case() -> (
     )
 
 
+def test_repeated_and_case_variant_wanted_labels_are_added_once() -> None:
+    native = record().native
+    assert planned(
+        native,
+        MutationSet(
+            "labels",
+            Texts(FrozenList(["customer report", "new", "New", "new"])),
+        ),
+    ) == FrozenList([AddLabel("new")])
+
+
 def test_a_priority_off_the_board_options_is_refused() -> None:
     assert (
         refused(boarded(), MutationSet("priority", Text("huge")))

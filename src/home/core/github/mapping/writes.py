@@ -198,7 +198,11 @@ def _ordinary(plan: _Plan, wanted: FrozenList[str]) -> _Plan:
     lowered = [label.lower() for label in wanted]
     kept = [label for label in plan.labels if label.lower() in lowered]
     held = [label.lower() for label in kept]
-    added = [label for label in wanted if label.lower() not in held]
+    added: list[str] = []
+    for label in wanted:
+        if label.lower() not in held:
+            held.append(label.lower())
+            added.append(label)
     return replace(plan, labels=FrozenList((*kept, *added)))
 
 
@@ -360,7 +364,9 @@ def _retyped(plan: _Plan) -> FrozenList[IssueWrite]:
     to = plan.issue_type
     before = plan.observed.issue_type
     held = (
-        before is not None and to is not None and before.lower() == to.lower()
+        before is not None
+        and to is not None
+        and before.translate(board.ASCII_FOLD) == to.translate(board.ASCII_FOLD)
     )
     if to is None or held:
         return FrozenList()
