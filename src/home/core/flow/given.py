@@ -11,6 +11,7 @@ lazy from home.core.refusal import Refused
 
 if TYPE_CHECKING:
     from home.core.canvas.root import CanvasFile, CanvasKey, CanvasName
+    from home.core.milestone.root import Record
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +49,12 @@ class NeedCheck:
     pass
 
 
-type Need = NeedRead | NeedCanvases | NeedCheck
+@dataclass(frozen=True, slots=True)
+class NeedMilestones:
+    project: ProjectId
+
+
+type Need = NeedRead | NeedCanvases | NeedCheck | NeedMilestones
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,4 +91,9 @@ class GivenCheck:
     checked: Checked
 
 
-type Given = GivenText | GivenCanvases | GivenCheck
+@dataclass(frozen=True, slots=True)
+class GivenMilestones:
+    milestones: FrozenList[Record] | Refused
+
+
+type Given = GivenText | GivenCanvases | GivenCheck | GivenMilestones

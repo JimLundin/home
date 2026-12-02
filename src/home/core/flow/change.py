@@ -13,10 +13,12 @@ from home.core.issue.model import (
     IssueChange,
     NewIssue,
     Part,
+    SetField,
     Text,
     Texts,
 )
 from home.core.issue_ids import IssueId, IssueKey
+from home.core.milestone.root import FIELD
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue.observation import Observation
 
@@ -130,6 +132,17 @@ def edit_key(edit: Edit) -> IssueKey:
             return IssueKey(issue.project, DRAFT)
         case EditChange(project, identity, _):
             return IssueKey(project, identity)
+
+
+def names_milestone(edit: Edit) -> bool:
+    match edit:
+        case EditNew(issue):
+            return any(name == FIELD for name, _ in issue.fields)
+        case EditChange(_, _, changes):
+            return any(
+                isinstance(change, SetField) and change.field == FIELD
+                for change in changes
+            )
 
 
 def said(value: Datum) -> str:

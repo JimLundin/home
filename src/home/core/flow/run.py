@@ -10,7 +10,14 @@ from home.core.canvas.root import (
     canvas_parse,
     canvas_schema,
 )
-from home.core.flow.change import CanvasWrite, Change, Context, Edit, EditChange
+from home.core.flow.change import (
+    CanvasWrite,
+    Change,
+    Context,
+    Edit,
+    EditChange,
+    names_milestone,
+)
 from home.core.flow.check import (
     canvas_named,
     canvases,
@@ -38,14 +45,17 @@ from home.core.flow.given import (
     Given,
     GivenCanvases,
     GivenCheck,
+    GivenMilestones,
     GivenText,
     SourceFile,
 )
 from home.core.flow.plan import plan
-from home.core.flow.snapshot import Snapshot, subject
+from home.core.flow.snapshot import Snapshot, named, subject
 from home.core.issue import wire
 from home.core.issue.model import Body as BodyChange
 from home.core.issue.observation import Observation, Unavailable
+from home.core.milestone.root import named as named_milestone
+from home.core.milestone.root import own
 from home.core.refusal import Refused
 lazy from home.core.flow.given import Wanted
 lazy from home.core.issue_ids import IssueId
@@ -124,12 +134,38 @@ def _checked(home: Snapshot, given: Given | None) -> Outcome:
     return Outcome(output=report.text(), failed=report.failed())
 
 
+def _titled(home: Snapshot, change: Change, given: Given | None) -> str | None:
+    match given:
+        case GivenMilestones(Refused(reason)):
+            return f"its milestones can't be read: {reason}"
+        case GivenMilestones(FrozenList() as records):
+            editable = change.observation.editable()
+            if isinstance(editable, Refused):
+                return None
+            issue, _ = editable
+            title = own(issue)
+            if title is None:
+                return None
+            found = named_milestone(named(home, issue.project), records, title)
+            return found.reason if isinstance(found, Refused) else None
+        case _:
+            return None
+
+
 def _edited(
-    home: Snapshot, edit: Edit, found: Observation | None, context: Context
+    home: Snapshot,
+    edit: Edit,
+    given: Given | None,
+    found: Observation | None,
+    context: Context,
 ) -> Outcome:
     planned = plan(home, edit, found, context)
     if isinstance(planned, Refused):
         return _refused(refusal(planned.reason))
+    if names_milestone(edit):
+        reason = _titled(home, planned.change, given)
+        if reason is not None:
+            return _refused(refusal(reason))
     warnings = "".join(
         f"warn   {planned.subject}  {warning}\n" for warning in planned.warnings
     )
@@ -152,7 +188,7 @@ def _body_from(
     edit = EditChange(
         command.issue.project, command.issue.id, FrozenList((BodyChange(text),))
     )
-    return _edited(home, edit, found, context)
+    return _edited(home, edit, given, found, context)
 
 
 def _put(
@@ -255,7 +291,7 @@ def run(
         case CommandCheck():
             outcome = _checked(home, given)
         case CommandEdit(edit):
-            outcome = _edited(home, edit, found, context)
+            outcome = _edited(home, edit, given, found, context)
         case _:
             outcome = _acting(command, given, found, home, context)
     return outcome

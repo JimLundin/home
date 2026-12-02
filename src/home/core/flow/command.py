@@ -8,11 +8,19 @@ from ordered import FrozenList
 from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.canvas.root import CanvasKey, CanvasName, canvas_name, issue_key
 from home.core.clock import U64_MAX
-from home.core.flow.change import Edit, EditChange, EditNew, edit_key, said
+from home.core.flow.change import (
+    Edit,
+    EditChange,
+    EditNew,
+    edit_key,
+    names_milestone,
+    said,
+)
 from home.core.flow.given import (
     Need,
     NeedCanvases,
     NeedCheck,
+    NeedMilestones,
     NeedRead,
     Source,
     SourceFile,
@@ -233,6 +241,8 @@ def needs(command: Command) -> Need | None:
             return NeedCanvases(wanted)
         case CommandCheck():
             return NeedCheck()
+        case CommandEdit(edit) if names_milestone(edit):
+            return NeedMilestones(edit_key(edit).project)
         case _:
             return None
 
