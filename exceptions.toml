@@ -163,3 +163,33 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/core/issue/native.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each IssueWrite variant is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
+
+[[exception]]
+path = "src/home/core/canvas/changes.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/canvas/changes.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+
+[[exception]]
+path = "src/home/core/canvas/diagram.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+
+[[exception]]
+path = "src/home/core/canvas/statechart.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+
+[[exception]]
+path = "src/home/core/canvas/changes.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core builds the custom validation error that carries the Rust wording; it does no I/O"
+
+[[exception]]
+path = "src/home/core/canvas/diagram.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core builds the custom validation error that carries the Rust wording; it does no I/O"

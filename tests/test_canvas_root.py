@@ -1,4 +1,5 @@
 from ordered import FrozenList
+from pydantic import BaseModel, Field
 
 from home.core.canvas.code import CodeRef
 from home.core.canvas.options import Choice, Options, PastLast
@@ -12,12 +13,10 @@ from home.core.canvas.root import (
     CanvasName,
     CodeBlock,
     Json,
-    LongLabel,
     OptionsBlock,
     ProgressBlock,
     ProseBlock,
     ProseText,
-    Twice,
     block_checked,
     canvas_encode,
     canvas_entry_of,
@@ -28,14 +27,20 @@ from home.core.canvas.root import (
     canvas_new,
     canvas_parse,
     canvas_schema,
+)
+from home.core.canvas.rules import (
+    LongLabel,
+    Twice,
     distinct,
     line,
     quoted,
     short,
 )
+from home.core.canvas.statechart import UnknownTo
 from home.core.clock import UnixMillis
 from home.core.ids import ProjectId
 from home.core.issue_ids import IssueId
+lazy from home.core.canvas.wire import Listed
 
 PROSE = ProseBlock(
     prose=ProseText(text="The core decides; the store **keeps**.")
@@ -149,7 +154,7 @@ def test_a_block_is_named_by_exactly_one_kind() -> None:
     assert isinstance(canvas_parse(both), Json)
 
 
-def test_a_canvas_file_whose_canvas_breaks_a_drawing_rule_is_refused_as_a_canvas_is() -> (
+def test_a_canvas_file_whose_progress_breaks_a_drawing_rule_is_refused_as_a_canvas_is() -> (
     None
 ):
     canvas = '{"title": "t", "blocks": [{"progress": {"label": "Build", "bar": {"count": {"done": 3, "total": 2}}}}]}'
@@ -157,6 +162,29 @@ def test_a_canvas_file_whose_canvas_breaks_a_drawing_rule_is_refused_as_a_canvas
     refused = OverTotal("Build", 3, 2)
     assert canvas_file_parse(file) == refused
     assert canvas_parse(canvas) == refused
+
+
+def test_a_canvas_file_whose_canvas_breaks_a_drawing_rule_is_refused_as_a_canvas_is() -> (
+    None
+):
+    canvas = '{"title": "t", "blocks": [{"statechart": {"states": [{"id": "open", "label": "Open"}], "start": "open", "transitions": [{"from": "open", "to": "gone", "event": "go"}], "path": []}}]}'
+    file = f'{{"written": 5, "by": "devbox·claude", "canvas": {canvas}}}'
+    refused = UnknownTo("gone")
+    assert canvas_file_parse(file) == refused
+    assert canvas_parse(canvas) == refused
+
+
+CROWDED = '{"title": "t", "blocks": [{"diagram": {"nodes": [{"id": "a", "label": "A", "step": 1}, {"id": "a", "label": "B", "step": 1}], "edges": [], "groups": []}}]}'
+
+
+def test_decoding_a_canvas_or_a_canvas_file_that_breaks_a_drawing_rule_refuses_it_by_any_path() -> (
+    None
+):
+    said = "two nodes are called `a`: give each node its own id"
+    file = f'{{"written": 5, "by": "devbox·claude", "canvas": {CROWDED}}}'
+    assert canvas_parse(CROWDED) == Twice("node", "a")
+    assert canvas_file_parse(file) == Twice("node", "a")
+    assert str(canvas_file_parse(file)) == said
 
 
 def test_a_canvas_built_with_a_block_that_breaks_a_drawing_rule_is_refused_as_decoding_it_is() -> (
@@ -263,3 +291,108 @@ def test_a_quoted_label_is_one_line_with_quotes_escaped() -> None:
 
 def test_a_json_refusal_says_the_input_is_not_a_canvas() -> None:
     assert str(Json("why")) == "not a canvas: why"
+
+
+def test_a_canvas_of_every_block_kind_reads_back_and_is_marked_down() -> None:
+    text = '{"title": "t", "blocks": [{"diagram": {"nodes": [{"id": "a", "label": "A", "step": 1}], "edges": [{"from": "a", "to": "a", "step": 1}]}}, {"statechart": {"states": [{"id": "s", "label": "S"}], "start": "s", "transitions": []}}, {"changes": {"groups": [{"kind": "core", "entries": [{"code": {"path": "a.py"}, "note": "n", "tag": "perf"}]}]}}]}'
+    built = canvas_parse(text)
+    assert isinstance(built, Canvas)
+    assert canvas_parse(canvas_encode(built)) == built
+    assert canvas_markdown(built) == (
+        '# t\n\n```mermaid\nflowchart LR\n    n0["A"]\n    n0 --> n0\n```\n\n'
+        '```mermaid\nstateDiagram-v2\n    state "S" as s0\n    [*] --> s0\n```\n\n'
+        "**Core**\n\n- [a.py](a.py): n (perf)\n"
+    )
+
+
+def _diagram_with(node_step: int, edge_source: str) -> str:
+    return f'{{"title": "t", "blocks": [{{"diagram": {{"nodes": [{{"id": "a", "label": "A", "step": {node_step}}}], "edges": [{{"{edge_source}": "a", "to": "a", "step": 1}}]}}}}]}}'
+
+
+def test_an_edge_keyed_from_underscore_is_refused_as_an_unknown_field() -> None:
+    assert isinstance(canvas_parse(_diagram_with(1, "from_")), Json)
+    assert isinstance(canvas_parse(_diagram_with(1, "from")), Canvas)
+
+
+def test_a_transition_keyed_from_underscore_is_refused_as_an_unknown_field() -> (
+    None
+):
+    text = '{"title": "t", "blocks": [{"statechart": {"states": [{"id": "s", "label": "S"}], "start": "s", "transitions": [{"from_": "s", "to": "s", "event": "e"}], "path": []}}]}'
+    assert isinstance(canvas_parse(text), Json)
+
+
+def test_a_step_zero_is_refused_with_one_reason() -> None:
+    refused = canvas_parse(_diagram_with(0, "from"))
+    assert isinstance(refused, Json)
+    assert (
+        refused.reason
+        == "blocks.0.diagram.diagram.nodes.0.step: a diagram has a step 0: number its steps from 1"
+    )
+
+
+def test_a_pick_past_the_largest_count_is_refused_as_json() -> None:
+    text = f'{{"title": "t", "blocks": [{{"options": {{"question": "q", "options": [], "pick": {2**64}, "why": "w"}}}}]}}'
+    assert isinstance(canvas_parse(text), Json)
+
+
+def test_a_control_character_is_not_whitespace() -> None:
+    assert line("a\x1fb  c") == "a\x1fb c"
+    assert short(("a\x1fb c d e f g h i",)) is None
+    prose = ProseBlock(prose=ProseText(text="\x1f hi \x1f"))
+    assert canvas_markdown(
+        Canvas(title="t", blocks=FrozenList((prose,)))
+    ).endswith("\x1f hi \x1f\n")
+
+
+class _Variant(BaseModel):
+    required: Listed[str]
+
+
+class _BlockDef(BaseModel):
+    one_of: Listed[_Variant] = Field(alias="oneOf")
+
+
+class _Minimum(BaseModel):
+    minimum: int
+
+
+class _StepProperty(BaseModel):
+    step: _Minimum
+
+
+class _Part(BaseModel):
+    properties: _StepProperty
+
+
+class _Defs(BaseModel):
+    Block: _BlockDef
+    Node: _Part
+    Edge: _Part
+
+
+class _Schema(BaseModel):
+    defs: _Defs = Field(alias="$defs")
+    required: Listed[str]
+
+
+def test_the_schema_defines_each_block_kind_as_one_of_its_variants() -> None:
+    schema = _Schema.model_validate_json(canvas_schema())
+    kinds = sorted(
+        next(iter(variant.required)) for variant in schema.defs.Block.one_of
+    )
+    assert kinds == [
+        "changes",
+        "code",
+        "diagram",
+        "options",
+        "progress",
+        "prose",
+        "statechart",
+    ]
+    assert list(schema.required) == ["title", "blocks"]
+
+
+def test_the_schema_gives_a_diagram_step_a_minimum_of_1() -> None:
+    schema = _Schema.model_validate_json(canvas_schema())
+    assert schema.defs.Node.properties.step.minimum == 1
+    assert schema.defs.Edge.properties.step.minimum == 1

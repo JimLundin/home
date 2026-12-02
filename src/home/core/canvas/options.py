@@ -1,9 +1,9 @@
 from dataclasses import dataclass
-from typing import Annotated, override
+from typing import override
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-lazy from home.core.canvas.wire import Listed
+lazy from home.core.canvas.wire import U64, Listed
 
 
 class Choice(BaseModel, frozen=True, extra="forbid"):
@@ -37,7 +37,7 @@ type OptionsError = TooFew | PastLast
 class Options(BaseModel, frozen=True, extra="forbid"):
     question: str
     options: Listed[Choice]
-    pick: Annotated[int, Field(ge=0)]
+    pick: U64
     why: str
 
     def check(self) -> OptionsError | None:

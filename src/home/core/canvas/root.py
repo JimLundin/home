@@ -6,21 +6,26 @@ from ordered import FrozenList
 from pydantic import (
     BaseModel,
     BeforeValidator,
+    Discriminator,
     PlainSerializer,
+    Tag,
     ValidationError,
     WithJsonSchema,
 )
 from pydantic_core import to_json
 
+from home.core.canvas.changes import Changes, ChangesError
+from home.core.canvas.diagram import Diagram, DiagramError
 from home.core.canvas.options import Options, OptionsError
 from home.core.canvas.progress import Progress, ProgressError
-from home.core.canvas.wire import U64_MAX, Listed
+from home.core.canvas.rules import LongLabel, Twice, trimmed
+from home.core.canvas.schema import schemars_like
+from home.core.canvas.statechart import Statechart, StatechartError
+from home.core.canvas.wire import U64_MAX, Listed, lone_key
 from home.core.clock import UnixMillis
 lazy from home.core.canvas.code import CodeRef
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue_ids import IssueId
-
-MOST_WORDS = 8
 
 NAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789"
 
@@ -34,26 +39,16 @@ class Json:
         return f"not a canvas: {self.reason}"
 
 
-@dataclass(frozen=True, slots=True)
-class LongLabel:
-    label: str
-
-    @override
-    def __str__(self) -> str:
-        return f"the label `{self.label}` is over {MOST_WORDS} words: put the detail in prose"
-
-
-@dataclass(frozen=True, slots=True)
-class Twice:
-    part: str
-    id: str
-
-    @override
-    def __str__(self) -> str:
-        return f"two {self.part}s are called `{self.id}`: give each {self.part} its own id"
-
-
-type CanvasError = Json | LongLabel | Twice | ProgressError | OptionsError
+type CanvasError = (
+    Json
+    | LongLabel
+    | Twice
+    | DiagramError
+    | StatechartError
+    | ProgressError
+    | OptionsError
+    | ChangesError
+)
 
 
 def _millis(value: object) -> object:
@@ -84,6 +79,14 @@ class ProseBlock(BaseModel, frozen=True, extra="forbid"):
     prose: ProseText
 
 
+class DiagramBlock(BaseModel, frozen=True, extra="forbid"):
+    diagram: Diagram
+
+
+class StatechartBlock(BaseModel, frozen=True, extra="forbid"):
+    statechart: Statechart
+
+
 class ProgressBlock(BaseModel, frozen=True, extra="forbid"):
     progress: Progress
 
@@ -96,7 +99,20 @@ class CodeBlock(BaseModel, frozen=True, extra="forbid"):
     code: CodeRef
 
 
-type Block = ProseBlock | ProgressBlock | OptionsBlock | CodeBlock
+class ChangesBlock(BaseModel, frozen=True, extra="forbid"):
+    changes: Changes
+
+
+type Block = Annotated[
+    Annotated[ProseBlock, Tag("prose")]
+    | Annotated[DiagramBlock, Tag("diagram")]
+    | Annotated[StatechartBlock, Tag("statechart")]
+    | Annotated[ProgressBlock, Tag("progress")]
+    | Annotated[OptionsBlock, Tag("options")]
+    | Annotated[ChangesBlock, Tag("changes")]
+    | Annotated[CodeBlock, Tag("code")],
+    Discriminator(lone_key),
+]
 
 
 class Canvas(BaseModel, frozen=True, extra="forbid"):
@@ -113,23 +129,36 @@ class CanvasFile(BaseModel, frozen=True, extra="forbid"):
 def block_markdown(block: Block) -> str:
     match block:
         case ProseBlock(prose=prose):
-            return f"{prose.text.strip()}\n"
+            text = f"{trimmed(prose.text)}\n"
+        case DiagramBlock(diagram=diagram):
+            text = diagram.mermaid()
+        case StatechartBlock(statechart=chart):
+            text = chart.mermaid()
         case ProgressBlock(progress=progress):
-            return progress.markdown()
+            text = progress.markdown()
         case OptionsBlock(options=options):
-            return options.markdown()
+            text = options.markdown()
+        case ChangesBlock(changes=changes):
+            text = changes.markdown()
         case CodeBlock(code=code):
-            return f"{code.link()}\n"
+            text = f"{code.link()}\n"
+    return text
 
 
 def block_checked(block: Block) -> Block | CanvasError:
     match block:
         case ProseBlock() | CodeBlock():
             return block
+        case DiagramBlock(diagram=diagram):
+            return diagram.check() or block
+        case StatechartBlock(statechart=chart):
+            return chart.check() or block
         case ProgressBlock(progress=progress):
             return progress.check() or block
         case OptionsBlock(options=options):
             return options.check() or block
+        case ChangesBlock(changes=changes):
+            return changes.check() or block
 
 
 def _all_checked(blocks: Sequence[Block]) -> FrozenList[Block] | CanvasError:
@@ -137,7 +166,7 @@ def _all_checked(blocks: Sequence[Block]) -> FrozenList[Block] | CanvasError:
     for block in blocks:
         found = block_checked(block)
         match found:
-            case ProseBlock() | ProgressBlock() | OptionsBlock() | CodeBlock():
+            case BaseModel():
                 checked.append(found)
             case _:
                 return found
@@ -164,7 +193,9 @@ def _reason(error: ValidationError) -> str:
 
 def _decoded[T: BaseModel](text: str, schema: type[T]) -> T | Json:
     try:
-        return schema.model_validate_json(text, strict=True)
+        return schema.model_validate_json(
+            text, strict=True, by_alias=True, by_name=False
+        )
     except ValidationError as error:
         return Json(_reason(error))
 
@@ -179,7 +210,10 @@ def canvas_parse(text: str) -> Canvas | CanvasError:
 
 
 def canvas_schema() -> str:
-    return to_json(Canvas.model_json_schema(), indent=2).decode() + "\n"
+    return (
+        to_json(schemars_like(Canvas.model_json_schema()), indent=2).decode()
+        + "\n"
+    )
 
 
 def canvas_encode(canvas: Canvas) -> str:
@@ -188,7 +222,7 @@ def canvas_encode(canvas: Canvas) -> str:
 
 def canvas_markdown(canvas: Canvas) -> str:
     return "\n".join([
-        f"# {canvas.title.strip()}\n",
+        f"# {trimmed(canvas.title)}\n",
         *(block_markdown(block) for block in canvas.blocks),
     ])
 
@@ -211,32 +245,6 @@ def canvas_file_parse(text: str) -> CanvasFile | CanvasError:
 
 def canvas_file_encode(file: CanvasFile) -> str:
     return file.model_dump_json(indent=2) + "\n"
-
-
-def distinct(part: str, ids: Sequence[str]) -> Twice | None:
-    return next(
-        (Twice(part, name) for at, name in enumerate(ids) if name in ids[:at]),
-        None,
-    )
-
-
-def short(labels: Sequence[str]) -> LongLabel | None:
-    return next(
-        (
-            LongLabel(label.strip())
-            for label in labels
-            if len(label.split()) > MOST_WORDS
-        ),
-        None,
-    )
-
-
-def line(text: str) -> str:
-    return " ".join(text.split())
-
-
-def quoted(label: str) -> str:
-    return f'"{line(label).replace('"', "#quot;")}"'
 
 
 @dataclass(frozen=True, order=True, slots=True)
