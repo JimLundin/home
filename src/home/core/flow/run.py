@@ -10,15 +10,7 @@ from home.core.canvas.root import (
     canvas_parse,
     canvas_schema,
 )
-from home.core.flow.change import (
-    CanvasWrite,
-    Change,
-    Context,
-    Edit,
-    EditChange,
-    names_milestone,
-    relates_hierarchy,
-)
+from home.core.flow.change import CanvasWrite, Change, Context, Edit, EditChange
 from home.core.flow.check import (
     canvas_named,
     canvases,
@@ -46,7 +38,6 @@ from home.core.flow.given import (
     Given,
     GivenCanvases,
     GivenCheck,
-    GivenMilestones,
     GivenText,
     SourceFile,
 )
@@ -55,11 +46,9 @@ from home.core.flow.snapshot import Snapshot, subject
 from home.core.issue import wire
 from home.core.issue.model import Body as BodyChange
 from home.core.issue.observation import Observation, Unavailable
-from home.core.milestone import membership
 from home.core.refusal import Refused
 lazy from home.core.flow.given import Wanted
 lazy from home.core.issue_ids import IssueId
-lazy from home.core.milestone.root import Record
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -127,55 +116,20 @@ def _checked(home: Snapshot, given: Given | None) -> Outcome:
                 Refused("the store's canvases weren't read"),
                 FrozenList(),
                 FrozenList(),
-                FrozenList(),
             )
     report = check(home)
     report = Report(report.findings + canvases(home, gathered.canvases))
     report = report.extended(unavailable(gathered.unavailable))
     report = report.extended(listed(home, gathered.listings))
-    report = report.extended(membership.findings(home, gathered.milestones))
     return Outcome(output=report.text(), failed=report.failed())
 
 
-def _held(given: Given | None) -> FrozenList[Record] | Refused | None:
-    match given:
-        case GivenMilestones(milestones):
-            return milestones
-        case _:
-            return None
-
-
-def _belongs(
-    home: Snapshot, edit: Edit, given: Given | None, change: Change
-) -> Refused | None:
-    flow = home.flow
-    if isinstance(flow, Refused):
-        return flow
-    if not (names_milestone(edit) or relates_hierarchy(edit, flow)):
-        return None
-    editable = change.observation.editable()
-    if isinstance(editable, Refused):
-        return editable
-    issue, _ = editable
-    reason = membership.refusal(
-        home.with_(change.observation), issue, _held(given)
-    )
-    return Refused(reason) if reason is not None else None
-
-
 def _edited(
-    home: Snapshot,
-    edit: Edit,
-    given: Given | None,
-    found: Observation | None,
-    context: Context,
+    home: Snapshot, edit: Edit, found: Observation | None, context: Context
 ) -> Outcome:
     planned = plan(home, edit, found, context)
     if isinstance(planned, Refused):
         return _refused(refusal(planned.reason))
-    refused = _belongs(home, edit, given, planned.change)
-    if refused is not None:
-        return _refused(refusal(refused.reason))
     warnings = "".join(
         f"warn   {planned.subject}  {warning}\n" for warning in planned.warnings
     )
@@ -198,7 +152,7 @@ def _body_from(
     edit = EditChange(
         command.issue.project, command.issue.id, FrozenList((BodyChange(text),))
     )
-    return _edited(home, edit, given, found, context)
+    return _edited(home, edit, found, context)
 
 
 def _put(
@@ -301,7 +255,7 @@ def run(
         case CommandCheck():
             outcome = _checked(home, given)
         case CommandEdit(edit):
-            outcome = _edited(home, edit, given, found, context)
+            outcome = _edited(home, edit, found, context)
         case _:
             outcome = _acting(command, given, found, home, context)
     return outcome

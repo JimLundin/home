@@ -253,3 +253,9 @@ path = "src/home/shell/github/relations.py"
 rule = "unused"
 names = ["SubIssue.sub_issue_id", "SubIssue.replace_parent", "Blocker.issue_id"]
 reason = "the fields are serialised into the request body GitHub reads"
+
+[[exception]]
+path = "src/home/core/flow/vocabulary.py"
+rule = "unused"
+names = ["Shape.HIERARCHY"]
+reason = "the member is built from the shape word of a flow's relation table by value"

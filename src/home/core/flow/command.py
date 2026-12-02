@@ -8,19 +8,11 @@ from ordered import FrozenList
 from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.canvas.root import CanvasKey, CanvasName, canvas_name, issue_key
 from home.core.clock import U64_MAX
-from home.core.flow.change import (
-    Edit,
-    EditChange,
-    EditNew,
-    edit_key,
-    names_milestone,
-    said,
-)
+from home.core.flow.change import Edit, EditChange, EditNew, edit_key, said
 from home.core.flow.given import (
     Need,
     NeedCanvases,
     NeedCheck,
-    NeedMilestones,
     NeedRead,
     Source,
     SourceFile,
@@ -85,8 +77,8 @@ USAGE = """usage: home <command>, from anywhere in the home
       them. A list's value is comma-separated: blocked_by=<id>,<id>.
       Name another project's issue as <project> <id>, the project by its
       name or id, and quote the pair: parent="standards 146".
-      A spec or a standalone task or bug names a milestone of its project
-      by its title, milestone="Beta"; a spec's children follow the spec.
+      An issue names a milestone of its project by its title,
+      milestone="Beta".
   home issue note <project> <id> <text>...
       Appends a note to the log.
   home issue body <project> <id> <text>...
@@ -241,8 +233,6 @@ def needs(command: Command) -> Need | None:
             return NeedCanvases(wanted)
         case CommandCheck():
             return NeedCheck()
-        case CommandEdit(edit) if names_milestone(edit):
-            return NeedMilestones(edit_key(edit).project)
         case _:
             return None
 

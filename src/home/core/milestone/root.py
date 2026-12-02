@@ -2,7 +2,7 @@ import calendar
 from dataclasses import dataclass, replace
 from datetime import MINYEAR
 from enum import Enum
-from typing import TYPE_CHECKING, override
+from typing import override
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -12,12 +12,7 @@ from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.issue.model import issue_text
 from home.core.refusal import Refused
 lazy from home.core.canvas.wire import Listed
-lazy from home.core.flow.vocabulary import Flow, Shape
 lazy from home.core.issue.model import Issue
-lazy from home.core.issue_ids import IssueKey
-
-if TYPE_CHECKING:
-    from home.core.ids import ProjectId
 
 LIST = "home milestone list <project>"
 
@@ -110,12 +105,6 @@ class Entry:
 @dataclass(frozen=True, slots=True)
 class Listing:
     milestones: FrozenList[Entry]
-
-
-@dataclass(frozen=True, slots=True)
-class Kept:
-    project: ProjectId
-    milestones: FrozenList[Record] | Refused
 
 
 class EntryWire(BaseModel, frozen=True):
@@ -310,16 +299,3 @@ def own(issue: Issue) -> str | None:
     title = issue_text(issue, FIELD)
     trimmed = title.strip(RUST_WHITESPACE) if title is not None else ""
     return trimmed or None
-
-
-def followed(flow: Flow, issue: Issue) -> IssueKey | None:
-    return next(
-        (
-            first
-            for relation in flow.relations
-            if relation.shape is Shape.HIERARCHY
-            and relation.starts_from(issue.kind)
-            for first in issue.links.get(relation.name, FrozenList())[:1]
-        ),
-        None,
-    )

@@ -31,12 +31,10 @@ from home.core.flow.given import (
     Given,
     GivenCanvases,
     GivenCheck,
-    GivenMilestones,
     GivenText,
     Listed,
     NeedCanvases,
     NeedCheck,
-    NeedMilestones,
     NeedRead,
     Source,
     SourceFile,
@@ -48,12 +46,11 @@ from home.core.flow.snapshot import named, subject
 from home.core.github.mapping.root import selected
 from home.core.issue.tracking import ReadFailure
 from home.core.milestone import root as milestone
-from home.core.milestone.root import AskedList, Kept, Record
+from home.core.milestone.root import AskedList
 from home.core.refusal import Refused
 from home.shell import files, milestones
 from home.shell.credentials import HostCredentials
 from home.shell.github import canvases, issues, setup, write
-from home.shell.github import milestones as hosted
 from home.shell.github.tracker import cataloged, reusing
 from home.shell.github.write import Unfinished
 lazy from home.core.github.canvas import Found
@@ -231,12 +228,6 @@ def _fetched(
     )
 
 
-def _milestones_of(tracker: Tracker | Refused) -> FrozenList[Record] | Refused:
-    if isinstance(tracker, Refused):
-        return tracker
-    return hosted.listed(tracker.issues)
-
-
 def _listed_ids(listed: Listed) -> FrozenOrderedSet[IssueId] | None:
     if isinstance(listed.listing, Refused):
         return None
@@ -258,10 +249,8 @@ def _checked(
 ) -> Checked:
     fetched: Held[Fetched] = Held()
     unavailable: list[str] = []
-    kept: list[Kept] = []
     for listed in listings:
         tracker = _tracker(home, environment, listed.project)
-        kept.append(Kept(listed.project, _milestones_of(tracker)))
         listed_ids = _listed_ids(listed)
         if isinstance(tracker, Refused) or listed_ids is None:
             continue
@@ -270,7 +259,7 @@ def _checked(
             unavailable.append(every.reason)
         else:
             fetched = _merged(fetched, listed.project, every)
-    return Checked(fetched, FrozenList(unavailable), listings, FrozenList(kept))
+    return Checked(fetched, FrozenList(unavailable), listings)
 
 
 def _given(
@@ -286,10 +275,6 @@ def _given(
             return GivenCanvases(_fetched(home, environment, wanted))
         case NeedCheck():
             return GivenCheck(_checked(home, environment, listings))
-        case NeedMilestones(project):
-            return GivenMilestones(
-                _milestones_of(_tracker(home, environment, project))
-            )
         case None:
             return None
 
@@ -307,7 +292,7 @@ def _written(
     tracker = _tracker(home, environment, change.observation.project())
     if isinstance(tracker, Refused):
         return tracker
-    written = write.write(tracker, home, change)
+    written = write.write(tracker, change)
     if isinstance(written, Unfinished):
         return _unfinished(home, change, written)
     return written
