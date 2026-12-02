@@ -325,11 +325,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/github/mapping/milestone.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/github/mapping/root.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -358,3 +353,13 @@ reason = "each variant of Command and Asked is its own frozen dataclass, as the 
 path = "src/home/shell/github/board.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/mapping/writes.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/mapping/writes.py"
+rule = "PUR001:tomlkit"
+reason = "tomlkit serializes the in-memory project-data footer to TOML text without file I/O"
