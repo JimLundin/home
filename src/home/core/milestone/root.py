@@ -127,6 +127,13 @@ class EntryWire(BaseModel, frozen=True):
     closed: int
 
 
+class MilestoneWire(BaseModel, frozen=True):
+    title: str
+    due: str | None
+    state: State
+    description: str
+
+
 class ListingWire(BaseModel, frozen=True):
     milestones: Listed[EntryWire]
 
@@ -152,6 +159,15 @@ def listing_of(
             )
             for record in ordered(records)
         )
+    )
+
+
+def milestone_wire(milestone: Milestone) -> MilestoneWire:
+    return MilestoneWire(
+        title=milestone.title,
+        due=str(milestone.due) if milestone.due is not None else None,
+        state=milestone.state,
+        description=milestone.description,
     )
 
 

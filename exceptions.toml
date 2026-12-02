@@ -359,3 +359,32 @@ path = "src/home/shell/github/canvases.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
+[[exception]]
+path = "src/home/core/github/log.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/mapping/writes.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/issues.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/edits.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/opening.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/milestones.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
