@@ -6,7 +6,6 @@ from home.core.github.access import (
     Repositories,
     Repository,
     access_response,
-    account,
     github_repository,
     read_failure,
     report,
@@ -119,12 +118,6 @@ def test_repository_names_fold_ascii_case_only() -> None:
     assert str(repository) == "owner/name"
 
 
-def test_an_account_is_one_safe_name() -> None:
-    assert account("octo-cat") == "octo-cat"
-    assert account("a/b") is AccessError.INVALID_CONFIGURATION
-    assert account("") is AccessError.INVALID_CONFIGURATION
-
-
 def test_authentication_permission_rate_and_availability_failures_are_distinct() -> (
     None
 ):
@@ -163,9 +156,6 @@ def test_a_report_names_the_issues_reach_or_the_failure() -> None:
 def test_every_access_error_has_a_read_failure() -> None:
     expected = {
         AccessError.INVALID_CONFIGURATION: ReadFailure.INVALID_CONFIGURATION,
-        AccessError.CREDENTIAL_MISSING: ReadFailure.CREDENTIAL_MISSING,
-        AccessError.EXPIRED: ReadFailure.CREDENTIAL_EXPIRED,
-        AccessError.CREDENTIAL_STORE_UNAVAILABLE: ReadFailure.CREDENTIAL_STORE_UNAVAILABLE,
         AccessError.AUTHENTICATION_REFUSED: ReadFailure.AUTHENTICATION_REFUSED,
         AccessError.PERMISSION_DENIED: ReadFailure.PERMISSION_DENIED,
         AccessError.RATE_LIMITED: ReadFailure.RATE_LIMITED,

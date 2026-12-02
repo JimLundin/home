@@ -27,13 +27,11 @@ home issue start my-project 12
 home project access my-project
 ```
 
-Run `home init` in the folder that becomes the home. It writes `home.toml` with a [starter flow](src/home/starter.toml) and a project for each repository below the folder, and gives each GitHub repository whose credential is in the host data dir its tracker and board. `home repos scan` does the same for repositories added later. `home issue list` shows the issues of every project as a table, `home issue show` reads one, `home issue assign` assigns it, and `home issue start` creates its GitHub branch, assigns you and moves it to the flow's active status. Running `home` without arguments prints the command list from a home checkout.
+Run `home init` in the folder that becomes the home. It writes `home.toml` with a [starter flow](src/home/starter.toml) and a project for each repository below the folder, and gives each GitHub repository its tracker, and its board when a GitHub token is set. `home repos scan` does the same for repositories added later. `home issue list` shows the issues of every project as a table, `home issue show` reads one, `home issue assign` assigns it, and `home issue start` creates its GitHub branch, assigns you and moves it to the flow's active status. Running `home` without arguments prints the command list from a home checkout.
 
-## GitHub credentials
+## GitHub token
 
-Home uses the host data directory already used by Conductor. On Linux this defaults to `${XDG_DATA_HOME:-$HOME/.local/share}/conductor`. Use `home project access my-project [data-dir]` to check access.
-
-Store credentials in `project-credentials.toml` in that directory. The process user must own the file and limit its permissions to that user.
+Home reads one token from `GH_TOKEN`, else `GITHUB_TOKEN`, the variables the `gh` CLI also reads. Without it, commands that reach GitHub refuse with `no GitHub token`; `home project access my-project` reports what the token can reach.
 
 ## Checks
 

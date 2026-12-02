@@ -9,7 +9,7 @@ lazy from collections.abc import Mapping
 from ordered import FrozenList, FrozenOrderedDict
 
 from home.core import configuration, repos, scan
-from home.core.clock import UnixMillis, secs
+from home.core.clock import UnixMillis
 from home.core.flow.change import Context
 from home.core.flow.command import VERIFY_UNPORTED, Local, homeless
 from home.core.flow.snapshot import Inputs, snapshot_of
@@ -19,8 +19,8 @@ from home.core.layout import HOME_FILE
 from home.core.refusal import Refused
 from home.shell import checkouts, commands, files, skills
 from home.shell.commands import Environment
-from home.shell.credentials import HostCredentials, data_dir, tracking
 from home.shell.github import setup
+from home.shell.github.client import Host
 from home.shell.github.tracker import connecting
 lazy from home.core.flow.snapshot import Snapshot
 lazy from home.core.github.board import View
@@ -30,6 +30,8 @@ lazy from home.core.vcs import Probe
 REFUSED = 2
 
 NANOS_PER_MILLI = 1_000_000
+
+NO_TOKEN = Refused("no GitHub token: set GH_TOKEN or GITHUB_TOKEN")
 
 
 def _status(root: Path, listing: Listing) -> int:
@@ -67,26 +69,19 @@ def _sync(root: Path, listing: Listing) -> int:
     return int(bool(failures))
 
 
-def _new(
-    probe: Probe, chance: random.Random, environment: Environment
-) -> scan.New:
+def _new(probe: Probe, chance: random.Random) -> scan.New:
     return scan.New(
-        probe,
-        FrozenList(chance.getrandbits(64) for _ in range(DRAWS)),
-        tracking(environment.data, probe.remote),
+        probe, FrozenList(chance.getrandbits(64) for _ in range(DRAWS))
     )
 
 
 def _boarded(
-    root: Path, home: Snapshot, environment: Environment, key: str
+    root: Path, home: Snapshot, host: Host, key: str
 ) -> View | Refused:
-    hosted = commands.host(environment, None)
-    if isinstance(hosted, Refused):
-        return hosted
     chosen = selected(home, key)
     if isinstance(chosen, Refused):
         return chosen
-    return setup.board(root, chosen, hosted)
+    return setup.board(root, chosen, host)
 
 
 def _tracker_line(
@@ -95,7 +90,10 @@ def _tracker_line(
     tracker = added.tracker
     if isinstance(tracker, Refused):
         return f"  no GitHub tracker: {tracker.reason}\n"
-    boarded = _boarded(root, home, environment, added.key)
+    host = environment.host
+    if isinstance(host, Refused):
+        return f"  tracker {tracker.resource}, no board: no GitHub token\n"
+    boarded = _boarded(root, home, host, added.key)
     if isinstance(boarded, Refused):
         return f"  no GitHub tracker: board set-up failed: {boarded.reason}\n"
     return f"  tracker {tracker.resource}, board {boarded.url}\n"
@@ -121,7 +119,7 @@ def _scan(
             root.name,
             listing.projects,
             FrozenList(
-                _new(probe, chance, environment)
+                _new(probe, chance)
                 for probe in scan.unmatched(
                     listing.projects, checkouts.found(root)
                 )
@@ -145,18 +143,13 @@ def _scan(
     return 0
 
 
-def _init(start: Path, data: str | None, environment: Environment) -> int:
+def _init(start: Path, environment: Environment) -> int:
     existing = files.root_from(start)
     if existing is not None:
         return _said(f"home: already in the home at {existing}\n", REFUSED)
     files.write(start / HOME_FILE, files.starter())
     configured = configuration.read(files.configured(start))
-    chosen = (
-        replace(environment, data=Path(data))
-        if data is not None
-        else environment
-    )
-    return _scan(start, configured.projects, chosen, listed=False)
+    return _scan(start, configured.projects, environment, listed=False)
 
 
 def _skills(root: Path, user: str | None) -> int:
@@ -198,9 +191,7 @@ def main(
 ) -> int:
     match arguments:
         case ["init"]:
-            return _init(start.resolve(), None, environment)
-        case ["init", data]:
-            return _init(start.resolve(), data, environment)
+            return _init(start.resolve(), environment)
         case _:
             pass
     root = files.root_from(start.resolve())
@@ -223,18 +214,17 @@ def _context(variables: Mapping[str, str]) -> Context:
     )
 
 
+def _host(variables: Mapping[str, str]) -> Host | Refused:
+    token = variables.get("GH_TOKEN") or variables.get("GITHUB_TOKEN")
+    return Host(token) if token else NO_TOKEN
+
+
 def _environment(variables: Mapping[str, str]) -> Environment:
-    context = _context(variables)
-    data = data_dir(None, variables)
-    host = (
-        HostCredentials(data, secs(context.now).value)
-        if isinstance(data, Path)
-        else data
-    )
+    host = _host(variables)
     return Environment(
         variables.get("HOME", variables.get("USERPROFILE")),
-        data,
-        context,
+        host,
+        _context(variables),
         connecting(host),
     )
 

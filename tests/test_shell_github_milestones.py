@@ -59,10 +59,8 @@ class Bodied:
         return self.replies.get("graphql", AccessError.REQUEST_FAILED)
 
 
-def _client(
-    replies: Mapping[str, Response | AccessError], *, writes: bool = True
-) -> Client:
-    return Client(WORK, Bodied(replies), writes)
+def _client(replies: Mapping[str, Response | AccessError]) -> Client:
+    return Client(WORK, Bodied(replies))
 
 
 def _native(
@@ -264,11 +262,3 @@ def test_opening_a_milestone_refuses_a_native_answer_it_cannot_record() -> None:
     assert milestones.open_milestone(_client(replies), milestone) == Refused(
         UNKNOWN_STATE
     )
-
-
-def test_a_credential_without_write_access_cannot_open_or_save() -> None:
-    milestone = Milestone("4. Beta", None, State.OPEN, "")
-    reason = Refused("the credential of owner/work doesn't write issues")
-    client = _client({}, writes=False)
-    assert milestones.open_milestone(client, milestone) == reason
-    assert milestones.save(client, Record("4", milestone)) == reason

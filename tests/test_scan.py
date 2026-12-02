@@ -10,7 +10,6 @@ from home.core.scan import (
     Registered,
     Scan,
     Scanning,
-    Tracker,
     regenerated,
     scan,
     table,
@@ -214,7 +213,7 @@ def test_scan_registers_nothing_while_a_project_folder_does_not_read() -> None:
 
 def test_scan_writes_the_tracker_of_a_github_repository() -> None:
     probe = repository("sop", OTHER, "https://github.com/owner/sop.git")
-    added = New(probe, draws(1), Tracker("owner/sop", "host/sop"))
+    added = New(probe, draws(1))
     assert registered(added).endswith(
-        '\n[backends.tracker]\nadapter = "github"\nresource = "owner/sop"\ncredential = "host/sop"\n'
+        '\n[backends.tracker]\nadapter = "github"\nresource = "owner/sop"\n'
     )

@@ -37,10 +37,9 @@ def _resource(resource: str) -> str:
 type Name = Annotated[str, AfterValidator(_name)]
 
 
-class Selection(BaseModel, frozen=True, extra="forbid"):
+class Selection(BaseModel, frozen=True, extra="ignore"):
     adapter: Name
     resource: Annotated[str, AfterValidator(_resource)]
-    credential: Name | None = None
     options: str = ""
     board: str | None = None
 
@@ -53,21 +52,9 @@ def backends_read(table: Mapping[str, TomlValue]) -> Backends | Invalid:
     return validate(table, Backends)
 
 
-def _with_host_data(
-    args: Sequence[str], wanted: str
-) -> tuple[str, str | None] | None:
+def access_requested(args: Sequence[str]) -> str | None:
     match args:
-        case ["project", command, project, *extra] if command == wanted:
-            match extra:
-                case []:
-                    return project, None
-                case [directory]:
-                    return project, directory
-                case _:
-                    return None
+        case ["project", "access", project]:
+            return project
         case _:
             return None
-
-
-def access_requested(args: Sequence[str]) -> tuple[str, str | None] | None:
-    return _with_host_data(args, "access")

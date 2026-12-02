@@ -23,11 +23,11 @@ def _connect(_home: Snapshot, _project: Project) -> Tracker | Refused:
     return Refused("no tracker in this test")
 
 
-NO_DATA = Refused("no data dir")
+NO_TOKEN = Refused("no GitHub token")
 
 
 def environment(user: str | None = None) -> Environment:
-    return Environment(user, NO_DATA, Context(NOW, "tester·cli"), _connect)
+    return Environment(user, NO_TOKEN, Context(NOW, "tester·cli"), _connect)
 
 
 def home(root: Path) -> Path:
@@ -147,11 +147,7 @@ def test_init_writes_the_starter_flow_and_a_project_for_each_repository(
 ) -> None:
     repo, one = repository(tmp_path / "one")
     _ = repo.remotes.create("origin", "https://github.com/owner/one.git")
-    data = tmp_path / "data"
-    data.mkdir()
-    assert (
-        cli.main(FrozenList(("init", str(data))), tmp_path, environment()) == 0
-    )
+    assert cli.main(FrozenList(("init",)), tmp_path, environment()) == 0
     written = (tmp_path / "home.toml").read_text()
     _, _, after = written.partition("[projects.")
     key, _, _ = after.partition("]")
@@ -162,7 +158,7 @@ def test_init_writes_the_starter_flow_and_a_project_for_each_repository(
     )
     assert capsys.readouterr().out == (
         f"added one as home.toml [projects.{key}] from one\n"
-        "  no GitHub tracker: no credential for owner/one\n"
+        "  tracker owner/one, no board: no GitHub token\n"
     )
 
 

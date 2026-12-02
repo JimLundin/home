@@ -183,10 +183,10 @@ def test_permission_rate_limits_and_confirmed_deletion_remain_distinct() -> (
 def test_a_failed_request_is_a_read_failure() -> None:
     tracker, _ = _tracker({
         NUMBER: [AccessError.REQUEST_FAILED],
-        FIRST: [AccessError.CREDENTIAL_MISSING],
+        FIRST: [AccessError.AUTHENTICATION_REFUSED],
     })
     assert issues.read(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE
-    assert issues.listing(tracker) is ReadFailure.CREDENTIAL_MISSING
+    assert issues.listing(tracker) is ReadFailure.AUTHENTICATION_REFUSED
 
 
 def test_a_body_that_is_not_an_issue_is_an_invalid_response() -> None:

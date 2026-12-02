@@ -33,9 +33,6 @@ LAST_CLIENT_ERROR = 499
 
 class AccessError(Enum):
     INVALID_CONFIGURATION = "invalid credential or repository configuration"
-    CREDENTIAL_MISSING = "host credential is missing"
-    EXPIRED = "host credential has expired"
-    CREDENTIAL_STORE_UNAVAILABLE = "host credential store is unavailable"
     AUTHENTICATION_REFUSED = "authentication refused"
     PERMISSION_DENIED = "permission denied"
     REPOSITORY_UNAVAILABLE = "repository is unavailable or inaccessible"
@@ -115,10 +112,6 @@ def repository_parse(resource: str) -> Repository | AccessError:
     return AccessError.INVALID_CONFIGURATION
 
 
-def account(name: str) -> str | AccessError:
-    return name if _is_part(name) else AccessError.INVALID_CONFIGURATION
-
-
 @dataclass(frozen=True, slots=True)
 class Repositories:
     known: FrozenOrderedDict[ProjectId, Repository] = field(
@@ -170,12 +163,6 @@ def report(result: AccessError | None) -> str:
 
 READ_FAILURES: FrozenOrderedDict[AccessError, ReadFailure] = FrozenOrderedDict([
     (AccessError.INVALID_CONFIGURATION, ReadFailure.INVALID_CONFIGURATION),
-    (AccessError.CREDENTIAL_MISSING, ReadFailure.CREDENTIAL_MISSING),
-    (AccessError.EXPIRED, ReadFailure.CREDENTIAL_EXPIRED),
-    (
-        AccessError.CREDENTIAL_STORE_UNAVAILABLE,
-        ReadFailure.CREDENTIAL_STORE_UNAVAILABLE,
-    ),
     (AccessError.AUTHENTICATION_REFUSED, ReadFailure.AUTHENTICATION_REFUSED),
     (AccessError.PERMISSION_DENIED, ReadFailure.PERMISSION_DENIED),
     (AccessError.RATE_LIMITED, ReadFailure.RATE_LIMITED),

@@ -30,12 +30,19 @@ from home.core.github.board import (
 )
 from home.core.issue.comment import SendRejected, SendUnknown
 from home.core.issue.tracking import ReadFailure
-from home.shell.credentials import HostCredentials, connect_board
-from home.shell.github.client import Client, Envelope, decoded, fetch, graphql
+from home.shell.github.client import (
+    Client,
+    Envelope,
+    connect_board,
+    decoded,
+    fetch,
+    graphql,
+)
 lazy from home.core.backend.root import Selection
 lazy from home.core.flow.vocabulary import Flow
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue.comment import SendFailure
+lazy from home.shell.github.client import Host
 
 ADDED_PER_REQUEST = 10
 
@@ -499,9 +506,7 @@ def set_field(
             return failure
 
 
-def viewed(
-    host: HostCredentials, selection: Selection
-) -> View | AccessError | None:
+def viewed(host: Host, selection: Selection) -> View | AccessError | None:
     match repository_parse(selection.resource):
         case Repository() as repository:
             client = connect_board(host, repository)
@@ -514,7 +519,5 @@ def viewed(
     )
 
 
-def access_line(
-    host: HostCredentials, selection: Selection
-) -> tuple[str, bool]:
+def access_line(host: Host, selection: Selection) -> tuple[str, bool]:
     return access_report(viewed(host, selection))

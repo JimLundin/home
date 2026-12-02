@@ -74,10 +74,7 @@ def tracker(
     reading = Reading(flow, configured(flow), ids(), repositories, HERE)
     return (
         Tracker(
-            Client(WORK, transport, writes=True),
-            Client(WORK, transport, writes=True),
-            BOARD,
-            reading,
+            Client(WORK, transport), Client(WORK, transport), BOARD, reading
         ),
         transport,
     )

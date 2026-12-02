@@ -5,6 +5,7 @@ from ordered import FrozenList
 
 from home.core import layout
 from home.core.checkout import is_checkout
+from home.core.github.access import github_repository
 from home.core.github.number import ADAPTER
 from home.core.ids import ProjectId, mint
 from home.core.project import Project, listed
@@ -26,14 +27,12 @@ NOT_GITHUB = Refused("not a github.com remote")
 @dataclass(frozen=True, slots=True)
 class Tracker:
     resource: str
-    credential: str
 
 
 @dataclass(frozen=True, slots=True)
 class New:
     probe: Probe
     draws: FrozenList[int]
-    tracker: Tracker | Refused = NOT_GITHUB
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,17 +89,18 @@ def _file(
     backends = (
         {
             "backends": {
-                "tracker": {
-                    "adapter": ADAPTER,
-                    "resource": tracker.resource,
-                    "credential": tracker.credential,
-                }
+                "tracker": {"adapter": ADAPTER, "resource": tracker.resource}
             }
         }
         if isinstance(tracker, Tracker)
         else {}
     )
     return {"name": name, "title": title, **origin, "root": root, **backends}
+
+
+def _tracking(remote: str | None) -> Tracker | Refused:
+    repository = github_repository(remote) if remote is not None else None
+    return Tracker(str(repository)) if repository is not None else NOT_GITHUB
 
 
 def _slug(title: str) -> str:
@@ -120,12 +120,9 @@ def _title(home: str, path: str) -> str:
 def _described(home: str, new: New, key: ProjectId) -> _Added | Refused:
     probe = new.probe
     title = _title(home, probe.path)
+    tracker = _tracking(probe.remote)
     file = _file(
-        _slug(title),
-        title,
-        probe.remote,
-        "".join(probe.roots[-1:]),
-        new.tracker,
+        _slug(title), title, probe.remote, "".join(probe.roots[-1:]), tracker
     )
     listing = listed(tomlkit.dumps({layout.PROJECTS: {str(key): file}}))
     project = next(iter(listing.projects), None)
@@ -133,7 +130,7 @@ def _described(home: str, new: New, key: ProjectId) -> _Added | Refused:
         why = next(iter(listing.problems), "")
         heading = layout.project(str(key))
         return Refused(f"{probe.path}: {why.removeprefix(f'{heading}: ')}")
-    return _Added(project, tomlkit.dumps(file), probe.path, new.tracker)
+    return _Added(project, tomlkit.dumps(file), probe.path, tracker)
 
 
 def _by_name(projects: FrozenList[Project]) -> FrozenList[Project]:

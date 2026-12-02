@@ -11,8 +11,8 @@ from home.core.github.mapping.root import TrackerMapping, selected
 from home.core.issue.tracking import ReadFailure
 from home.core.refusal import Refused
 from home.core.tracker import Unread
-from home.shell.credentials import HostCredentials, connect, connect_board
 from home.shell.github import issues
+from home.shell.github.client import Host, connect, connect_board
 from home.shell.github.issues import Tracker
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue.observation import Observation
@@ -31,10 +31,7 @@ def _access(name: str, error: AccessError) -> Refused:
 
 
 def _built(
-    home: Snapshot,
-    host: HostCredentials,
-    project: Project,
-    mapped: TrackerMapping,
+    home: Snapshot, host: Host, project: Project, mapped: TrackerMapping
 ) -> Tracker | Refused:
     board = mapped.selection.board
     if board is None:
@@ -56,7 +53,7 @@ def _built(
 
 
 def connected(
-    home: Snapshot, host: HostCredentials, project: Project
+    home: Snapshot, host: Host, project: Project
 ) -> Tracker | Refused:
     chosen = selected(home, project.name)
     if isinstance(chosen, Refused):
@@ -110,7 +107,7 @@ def reusing(built: Mapping[ProjectId, Tracker | Refused]) -> Connect:
     return connect_built
 
 
-def connecting(host: HostCredentials | Refused) -> Connect:
+def connecting(host: Host | Refused) -> Connect:
     def connect_project(home: Snapshot, project: Project) -> Tracker | Refused:
         if isinstance(host, Refused):
             return host

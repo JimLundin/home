@@ -4,9 +4,6 @@ from typing import override
 
 class ReadFailure(Enum):
     INVALID_CONFIGURATION = "invalid tracker configuration"
-    CREDENTIAL_MISSING = "host credential is missing"
-    CREDENTIAL_EXPIRED = "host credential has expired"
-    CREDENTIAL_STORE_UNAVAILABLE = "host credential store is unavailable"
     AUTHENTICATION_REFUSED = "tracker refused authentication"
     PERMISSION_DENIED = "tracker denied permission"
     RATE_LIMITED = "tracker rate limited the request"

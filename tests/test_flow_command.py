@@ -63,8 +63,8 @@ SPEC = "11"
 ISSUE = IssueId(TASK)
 
 COMMANDS = (
-    "home init [host-data-dir]",
-    "home project access <project> [host-data-dir]",
+    "home init",
+    "home project access <project>",
     "home check",
     "home issue list [<project>] [--status S] [--stage S] [--kind K]",
     "home issue show <project> <id> [--json] [--web]",

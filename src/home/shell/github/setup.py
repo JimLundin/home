@@ -26,12 +26,11 @@ from home.core.github.routes import issues_route
 from home.core.layout import PROJECTS
 from home.core.refusal import Refused
 from home.shell import files
-from home.shell.credentials import HostCredentials, connect, connect_board
 from home.shell.github import board as hosted
-from home.shell.github.client import fetch
+from home.shell.github.client import connect, connect_board, fetch
 lazy from home.core.backend.root import Selection
 lazy from home.core.project import Project
-lazy from home.shell.github.client import Client
+lazy from home.shell.github.client import Client, Host
 
 if TYPE_CHECKING:
     from home.core.github.mapping.root import Selected, TrackerMapping
@@ -47,9 +46,7 @@ def _failed(step: str, error: AccessError) -> Refused:
     return Refused(f"{step}: {error}")
 
 
-def _types_line(
-    host: HostCredentials, tracker: TrackerMapping
-) -> tuple[str, bool]:
+def _types_line(host: Host, tracker: TrackerMapping) -> tuple[str, bool]:
     client = connect(host, tracker.selection)
     types = (
         hosted.issue_types(client)
@@ -61,9 +58,7 @@ def _types_line(
     return types_report(tracker.flow, types), False
 
 
-def _tracker_lines(
-    host: HostCredentials, tracker: TrackerMapping
-) -> tuple[str, bool]:
+def _tracker_lines(host: Host, tracker: TrackerMapping) -> tuple[str, bool]:
     line, refused = hosted.access_line(host, tracker.selection)
     if tracker.selection.board is None:
         return line, refused
@@ -71,7 +66,7 @@ def _tracker_lines(
     return line + types, refused or types_refused
 
 
-def _reach(host: HostCredentials, selection: Selection) -> AccessError | None:
+def _reach(host: Host, selection: Selection) -> AccessError | None:
     client = connect(host, selection)
     if isinstance(client, AccessError):
         return client
@@ -81,7 +76,7 @@ def _reach(host: HostCredentials, selection: Selection) -> AccessError | None:
     return reply if isinstance(reply, AccessError) else None
 
 
-def access(selected: Selected, host: HostCredentials) -> tuple[str, int]:
+def access(selected: Selected, host: Host) -> tuple[str, int]:
     tracker = selected.tracker
     if tracker is None:
         return NO_SERVICE_SELECTED, 0
@@ -195,9 +190,7 @@ def _set_up(
     return refused if refused is not None else view
 
 
-def _clients(
-    host: HostCredentials, tracker: TrackerMapping
-) -> Clients | Refused:
+def _clients(host: Host, tracker: TrackerMapping) -> Clients | Refused:
     repository = repository_parse(tracker.selection.resource)
     if isinstance(repository, AccessError):
         return _failed("tracker", repository)
@@ -210,9 +203,7 @@ def _clients(
     return Clients(issues, boards)
 
 
-def board(
-    root: Path, selected: Selected, host: HostCredentials
-) -> View | Refused:
+def board(root: Path, selected: Selected, host: Host) -> View | Refused:
     tracker = selected.tracker
     if tracker is None:
         return Refused(f"{selected.project.name} has no GitHub tracker")

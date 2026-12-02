@@ -10,7 +10,6 @@ from home.core import repos
 from home.core.backend.root import access_requested
 from home.core.canvas.root import Canvas, CanvasFile, CanvasKey
 from home.core.canvas.stray import Held
-from home.core.clock import secs
 from home.core.flow.command import (
     AskedFlow,
     AskedLocal,
@@ -52,7 +51,6 @@ from home.core.milestone import root as milestone
 from home.core.milestone.root import AskedList, Record
 from home.core.refusal import Refused
 from home.shell import checkouts, files, milestones
-from home.shell.credentials import HostCredentials
 from home.shell.github import canvases, issues, setup, work, write
 from home.shell.github import milestones as hosted
 from home.shell.github.tracker import cataloged, reusing
@@ -66,6 +64,7 @@ if TYPE_CHECKING:
     from home.core.flow.change import CanvasWrite, Change, Context
     from home.core.flow.snapshot import Snapshot
     from home.core.issue_ids import IssueId, IssueKey
+    from home.shell.github.client import Host
     from home.shell.github.tracker import Connect
 
 USAGE_EXIT = 2
@@ -76,7 +75,7 @@ FAILED = 1
 @dataclass(frozen=True, slots=True)
 class Environment:
     user: str | None
-    data: Path | Refused
+    host: Host | Refused
     context: Context
     connect: Connect
     root: Path | None = None
@@ -86,20 +85,10 @@ def _refused(refused: Refused) -> tuple[str, int]:
     return refusal(refused.reason), FAILED
 
 
-def host(
-    environment: Environment, directory: str | None
-) -> HostCredentials | Refused:
-    data = Path(directory) if directory is not None else environment.data
-    if isinstance(data, Refused):
-        return data
-    return HostCredentials(data, secs(environment.context.now).value)
-
-
 def _access(
-    home: Snapshot, requested: tuple[str, str | None], environment: Environment
+    home: Snapshot, name: str, environment: Environment
 ) -> tuple[str, int]:
-    name, directory = requested
-    hosted = host(environment, directory)
+    hosted = environment.host
     if isinstance(hosted, Refused):
         return _refused(hosted)
     chosen = selected(home, name)

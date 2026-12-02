@@ -211,11 +211,6 @@ def _edited(tracker: Tracker, change: Change) -> IssueId | Refused:
 
 
 def write(tracker: Tracker, change: Change) -> IssueId | Refused | Unfinished:
-    repository = tracker.issues.repository
-    if not tracker.issues.writes:
-        return Refused(
-            f"the credential of {repository.owner}/{repository.name} doesn't write issues"
-        )
     made = (
         _opened(tracker, change) if change.created else _edited(tracker, change)
     )

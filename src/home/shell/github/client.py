@@ -13,9 +13,13 @@ from home.core.github.access import (
     Repository,
     access_response,
     read_failure,
+    repository_parse,
     send_failure,
+    validate_bearer,
 )
+from home.core.github.number import ADAPTER
 from home.core.issue.tracking import ReadFailure
+lazy from home.core.backend.root import Selection
 lazy from home.core.issue.comment import SendFailure
 
 AUTHORITY = "https://api.github.com"
@@ -71,7 +75,6 @@ class Transport(Protocol):
 class Client:
     repository: Repository
     transport: Transport
-    writes: bool = False
 
 
 class Reply(Protocol):
@@ -151,6 +154,28 @@ def token_transport(endpoint: str, token: str) -> GithubTransport:
         _github(endpoint),
         FrozenOrderedDict([("Authorization", f"Bearer {token}")]),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Host:
+    token: str
+    endpoint: str = AUTHORITY
+
+
+def connect_board(host: Host, repository: Repository) -> Client | AccessError:
+    invalid = validate_bearer(host.token)
+    if invalid is not None:
+        return invalid
+    return Client(repository, token_transport(host.endpoint, host.token))
+
+
+def connect(host: Host, selected: Selection) -> Client | AccessError:
+    if selected.adapter != ADAPTER:
+        return AccessError.INVALID_CONFIGURATION
+    repository = repository_parse(selected.resource)
+    if isinstance(repository, AccessError):
+        return repository
+    return connect_board(host, repository)
 
 
 class Problem(BaseModel, frozen=True):

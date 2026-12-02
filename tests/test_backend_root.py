@@ -32,19 +32,13 @@ def test_resources_with_credentials_or_blank_are_invalid() -> None:
     )
 
 
-def test_backend_configuration_retains_only_host_credential_references() -> (
-    None
-):
+def test_an_old_credential_key_is_ignored() -> None:
     backends = backends_read(
         _tracker(resource="team/issues", credential="host/issue-token")
     )
     assert backends == Backends(
-        tracker=Selection(
-            adapter="a", resource="team/issues", credential="host/issue-token"
-        )
+        tracker=Selection(adapter="a", resource="team/issues")
     )
-    assert isinstance(backends_read(_tracker(extra="x")), Invalid)
-    assert isinstance(backends_read(_tracker(credential="../token")), Invalid)
     assert isinstance(backends_read(_tracker(adapter="")), Invalid)
     assert isinstance(backends_read({"other": {}}), Invalid)
     assert backends_read({}) == Backends()
@@ -56,13 +50,7 @@ def test_a_board_option_and_options_are_read() -> None:
     )
 
 
-def test_project_access_takes_a_project_and_an_optional_host_data_dir() -> None:
-    assert access_requested(words("project", "access", "sample")) == (
-        "sample",
-        None,
-    )
-    assert access_requested(words("project", "access", "s", "data")) == (
-        "s",
-        "data",
-    )
+def test_project_access_takes_a_project() -> None:
+    assert access_requested(words("project", "access", "sample")) == "sample"
+    assert access_requested(words("project", "access", "s", "data")) is None
     assert access_requested(words("project", "board", "s")) is None

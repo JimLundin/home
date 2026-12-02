@@ -18,10 +18,9 @@ from home.core.github.board import (
 from home.core.ids import ProjectId
 from home.core.issue.comment import SendRejected, SendUnknown
 from home.core.issue.tracking import ReadFailure
-from home.shell.credentials import HostCredentials
 from home.shell.github import board
 from home.shell.github.board import Items, Made, OwnerAndRepository
-from home.shell.github.client import Client, Response
+from home.shell.github.client import Client, Host, Response
 from tests.fake_transport import FakeTransport, reply
 
 FLOW_TEXT = (
@@ -456,54 +455,24 @@ def test_a_field_set_that_cannot_be_sent_is_unknown_or_the_rejection() -> None:
     ) == SendRejected(ReadFailure.UNAVAILABLE)
 
 
-STORE = """
-["fleet/github-boards-owner"]
-account = "Owner"
-["fleet/github-boards-owner".source]
-kind = "classic"
-token = "board-token"
-"""
-
-NOW = 1_800_000_000
-
-
 def _selection(board_id: str | None, resource: str = "owner/work") -> Selection:
-    return Selection(
-        adapter="github",
-        resource=resource,
-        credential="host/work",
-        board=board_id,
-    )
+    return Selection(adapter="github", resource=resource, board=board_id)
 
 
 def _line(
-    data: Path, board_id: str | None, resource: str = "owner/work"
+    board_id: str | None, resource: str = "owner/work"
 ) -> tuple[str, bool]:
     return board.access_line(
-        HostCredentials(data, NOW), _selection(board_id, resource)
+        Host("board-token"), _selection(board_id, resource)
     )
 
 
-def test_access_says_a_project_has_no_board_yet_without_asking_github(
-    tmp_path: Path,
-) -> None:
-    path = tmp_path / "project-credentials.toml"
-    _ = path.write_text(STORE, "utf-8")
-    path.chmod(0o600)
-    assert _line(tmp_path, None) == ("board: none yet\n", False)
+def test_access_says_a_project_has_no_board_yet_without_asking_github() -> None:
+    assert _line(None) == ("board: none yet\n", False)
 
 
-def test_access_names_why_a_board_cannot_be_reached(tmp_path: Path) -> None:
-    assert _line(tmp_path, "PVT_1") == (
-        "board: host credential is missing\n",
-        True,
-    )
-    path = tmp_path / "project-credentials.toml"
-    _ = path.write_text(STORE, "utf-8")
-    path.chmod(0o600)
-    _ = path.write_text(STORE.replace("Owner", "someone"), "utf-8")
-    assert _line(tmp_path, "PVT_1") == ("board: permission denied\n", True)
-    assert _line(tmp_path, "PVT_1", "no-slash") == (
+def test_access_names_why_a_board_cannot_be_reached() -> None:
+    assert _line("PVT_1", "no-slash") == (
         "board: invalid credential or repository configuration\n",
         True,
     )

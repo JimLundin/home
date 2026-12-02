@@ -99,9 +99,7 @@ credential = "host/issue-token"
 """
 
 
-def test_independent_backend_configuration_retains_only_host_credential_references() -> (
-    None
-):
+def test_an_old_credential_key_is_ignored() -> None:
     listing = listed(project_table("a1fa00", "alpha", ROOT) + BACKENDS)
     assert listing.problems == FrozenList()
     assert listing.projects == FrozenList((
@@ -112,9 +110,7 @@ def test_independent_backend_configuration_retains_only_host_credential_referenc
             ROOT,
             backends=Backends(
                 tracker=Selection(
-                    adapter="remote-issues",
-                    resource="team/issues",
-                    credential="host/issue-token",
+                    adapter="remote-issues", resource="team/issues"
                 )
             ),
         ),
@@ -124,10 +120,6 @@ def test_independent_backend_configuration_retains_only_host_credential_referenc
 @pytest.mark.parametrize(
     ("changed", "problem"),
     [
-        (
-            ('credential = "host/issue-token"', 'token = "secret"'),
-            "tracker.token: Extra inputs are not permitted",
-        ),
         (
             ('adapter = "remote-issues"', 'adapter = ""'),
             'tracker.adapter: Value error, "" is not a valid name',

@@ -35,6 +35,7 @@ from tests.shell_tracker import (
     tracker,
     writes,
 )
+lazy from home.shell.github.client import Host
 lazy from tests.scripted_transport import ScriptedTransport
 
 if TYPE_CHECKING:
@@ -46,7 +47,7 @@ if TYPE_CHECKING:
 
 NOW = UnixMillis(1_800_000_000_000)
 
-TABLE = f'\n[projects.{HERE}]\nname = "work"\ntitle = "Work"\nroot = "{ROOT}"\n[projects.{HERE}.backends.tracker]\nadapter = "github"\nresource = "owner/work"\nboard = "PVT_work"\ncredential = "host/work"\n'
+TABLE = f'\n[projects.{HERE}]\nname = "work"\ntitle = "Work"\nroot = "{ROOT}"\n[projects.{HERE}.backends.tracker]\nadapter = "github"\nresource = "owner/work"\nboard = "PVT_work"\n'
 
 BARE = f'\n[projects.000072]\nname = "bare"\ntitle = "Bare"\nroot = "{ROOT}"\n'
 
@@ -72,7 +73,7 @@ DESIGN = CanvasName("design")
 
 SIGNER = "tester·cli"
 
-NO_DATA = Refused("no data dir")
+NO_TOKEN = Refused("no GitHub token")
 
 WROTE = "wrote work 146\n"
 
@@ -80,7 +81,7 @@ LACKS_ACCEPTANCE = 'warn   work 146  lacks the section "Acceptance"\n'
 
 WARNINGS = f'warn   work 146  lacks the section "What"\n{LACKS_ACCEPTANCE}'
 
-STANDARDS_TABLE = f'\n[projects.{OTHER}]\nname = "standards"\ntitle = "Standards"\nroot = "{ROOT}"\n[projects.{OTHER}.backends.tracker]\nadapter = "github"\nresource = "owner/standards"\nboard = "PVT_standards"\ncredential = "host/standards"\n'
+STANDARDS_TABLE = f'\n[projects.{OTHER}]\nname = "standards"\ntitle = "Standards"\nroot = "{ROOT}"\n[projects.{OTHER}.backends.tracker]\nadapter = "github"\nresource = "owner/standards"\nboard = "PVT_standards"\n'
 
 UNFOUND = Refused("the tracker of standards: not connected here")
 
@@ -236,14 +237,14 @@ def _run(
     words: Sequence[str],
     extra: Mapping[str, Sequence[Response | AccessError]],
     capsys: pytest.CaptureFixture[str],
-    data: Path | Refused = NO_DATA,
+    host: Host | Refused = NO_TOKEN,
 ) -> Ran:
     built, transport = tracker(_script(extra))
 
     def connect(_home: Snapshot, _project: Project) -> Tracker | Refused:
         return built
 
-    environment = Environment(None, data, Context(NOW, SIGNER), connect)
+    environment = Environment(None, host, Context(NOW, SIGNER), connect)
     code = cli.main(FrozenList(words), root, environment)
     return Ran(capsys.readouterr().out, code, transport)
 
@@ -633,32 +634,13 @@ def test_a_malformed_milestone_command_prints_its_usage(
     assert ran.said.startswith("usage: home milestone ")
 
 
-def test_project_access_reports_the_credentials_it_misses(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    data = tmp_path / "data"
-    data.mkdir()
-    ran = _run(
-        _home(tmp_path, TABLE),
-        ("project", "access", "work", str(data)),
-        {},
-        capsys,
-    )
-    assert ran.said == (
-        "issues: host credential is missing\n"
-        "board: host credential is missing\n"
-        "issue types: host credential is missing\n"
-    )
-    assert ran.code == 1
-
-
-def test_a_project_command_without_a_data_dir_names_the_lack(
+def test_project_access_without_a_token_names_the_lack(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     ran = _run(
         _home(tmp_path, TABLE), ("project", "access", "work"), {}, capsys
     )
-    assert ran.said == "home: no data dir\n"
+    assert ran.said == "home: no GitHub token\n"
     assert ran.code == 1
 
 
@@ -670,7 +652,7 @@ def test_a_project_command_naming_an_unknown_project_is_refused(
         ("project", "access", "nowhere"),
         {},
         capsys,
-        tmp_path,
+        Host("fixture"),
     )
     assert ran.said == 'home: unknown project "nowhere"\n'
     assert ran.code == 1
@@ -683,7 +665,7 @@ def _refused_run(
         return Refused("the tracker of work: unknown field `colour`")
 
     _, transport = tracker({})
-    environment = Environment(None, NO_DATA, Context(NOW, SIGNER), connect)
+    environment = Environment(None, NO_TOKEN, Context(NOW, SIGNER), connect)
     code = cli.main(FrozenList(words), root, environment)
     return Ran(capsys.readouterr().out, code, transport)
 
@@ -1151,7 +1133,7 @@ def test_each_tracked_project_is_connected_once_per_command(
         assert project.name in {"work", "standards"}
         return built if project.name == "work" else UNFOUND
 
-    environment = Environment(None, NO_DATA, Context(NOW, SIGNER), connect)
+    environment = Environment(None, NO_TOKEN, Context(NOW, SIGNER), connect)
     code = cli.main(
         FrozenList(("issue", "comment", "work", "146", "hello")),
         _home(tmp_path, TABLE, STANDARDS_TABLE),

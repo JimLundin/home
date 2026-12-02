@@ -13,32 +13,17 @@ from home.core.github.configuration import Configuration, load
 from home.core.github.mapping.root import Selected, TrackerMapping
 from home.core.project import listed
 from home.core.refusal import Refused
-from home.shell.credentials import HostCredentials
 from home.shell.github import setup
+from home.shell.github.client import Host
 from tests.github_mapping import FLOW_PATH
 from tests.local_github import Seen, received
 from tests.scripted_server import Exchange, serving
-
-NOW = 1_800_000_000
 
 OPEN = "/repos/owner/work/issues?state=open&per_page=100&page=1"
 
 URL = "https://github.com/users/owner/projects/3"
 
-CREDENTIALS = """
-["host/work"]
-repository = "owner/work"
-write_issues = true
-["host/work".source]
-kind = "fine_grained"
-token = "issues-fixture"
-
-["fleet/github-boards-owner"]
-account = "owner"
-["fleet/github-boards-owner".source]
-kind = "classic"
-token = "boards-fixture"
-"""
+BEARER = "bearer-fixture"
 
 REPOSITORY = '{"id":7,"node_id":"R_work","name":"work","full_name":"owner/work","private":true,"default_branch":"main","owner":{"login":"owner","node_id":"U_owner"}}'
 
@@ -75,11 +60,11 @@ def _variables(arrived: Sequence[Seen]) -> Sequence[Mapping[str, JsonValue]]:
 
 
 def _graphql(needle: str, reply: str) -> Exchange:
-    return Exchange("POST", "/graphql", reply, "Bearer boards-fixture", needle)
+    return Exchange("POST", "/graphql", reply, f"Bearer {BEARER}", needle)
 
 
 def _rest(path: str, reply: str) -> Exchange:
-    return Exchange("GET", path, reply, "Bearer issues-fixture")
+    return Exchange("GET", path, reply, f"Bearer {BEARER}")
 
 
 def _types(*names: str) -> Exchange:
@@ -88,7 +73,7 @@ def _types(*names: str) -> Exchange:
         "POST",
         "/graphql",
         '{"data":{"repository":{"issueTypes":{"nodes":[' + nodes + "]}}}}",
-        "Bearer issues-fixture",
+        f"Bearer {BEARER}",
         ISSUE_TYPES,
     )
 
@@ -121,19 +106,12 @@ def _gray(name: str) -> Mapping[str, JsonValue]:
     return _option(None, name, "GRAY", "")
 
 
-def _host(
-    tmp_path: Path, endpoint: str, credentials: str = CREDENTIALS
-) -> HostCredentials:
-    data = tmp_path / "data"
-    data.mkdir(exist_ok=True)
-    store = data / "project-credentials.toml"
-    _ = store.write_text(credentials)
-    store.chmod(0o600)
-    return HostCredentials(data, NOW, endpoint)
+def _host(endpoint: str) -> Host:
+    return Host(BEARER, endpoint)
 
 
 def _tracker_text(board: str = "") -> str:
-    return f'[projects.7w85je.backends.tracker]\nadapter = "github"\nresource = "owner/work"\ncredential = "host/work"\n{board}'
+    return f'[projects.7w85je.backends.tracker]\nadapter = "github"\nresource = "owner/work"\n{board}'
 
 
 def _home(tmp_path: Path, tracker: str, statuses: str = "") -> Path:
@@ -190,12 +168,10 @@ def test_a_tracker_written_as_an_inline_table_gets_the_new_boards_id(
 ) -> None:
     root = _home(
         tmp_path,
-        '[projects.7w85je.backends]\ntracker = { adapter = "github", resource = "owner/work", credential = "host/work" }\n',
+        '[projects.7w85je.backends]\ntracker = { adapter = "github", resource = "owner/work" }\n',
     )
     with serving(_fresh_board()) as listening:
-        said = setup.board(
-            root, _selected(root), _host(tmp_path, listening.endpoint)
-        )
+        said = setup.board(root, _selected(root), _host(listening.endpoint))
     assert isinstance(said, View)
     assert _recorded_board(root) == "PVT_new"
 
@@ -205,9 +181,7 @@ def test_a_project_without_a_board_gets_one_named_after_its_title_with_its_statu
 ) -> None:
     root = _home(tmp_path, _tracker_text())
     with serving(_fresh_board()) as listening:
-        said = setup.board(
-            root, _selected(root), _host(tmp_path, listening.endpoint)
-        )
+        said = setup.board(root, _selected(root), _host(listening.endpoint))
         arrived = received(listening)
     sent = _variables(arrived)
     assert isinstance(said, View)
@@ -261,9 +235,7 @@ def test_after_a_status_is_added_the_sync_adds_its_option_and_sends_every_existi
         _graphql("createProjectV2Field(", CREATED_FIELD),
         _rest(OPEN, "[]"),
     ]) as listening:
-        said = setup.board(
-            root, _selected(root), _host(tmp_path, listening.endpoint)
-        )
+        said = setup.board(root, _selected(root), _host(listening.endpoint))
         _, status, *_ = _variables(received(listening))
     assert isinstance(said, View)
     assert status.get("options") == [
@@ -301,9 +273,7 @@ def test_a_project_whose_tracker_names_a_board_gets_no_new_board_and_keeps_its_o
         _graphql("createProjectV2Field(", CREATED_FIELD),
         _rest(OPEN, "[]"),
     ]) as listening:
-        said = setup.board(
-            root, _selected(root), _host(tmp_path, listening.endpoint)
-        )
+        said = setup.board(root, _selected(root), _host(listening.endpoint))
         viewed, status, *_ = _variables(received(listening))
     assert isinstance(said, View)
     assert viewed == {"board": "PVT_adopted"}
@@ -317,22 +287,12 @@ def test_a_project_whose_tracker_names_a_board_gets_no_new_board_and_keeps_its_o
     ]
 
 
-def test_a_missing_credential_refuses_the_board_set_up_and_names_the_step(
-    tmp_path: Path,
-) -> None:
-    root = _home(tmp_path, _tracker_text())
-    host = HostCredentials(tmp_path / "empty", NOW)
-    assert setup.board(root, _selected(root), host) == Refused(
-        "issues: host credential is missing"
-    )
-
-
 def test_a_project_without_a_github_tracker_has_no_board_to_set_up(
     tmp_path: Path,
 ) -> None:
     root = _home(tmp_path, _tracker_text())
     selected = replace(_selected(root), tracker=None)
-    host = HostCredentials(tmp_path, NOW)
+    host = Host(BEARER)
     assert setup.board(root, selected, host) == Refused(
         "work has no GitHub tracker"
     )
@@ -345,9 +305,7 @@ def test_a_board_without_a_status_field_is_refused_with_its_url(
     with serving([
         _graphql("workflows(first", _view("[]", "[]", status=False))
     ]) as listening:
-        said = setup.board(
-            root, _selected(root), _host(tmp_path, listening.endpoint)
-        )
+        said = setup.board(root, _selected(root), _host(listening.endpoint))
     assert said == Refused(f"board {URL} has no Status field")
 
 
@@ -356,9 +314,7 @@ def test_a_board_that_cannot_be_viewed_is_refused_with_the_board_step(
 ) -> None:
     root = _home(tmp_path, _tracker_text('board = "PVT_work"\n'))
     with serving([]) as listening:
-        said = setup.board(
-            root, _selected(root), _host(tmp_path, listening.endpoint)
-        )
+        said = setup.board(root, _selected(root), _host(listening.endpoint))
     assert isinstance(said, Refused)
     assert said.reason.startswith("board: ")
 
@@ -368,9 +324,7 @@ def test_a_failure_to_create_the_board_is_refused_with_its_step(
 ) -> None:
     root = _home(tmp_path, _tracker_text())
     with serving([_rest("/repos/owner/work", REPOSITORY)]) as listening:
-        said = setup.board(
-            root, _selected(root), _host(tmp_path, listening.endpoint)
-        )
+        said = setup.board(root, _selected(root), _host(listening.endpoint))
     assert isinstance(said, Refused)
     assert said.reason.startswith("creating the board: ")
 
@@ -384,30 +338,11 @@ def test_a_board_whose_item_reopened_workflow_is_off_makes_access_name_it_and_th
         _graphql("workflows(first", _view("[]", TWO_WORKFLOWS_OFF)),
         _types("Task", "Spec", "Decision", "Review", "Bug"),
     ]) as listening:
-        report, code = setup.access(
-            _selected(root), _host(tmp_path, listening.endpoint)
-        )
+        report, code = setup.access(_selected(root), _host(listening.endpoint))
     assert report == (
         f"issues: accessible\nboard: accessible at {URL}\nboard workflow Item reopened is off; turn it on at {URL}/workflows\nissue types: one per kind\n"
     )
     assert code == 0
-
-
-def test_access_refuses_a_board_credential_bound_to_another_account(
-    tmp_path: Path,
-) -> None:
-    root = _home(tmp_path, _tracker_text('board = "PVT_work"\n'))
-    with serving([_rest(PROBE, "[]"), _types("Task")]) as listening:
-        host = _host(
-            tmp_path,
-            listening.endpoint,
-            CREDENTIALS.replace('account = "owner"', 'account = "someone"'),
-        )
-        report, code = setup.access(_selected(root), host)
-    assert report == (
-        "issues: accessible\nboard: permission denied\nissue types: no type is named after the kinds spec, decision, review, bug; add them in the account's settings under Issue types\n"
-    )
-    assert code == 1
 
 
 def test_access_to_a_tracker_without_a_board_reports_none_yet_and_skips_issue_types(
@@ -415,9 +350,7 @@ def test_access_to_a_tracker_without_a_board_reports_none_yet_and_skips_issue_ty
 ) -> None:
     root = _home(tmp_path, _tracker_text())
     with serving([_rest(PROBE, "[]")]) as listening:
-        report, code = setup.access(
-            _selected(root), _host(tmp_path, listening.endpoint)
-        )
+        report, code = setup.access(_selected(root), _host(listening.endpoint))
     assert report == ("issues: accessible\nboard: none yet\n")
     assert code == 0
 
@@ -430,9 +363,7 @@ def test_access_to_a_failing_issue_type_listing_is_reported_and_fails(
         _rest(PROBE, "[]"),
         _graphql("workflows(first", _view("[]", "[]")),
     ]) as listening:
-        report, code = setup.access(
-            _selected(root), _host(tmp_path, listening.endpoint)
-        )
+        report, code = setup.access(_selected(root), _host(listening.endpoint))
     assert report.endswith(
         "issue types: repository is unavailable or inaccessible\n"
     )
@@ -454,7 +385,7 @@ def test_access_without_a_tracker_says_no_service_is_selected(
         ),
         tracker=None,
     )
-    assert setup.access(bare, HostCredentials(tmp_path, NOW)) == (
+    assert setup.access(bare, Host(BEARER)) == (
         "no GitHub tracker selected\n",
         0,
     )

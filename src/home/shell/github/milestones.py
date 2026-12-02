@@ -42,14 +42,6 @@ def _native_milestones(client: Client) -> FrozenList[Native] | ReadFailure:
     return pages(client, route(client.repository), {"state": "all"}, NATIVES)
 
 
-def _writer(client: Client) -> Refused | None:
-    if client.writes:
-        return None
-    return Refused(
-        f"the credential of {client.repository} doesn't write issues"
-    )
-
-
 def _records(natives: Sequence[Native]) -> FrozenList[Record] | Refused:
     found: FrozenList[Record] = FrozenList()
     for native in natives:
@@ -99,9 +91,6 @@ def set_milestone(
 
 
 def open_milestone(client: Client, opened: Milestone) -> Record | Refused:
-    unwritable = _writer(client)
-    if unwritable is not None:
-        return unwritable
     reply = fetch(
         client,
         "POST",
@@ -118,9 +107,6 @@ def open_milestone(client: Client, opened: Milestone) -> Record | Refused:
 
 
 def save(client: Client, kept: Record) -> Refused | None:
-    unwritable = _writer(client)
-    if unwritable is not None:
-        return unwritable
     reply = fetch(
         client,
         "PATCH",

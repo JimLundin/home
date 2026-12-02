@@ -20,7 +20,7 @@ def _client(
     script: Mapping[str, Sequence[Response | AccessError]],
 ) -> tuple[Client, ScriptedTransport]:
     transport = scripted(script)
-    return Client(WORK, transport, writes=True), transport
+    return Client(WORK, transport), transport
 
 
 def _data(body: object) -> Response:

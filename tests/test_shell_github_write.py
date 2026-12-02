@@ -1,5 +1,4 @@
 import json
-from dataclasses import replace
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
@@ -124,16 +123,6 @@ def _comment() -> dict[str, object]:
         "body": "x",
         "user": {"login": "someone"},
     }
-
-
-def test_a_credential_that_cannot_write_refuses_before_any_request() -> None:
-    subject, transport = tracker({})
-    reader = replace(subject, issues=replace(subject.issues, writes=False))
-    result = write(reader, _edit(seen=None))
-    assert result == Refused(
-        "the credential of owner/work doesn't write issues"
-    )
-    assert transport.requests == []
 
 
 def test_an_edit_patches_the_issue_and_names_it() -> None:
