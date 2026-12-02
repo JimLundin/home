@@ -1,7 +1,8 @@
 from dataclasses import dataclass
+from typing import Annotated
 lazy from collections.abc import Sequence
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.milestone.root import Due, Milestone, Record, State, due_parse
@@ -10,13 +11,15 @@ lazy from home.core.github.access import Repository
 
 DATE_LENGTH = 10
 
+U64 = Annotated[int, Field(strict=True, ge=0, le=2**64 - 1)]
+
 OPEN = "open"
 
 CLOSED = "closed"
 
 
 class Native(BaseModel, frozen=True):
-    number: int
+    number: U64
     title: str
     state: str
     description: str | None = None
@@ -31,7 +34,7 @@ class Write(BaseModel, frozen=True):
 
 
 class Assign(BaseModel, frozen=True):
-    milestone: int | None
+    milestone: U64 | None
 
 
 @dataclass(frozen=True, slots=True)

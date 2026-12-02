@@ -1,3 +1,4 @@
+import os
 lazy from pathlib import Path
 
 from ordered import FrozenList
@@ -14,7 +15,7 @@ from home.core.canvas.root import (
     canvas_name,
     canvas_new,
 )
-from home.core.canvas.stray import Stray, StrayReason
+from home.core.canvas.stray import Held, Stray, StrayReason
 from home.core.clock import UnixMillis, UnixSecs
 from home.core.ids import ProjectId, slug_new
 from home.core.issue_ids import IssueId, IssueKey
@@ -109,7 +110,7 @@ def test_a_canvas_put_touches_the_home_file_it_will_write_before_writing_it(
     assert canvas_touches(_key("design-tree")) == FrozenList((
         "issues/a1b2c3/0v29xv1q/design-tree.json",
     ))
-    assert not (tmp_path / "home").exists()
+    assert not list(tmp_path.iterdir())
 
 
 def test_an_issue_id_with_path_characters_is_one_canvas_directory(
@@ -307,3 +308,26 @@ def test_a_milestone_cant_be_opened_when_no_slug_is_free(
     assert before_the_epoch.open_milestone(PROJECT, BETA) == StoreUnavailable(
         "no slug is free for the milestone"
     )
+
+
+def test_a_folder_name_that_isnt_utf8_is_a_stray_with_replacement(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "issues/a1b2c3"
+    folder.mkdir(parents=True)
+    (folder / os.fsdecode(b"bad\xff")).mkdir()
+    held = FolderStore(tmp_path, NOW, DRAWS).canvases_all()
+    assert isinstance(held, Held)
+    assert [(s.reason, "\ufffd" in s.place) for s in held.strays] == [
+        (StrayReason.NOT_AN_ISSUE, True)
+    ]
+
+
+def test_a_milestone_body_keeps_its_carriage_return(tmp_path: Path) -> None:
+    folder = tmp_path / "issues/a1b2c3/milestones"
+    folder.mkdir(parents=True)
+    milestone = Milestone("Beta", None, State.OPEN, "one\rtwo")
+    _ = (folder / "0v29xv1q.md").write_bytes(encode(milestone).encode())
+    assert FolderStore(tmp_path, NOW, DRAWS).milestones(PROJECT) == FrozenList((
+        Record("0v29xv1q", milestone),
+    ))

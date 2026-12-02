@@ -1,3 +1,4 @@
+import os
 import re
 from dataclasses import dataclass
 from string import ascii_letters, digits
@@ -124,6 +125,10 @@ def _candidates(now: UnixSecs, draws: Draws) -> FrozenList[Slug]:
     )
 
 
+def _lossy(name: str) -> str:
+    return os.fsencode(name).decode("utf-8", errors="replace")
+
+
 def _found_name(found: Found) -> str:
     return found.name
 
@@ -151,7 +156,7 @@ class FolderStore:
             return FrozenList(
                 sorted(
                     (
-                        Found(entry.name, entry.is_dir())
+                        Found(_lossy(entry.name), entry.is_dir())
                         for entry in path.iterdir()
                     ),
                     key=_found_name,
@@ -262,7 +267,7 @@ class FolderStore:
     ) -> CanvasFile | StoreInvalid | StoreUnavailable | None:
         path = self.root / _place(key)
         try:
-            text = path.read_text(encoding="utf-8")
+            text = path.read_bytes().decode("utf-8")
         except FileNotFoundError:
             return None
         except UnicodeDecodeError:
@@ -283,7 +288,7 @@ class FolderStore:
         path = self.root / place
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            _ = path.write_text(content, encoding="utf-8")
+            _ = path.write_bytes(content.encode())
         except OSError as error:
             return _unavailable(path, error)
         return Wrote(place)
@@ -300,7 +305,7 @@ class FolderStore:
         ):
             return StoreUnavailable(f"{place}: isn't a milestone file")
         try:
-            text = (self.root / place).read_text(encoding="utf-8")
+            text = (self.root / place).read_bytes().decode("utf-8")
         except UnicodeDecodeError:
             return StoreUnavailable(f"{place}: {NOT_UTF8}")
         except OSError as error:

@@ -1,3 +1,6 @@
+import pytest
+from pydantic import ValidationError
+
 from home.core.github.access import Repository
 from home.core.github.milestone import (
     Assign,
@@ -94,3 +97,11 @@ def test_a_milestone_is_numbered_by_its_title() -> None:
     held = [_native(), Native(number=8, title="Gamma", state="open")]
     assert numbered(held, "Gamma") == 8
     assert numbered(held, "Delta") is None
+
+
+def test_a_milestone_number_must_be_an_unsigned_integer() -> None:
+    for bad in ('"3"', "-3", "3.0", "18446744073709551616"):
+        with pytest.raises(ValidationError):
+            _ = Native.model_validate_json(
+                f'{{"number":{bad},"title":"t","state":"open"}}'
+            )
