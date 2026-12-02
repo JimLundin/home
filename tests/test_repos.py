@@ -90,10 +90,10 @@ def test_the_report_gives_each_checkout_s_branch_and_changes_by_name() -> None:
         projects,
         FrozenList((repository("alpha", ROOT), repository("clean", ROOT))),
     )
-    ahead = Checkout("main", Upstream("origin/main", Distance(1, 0)), 2)
+    ahead = Checkout(None, "main", Upstream("origin/main", Distance(1, 0)), 2)
     states: FrozenOrderedDict[str, Checkout | None] = FrozenOrderedDict((
         ("alpha", ahead),
-        ("clean", Checkout("main")),
+        ("clean", Checkout(None, "main")),
     ))
     assert report(found, states) == (
         "alpha                  alpha: main...origin/main [ahead 1]  [2 changed]\n"

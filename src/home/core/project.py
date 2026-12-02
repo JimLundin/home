@@ -1,8 +1,8 @@
 from collections import Counter
 from dataclasses import dataclass, field
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 from pydantic import BaseModel, Field
 
 from home.core import layout
@@ -21,6 +21,11 @@ class Project:
     title: str
     root: str
     remote: str | None = None
+    profiles: FrozenList[str] = field(default_factory=FrozenList[str])
+    profile_paths: FrozenOrderedDict[str, FrozenList[str]] = field(
+        default_factory=FrozenOrderedDict[str, FrozenList[str]]
+    )
+    provides: FrozenList[str] = field(default_factory=FrozenList[str])
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +39,9 @@ class ProjectTable(BaseModel, frozen=True):
     title: str
     root: str
     remote: str | None = None
+    profiles: Sequence[str] = ()
+    profile_paths: Mapping[str, Sequence[str]] = Field(default_factory=dict)
+    provides: Sequence[str] = ()
 
 
 class HomeTables(BaseModel, frozen=True):
@@ -48,6 +56,43 @@ def _is_commit(root: str) -> bool:
     )
 
 
+def _misplaced(path: str) -> bool:
+    return (
+        ":" in path
+        or "\\" in path
+        or any(part in {"", ".."} for part in path.split("/"))
+    )
+
+
+def _entry_problem(
+    profile: str, paths: Sequence[str], profiles: Sequence[str]
+) -> str | None:
+    if profile not in profiles:
+        return f"profile_paths lists undeclared profile {profile!r}"
+    if not paths:
+        return f"profile_paths for {profile!r} must list a directory"
+    return next(
+        (
+            f"profile_paths for {profile!r} must be relative to the checkout: {path!r}"
+            for path in paths
+            if _misplaced(path)
+        ),
+        None,
+    )
+
+
+def _profile_path_problem(file: ProjectTable) -> str | None:
+    return next(
+        (
+            problem
+            for profile, paths in sorted(file.profile_paths.items())
+            if (problem := _entry_problem(profile, paths, file.profiles))
+            is not None
+        ),
+        None,
+    )
+
+
 def _read(key: str, table: Mapping[str, TomlValue]) -> Project | str:
     identity = project_id(key)
     if identity is None:
@@ -55,9 +100,24 @@ def _read(key: str, table: Mapping[str, TomlValue]) -> Project | str:
     file = validate(table, ProjectTable)
     if isinstance(file, Invalid):
         return file.reason
+    problem = _profile_path_problem(file)
+    if problem is not None:
+        return problem
     if not _is_commit(file.root):
         return "root is not a commit id"
-    return Project(identity, file.name, file.title, file.root, file.remote)
+    return Project(
+        identity,
+        file.name,
+        file.title,
+        file.root,
+        file.remote,
+        FrozenList(file.profiles),
+        FrozenOrderedDict(
+            (profile, FrozenList(paths))
+            for profile, paths in sorted(file.profile_paths.items())
+        ),
+        FrozenList(file.provides),
+    )
 
 
 def _unique(read: FrozenList[Project], problems: FrozenList[str]) -> Listing:

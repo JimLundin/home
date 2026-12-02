@@ -111,6 +111,7 @@ def status(at: Path) -> Checkout | None:
         return None
     branch = _branch(repo)
     return Checkout(
+        None if repo.head_is_unborn else str(repo.head.peel(pygit2.Commit).id),
         branch,
         _upstream(repo, branch),
         len(repo.status(untracked_files="normal")),

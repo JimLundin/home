@@ -1,7 +1,7 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 lazy from collections.abc import Mapping
 
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 
 from home.core.checkout import is_checkout
 from home.core.vcs import Checkout, Probe, described
@@ -17,6 +17,11 @@ class Placed:
     name: str
     remote: str | None
     checkouts: FrozenList[str]
+    profiles: FrozenList[str] = field(default_factory=FrozenList[str])
+    profile_paths: FrozenOrderedDict[str, FrozenList[str]] = field(
+        default_factory=FrozenOrderedDict[str, FrozenList[str]]
+    )
+    provides: FrozenList[str] = field(default_factory=FrozenList[str])
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +62,9 @@ def placed(
             FrozenList(
                 probe.path for probe in probes if is_checkout(project, probe)
             ),
+            project.profiles,
+            project.profile_paths,
+            project.provides,
         )
         for project in sorted(projects, key=lambda project: project.name)
     )
