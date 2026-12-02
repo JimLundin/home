@@ -363,3 +363,23 @@ reason = "each variant of Edit and Mutation is its own frozen dataclass, as the 
 path = "src/home/core/flow/given.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each variant of Source, Need and Given is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
+
+[[exception]]
+path = "src/home/core/github/milestone.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/milestone.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas decode GitHub's milestone JSON and encode the milestone write bodies at the HTTP boundary"
+
+[[exception]]
+path = "src/home/shell/store.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "tests/memory_store.py"
+rule = "IMM002"
+reason = "the in-memory test double stands in for a store that changes what it holds"
