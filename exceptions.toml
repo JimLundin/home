@@ -453,3 +453,8 @@ reason = "the scripted transport stands in for a server that answers each reques
 path = "tests/scripted_transport.py"
 rule = "IMM002"
 reason = "the scripted transport stands in for a server that answers each request once and records what it was sent"
+
+[[exception]]
+path = "src/home/core/issue/wire.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core prints the JSON text of the issue listing with serde-compatible pretty printing; it does no I/O"
