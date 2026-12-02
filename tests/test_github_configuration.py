@@ -92,11 +92,16 @@ def test_tracker_options_naming_label_mappings_fail_as_an_unknown_field() -> (
     for options, name in [
         ("namespace='work/'", "namespace"),
         ("[[fields]]\nname='priority'\nsource={kind='metadata'}", "fields"),
-        ("[[relations]]\nname='parent'\nsource='metadata'", "relations"),
     ]:
         refused = load(options, flow(), PROJECT)
-        assert isinstance(refused, Refused), options
-        assert name in refused.reason, refused
+        assert refused == Refused(f"{name}: Extra inputs are not permitted")
+
+
+def test_tracker_options_naming_relations_fail_as_an_unknown_field() -> None:
+    refused = load(
+        "[[relations]]\nname='parent'\nsource='metadata'", flow(), PROJECT
+    )
+    assert refused == Refused("relations: Extra inputs are not permitted")
 
 
 def test_options_that_are_not_toml_are_refused() -> None:
