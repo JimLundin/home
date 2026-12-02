@@ -1,8 +1,7 @@
 from dataclasses import dataclass, replace
-from itertools import groupby
 from typing import TYPE_CHECKING
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered import FrozenList, FrozenOrderedSet
 
 from home.core.flow.eval import Move
 from home.core.flow.findings import Finding, of_issue
@@ -208,7 +207,7 @@ class Snapshot:
         match records:
             case Refused():
                 return self._holding(
-                    others, self.partial | FrozenOrderedSet((project,))
+                    others, FrozenOrderedSet(sorted((*self.partial, project)))
                 )
             case _:
                 return self._holding(
@@ -277,22 +276,6 @@ class Snapshot:
                 case _:
                     pass
         return FrozenList(sorted(listed, key=creation_order))
-
-    def issues(self) -> FrozenOrderedDict[ProjectId, FrozenList[Observation]]:
-        observations = sorted(
-            (
-                record
-                for record in self.records
-                if isinstance(record, Observation)
-            ),
-            key=lambda observation: observation.project(),
-        )
-        return FrozenOrderedDict(
-            (project, FrozenList(sorted(group, key=creation_order)))
-            for project, group in groupby(
-                observations, key=lambda observation: observation.project()
-            )
-        )
 
 
 def snapshot_of(inputs: Inputs) -> Snapshot:

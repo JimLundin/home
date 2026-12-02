@@ -168,7 +168,6 @@ def test_a_problem_record_reads_as_an_invalid_observation() -> None:
     assert snapshot.reading(IssueKey(FOLDER, IssueId("other"))) is None
     assert snapshot.observation(FOLDER, IssueId(TASK)) is None
     assert [seen.id() for seen in snapshot.listed(FOLDER)] == [IssueId(TASK)]
-    assert snapshot.issues() == FrozenOrderedDict()
 
 
 def test_a_problem_record_with_an_unreadable_name_is_not_listed() -> None:
@@ -195,7 +194,7 @@ def test_inaccessible_and_deleted_records_keep_their_last_known_content() -> (
     assert seen.state == Unavailable(record)
     assert seen.flow_findings != FrozenList()
     assert gone.issue(FOLDER, IssueId(TASK)) is None
-    assert sum(len(group) for group in gone.issues().values()) == 1
+    assert len(gone.listed(FOLDER)) == 1
     confirmed = gone.with_(
         Observation(Deleted(replace(record, reason="deletion confirmed")))
     )
@@ -275,9 +274,6 @@ def test_the_issues_of_a_project_come_in_creation_order() -> None:
     snapshot = snapshot_of(inputs(flow(), unstamped, first, second))
     order = [seen.id() for seen in snapshot.listed(FOLDER)]
     assert order == [IssueId("0tm7zx0e"), IssueId(TASK), IssueId("0tm7zx0c")]
-    assert snapshot.issues() == FrozenOrderedDict((
-        (FOLDER, snapshot.listed(FOLDER)),
-    ))
 
 
 def test_a_project_is_named_by_its_name_or_by_its_id() -> None:
