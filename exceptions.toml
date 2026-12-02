@@ -30,11 +30,6 @@ names = ["Ambient.credentials"]
 reason = "pygit2 calls the credentials callback while it clones"
 
 [[exception]]
-path = "src/home/core/calendar.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/clock.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -313,3 +308,33 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/shell/files.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/flow/change.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/flow/given.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/flow/role.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/flow/snapshot.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/flow/change.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each variant of Edit and Mutation is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
+
+[[exception]]
+path = "src/home/core/flow/given.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each variant of Source, Need and Given is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
