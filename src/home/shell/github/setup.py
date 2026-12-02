@@ -24,7 +24,6 @@ from home.core.github.board import (
     types_report,
     wanted_statuses,
 )
-from home.core.github.number import ADAPTER
 from home.core.github.routes import issues_route
 from home.core.layout import PROJECTS
 from home.core.refusal import Refused
@@ -85,17 +84,12 @@ def _reach(host: HostCredentials, selection: Selection) -> AccessError | None:
 
 
 def access(selected: Selected, host: HostCredentials) -> tuple[str, int]:
-    selection = selected.project.backends.tracker
-    if selection is None or selection.adapter != ADAPTER:
+    tracker = selected.tracker
+    if tracker is None:
         return NO_SERVICE_SELECTED, 0
-    result = _reach(host, selection)
-    said = access_summary(result)
-    if selected.tracker is None:
-        return said, int(result is not None)
-    lines, refused = _tracker_lines(
-        host, selected.project.name, selected.tracker
-    )
-    return said + lines, int(result is not None or refused)
+    result = _reach(host, tracker.selection)
+    lines, refused = _tracker_lines(host, selected.project.name, tracker)
+    return access_summary(result) + lines, int(result is not None or refused)
 
 
 def _record(root: Path, project: Project, board_id: str) -> Refused | None:
