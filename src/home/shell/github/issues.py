@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Literal
 lazy from collections.abc import Mapping
 
@@ -7,7 +7,6 @@ from ordered import FrozenList, FrozenOrderedDict
 from pydantic import AwareDatetime, BaseModel, JsonValue, TypeAdapter
 
 from home.core.github.access import AccessError, read_failure
-from home.core.github.mapping.read import Reading, warning
 from home.core.github.mapping.root import logged, observe
 from home.core.github.native import Native, Record
 from home.core.github.number import issue_number
@@ -48,6 +47,7 @@ from home.shell.github.client import (
     fetch,
 )
 lazy from home.core.github.board import Held
+lazy from home.core.github.mapping.read import Reading
 lazy from home.core.issue.model import Entry
 
 REDIRECTS = (301, 302, 307, 308)
@@ -365,10 +365,8 @@ def _repository_id(client: Client) -> int | ReadFailure:
             repository.matches(name)
         ):
             return identity
-        case Identity():
-            return ReadFailure.UNAVAILABLE
         case _:
-            return ReadFailure.INVALID_RESPONSE
+            return ReadFailure.UNAVAILABLE
 
 
 def _unconfirmed(client: Client, repository: int) -> ReadFailure | None:
@@ -479,13 +477,7 @@ def _with_log(
 ) -> tuple[Observation, Entry | None]:
     posted = comments.posted(tracker.issues, issue)
     if isinstance(posted, ReadFailure):
-        unread = warning(
-            f"{tracker.reading.project}/{issue}",
-            f"comments could not be read: {posted}",
-        )
-        return replace(
-            observed, findings=FrozenList((*observed.findings, unread))
-        ), None
+        return observed, None
     return logged(observed, posted, tracker.reading.flow, status_set)
 
 

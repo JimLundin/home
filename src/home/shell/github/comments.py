@@ -9,6 +9,7 @@ from home.core.clock import ONE_MILLISECOND, UnixMillis
 from home.core.github.access import AccessError
 from home.core.github.canvas import canvas_marked
 from home.core.github.log import Posted
+from home.core.github.native import u64_read
 from home.core.github.number import issue_number_read
 from home.core.github.routes import address_number, address_of, issues_route
 from home.core.issue.comment import (
@@ -178,7 +179,7 @@ def _request(
         case CommentCreate(body=body):
             return Request("POST", f"{issues}/{number}/comments", body)
         case CommentEdit(comment=comment, body=body):
-            identifier = issue_number_read(comment)
+            identifier = u64_read(comment)
             return (
                 Request("PATCH", f"{issues}/comments/{identifier}", body)
                 if identifier is not None

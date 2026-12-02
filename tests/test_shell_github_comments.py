@@ -198,6 +198,19 @@ def test_an_edit_changes_only_the_named_comment() -> None:
     assert [(sent.method, sent.route) for sent in transport.requests] == [
         ("PATCH", "/repos/owner/work/issues/comments/2")
     ]
+    assert _bodies(transport) == ['{"body":"The new canvas"}']
+
+
+def test_an_edit_of_a_zero_padded_comment_id_patches_the_integer() -> None:
+    edited = _comment(7, "x", "2026-11-02T10:00:00Z")
+    client, transport = _client({
+        "PATCH /repos/owner/work/issues/comments/7": [_listed_one(edited)]
+    })
+    written = comments.send(client, ISSUE, CommentEdit("007", "x"))
+    assert isinstance(written, Comment)
+    assert [sent.route for sent in transport.requests] == [
+        "/repos/owner/work/issues/comments/7"
+    ]
 
 
 def _listed_one(body: object) -> Response:

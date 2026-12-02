@@ -202,12 +202,12 @@ def test_a_redirect_to_an_unreadable_repository_is_unavailable() -> None:
     assert issues.read(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE
 
 
-def test_a_repository_without_an_identity_is_an_invalid_response() -> None:
+def test_a_repository_without_an_identity_is_unavailable() -> None:
     tracker, _ = _tracker({
         NUMBER: [_moved(f"{API}/repositories/88/issues/7")],
         REPOSITORY: [reply(200, "[]")],
     })
-    assert issues.read(tracker, IssueId("7")) is ReadFailure.INVALID_RESPONSE
+    assert issues.read(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE
 
 
 def test_permission_rate_limits_and_confirmed_deletion_remain_distinct() -> (
@@ -367,6 +367,28 @@ def test_blockers_spanning_pages_are_an_invalid_response() -> None:
     assert issues.listing(tracker) is ReadFailure.INVALID_RESPONSE
 
 
+def test_a_footer_relation_reads_beside_the_native_relations() -> None:
+    footer = f'```project-data\nschema = 1\n\n[relations]\nblocked_by = [{{ project = "{OTHER}", id = "12" }}]\n```'
+    value = {
+        **_issue(7, 901),
+        "parent_issue_url": f"{API}/repos/owner/work/issues/3",
+        "issue_dependencies_summary": {
+            "total_blocked_by": 1,
+            "total_blocking": 0,
+        },
+        "body": f"Visible human text\n\n{footer}",
+    }
+    tracker, _ = _tracker({
+        NUMBER: [_one(value)],
+        BLOCKERS: [_ok(_issue(5, 905))],
+        GRAPHQL: [_off_board()],
+        COMMENTS: [_ok()],
+    })
+    observed = _observed(issues.read(tracker, IssueId("7")))
+    assert _targets(observed, "parent") == ["3"]
+    assert _targets(observed, "blocked_by") == ["5", f"12 in {OTHER}"]
+
+
 def test_a_sub_issue_whose_parent_is_in_another_tracked_repository_reads_that_project_s_issue_as_its_parent() -> (
     None
 ):
@@ -404,7 +426,7 @@ def test_a_native_relation_in_a_repository_no_project_tracks_is_reported() -> (
     )
 
 
-def test_an_unreadable_comment_list_is_reported_beside_the_issue() -> None:
+def test_an_unreadable_comment_list_leaves_the_issue_unannotated() -> None:
     tracker, _ = _tracker({
         NUMBER: [_one(_issue(7, 901))],
         GRAPHQL: [_off_board()],
@@ -412,9 +434,7 @@ def test_an_unreadable_comment_list_is_reported_beside_the_issue() -> None:
     })
     observed = _observed(issues.read(tracker, IssueId("7")))
     assert observed.issue() is not None
-    assert [finding.message for finding in observed.findings] == [
-        "comments could not be read: issue or tracker unavailable or inaccessible"
-    ]
+    assert observed.findings == FrozenList()
 
 
 def test_current_returns_the_record_beside_its_observation() -> None:
@@ -428,7 +448,9 @@ def test_current_returns_the_record_beside_its_observation() -> None:
     assert str(record.id) == "7"
     assert str(observed.id()) == "7"
     assert issues.current(tracker, IssueId("7")) is ReadFailure.DELETED
-    assert all(sent.route != COMMENTS for sent in transport.requests)
+    assert all(
+        not sent.route.endswith("/comments") for sent in transport.requests
+    )
 
 
 def test_a_status_moved_on_the_board_is_the_unlogged_entry() -> None:
