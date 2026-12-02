@@ -210,11 +210,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/github/canvas.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/github/log.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -360,11 +355,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/shell/github/comments.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "tests/scripted_transport.py"
 rule = "IMM001"
 reason = "the scripted transport stands in for a server that answers each request once and records what it was sent"
@@ -398,3 +388,8 @@ reason = "the scripted GitHub stand-in serves requests from a background thread 
 path = "tests/scripted_server.py"
 rule = "unused"
 reason = "http.server calls the handler methods do_GET and do_POST by name"
+
+[[exception]]
+path = "src/home/shell/github/canvases.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
