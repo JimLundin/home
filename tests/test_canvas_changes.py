@@ -6,9 +6,9 @@ from home.core.canvas.changes import (
     ChangeGroup,
     ChangeKind,
     Changes,
-    KindTwice,
     OutOfOrder,
     Tag,
+    Twice,
 )
 from home.core.canvas.code import CodeRef
 lazy from home.core.canvas.wire import Listed
@@ -40,16 +40,26 @@ def test_a_change_group_s_kind_and_a_change_s_tag_are_written_as_their_words() -
     assert words.model_dump_json() == text
 
 
-def test_a_kind_that_is_not_one_of_the_words_is_refused() -> None:
-    refused = None
+def _refusal(schema: type[BaseModel], text: str) -> str | None:
     try:
-        _ = Words.model_validate_json(
-            '{"kinds":["tests"],"tags":[]}', strict=True
-        )
+        _ = schema.model_validate_json(text, strict=True)
     except ValidationError as error:
-        refused = str(error)
-    assert refused is not None
-    assert "Input should be 'core', 'wiring' or 'mechanical'" in refused
+        return next(iter(error.errors())).get("msg")
+    return None
+
+
+def test_a_kind_that_is_not_one_of_the_words_is_refused() -> None:
+    assert (
+        _refusal(ChangeGroup, '{"kind":"tests","entries":[]}')
+        == "unknown variant `tests`, expected one of `core`, `wiring`, `mechanical`"
+    )
+
+
+def test_a_tag_that_is_not_one_of_the_words_is_refused() -> None:
+    assert (
+        _refusal(Change, '{"code":{"path":"a"},"note":"n","tag":"slow"}')
+        == "unknown variant `slow`, expected one of `subtle`, `breaking`, `race`, `perf`"
+    )
 
 
 def test_groups_in_order_core_wiring_mechanical_pass() -> None:
@@ -65,7 +75,7 @@ def test_groups_in_order_core_wiring_mechanical_pass() -> None:
 
 def test_a_group_that_comes_twice_is_refused() -> None:
     refused = _changes(ChangeKind.CORE, ChangeKind.CORE).check()
-    assert refused == KindTwice(ChangeKind.CORE)
+    assert refused == Twice(ChangeKind.CORE)
     assert str(refused) == "the `core` group comes twice: merge them into one"
 
 

@@ -3,6 +3,7 @@ from typing import Annotated, override
 
 from ordered import FrozenList
 from pydantic import AfterValidator, BaseModel, Field, WithJsonSchema
+from pydantic_core import PydanticCustomError
 
 from home.core.canvas.rules import LongLabel, Twice, distinct, quoted, short
 lazy from home.core.canvas.wire import Listed
@@ -12,8 +13,10 @@ MOST_NODES = 6
 
 def _counted(step: int) -> int:
     if step == 0:
-        message = "a diagram has a step 0: number its steps from 1"
-        raise ValueError(message)
+        msg = "step_zero"
+        raise PydanticCustomError(
+            msg, "a diagram has a step 0: number its steps from 1"
+        )
     return step
 
 

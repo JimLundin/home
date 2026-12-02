@@ -1,9 +1,10 @@
 from dataclasses import dataclass
 from enum import Enum
-from typing import override
+from typing import Annotated, override
 
 from ordered import FrozenList
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
+from pydantic_core import PydanticCustomError
 
 lazy from home.core.canvas.code import CodeRef
 lazy from home.core.canvas.wire import Listed
@@ -25,6 +26,32 @@ class Tag(Enum):
 KINDS = FrozenList(ChangeKind)
 
 
+def _worded(words: FrozenList[str], value: object) -> object:
+    match value:
+        case str() as text if text not in words:
+            msg = "unknown_variant"
+            raise PydanticCustomError(
+                msg,
+                "unknown variant `{text}`, expected one of {expected}",
+                {"text": text, "expected": ", ".join(f"`{w}`" for w in words)},
+            )
+        case _:
+            return value
+
+
+KIND_WORDS = FrozenList(kind.value for kind in ChangeKind)
+
+TAG_WORDS = FrozenList(tag.value for tag in Tag)
+
+
+def _kind_worded(value: object) -> object:
+    return _worded(KIND_WORDS, value)
+
+
+def _tag_worded(value: object) -> object:
+    return _worded(TAG_WORDS, value)
+
+
 def _is_none(value: object) -> bool:
     return value is None
 
@@ -32,7 +59,9 @@ def _is_none(value: object) -> bool:
 class Change(BaseModel, frozen=True, extra="forbid"):
     code: CodeRef
     note: str
-    tag: Tag | None = Field(default=None, exclude_if=_is_none)
+    tag: Annotated[Tag, BeforeValidator(_tag_worded)] | None = Field(
+        default=None, exclude_if=_is_none
+    )
 
     def markdown(self) -> str:
         tag = f" ({self.tag.value})" if self.tag is not None else ""
@@ -40,7 +69,7 @@ class Change(BaseModel, frozen=True, extra="forbid"):
 
 
 class ChangeGroup(BaseModel, frozen=True, extra="forbid"):
-    kind: ChangeKind
+    kind: Annotated[ChangeKind, BeforeValidator(_kind_worded)]
     entries: Listed[Change]
 
     def markdown(self) -> str:
@@ -59,7 +88,7 @@ class OutOfOrder:
 
 
 @dataclass(frozen=True, slots=True)
-class KindTwice:
+class Twice:
     kind: ChangeKind
 
     @override
@@ -67,12 +96,12 @@ class KindTwice:
         return f"the `{self.kind.value}` group comes twice: merge them into one"
 
 
-type ChangesError = OutOfOrder | KindTwice
+type ChangesError = OutOfOrder | Twice
 
 
 def _misplaced(before: ChangeKind, after: ChangeKind) -> ChangesError | None:
     if after == before:
-        return KindTwice(after)
+        return Twice(after)
     if KINDS.index(after) < KINDS.index(before):
         return OutOfOrder(after, before)
     return None

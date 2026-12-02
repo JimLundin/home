@@ -1,9 +1,9 @@
 from dataclasses import dataclass
-from typing import override
+from typing import Annotated, override
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Discriminator, Tag
 
-from home.core.canvas.wire import U64, U64_MAX, Listed
+from home.core.canvas.wire import U64, U64_MAX, Listed, lone_key
 
 CELLS = 10
 
@@ -27,7 +27,11 @@ class StretchesBar(BaseModel, frozen=True, extra="forbid"):
     stretches: Listed[Stretch]
 
 
-type Bar = CountBar | StretchesBar
+type Bar = Annotated[
+    Annotated[CountBar, Tag("count")]
+    | Annotated[StretchesBar, Tag("stretches")],
+    Discriminator(lone_key),
+]
 
 
 @dataclass(frozen=True, slots=True)

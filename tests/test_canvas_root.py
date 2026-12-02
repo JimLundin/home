@@ -1,4 +1,5 @@
 from ordered import FrozenList
+from pydantic import BaseModel, Field
 
 from home.core.canvas.code import CodeRef
 from home.core.canvas.options import Choice, Options, PastLast
@@ -39,6 +40,7 @@ from home.core.canvas.statechart import UnknownTo
 from home.core.clock import UnixMillis
 from home.core.ids import ProjectId
 from home.core.issue_ids import IssueId
+lazy from home.core.canvas.wire import Listed
 
 PROSE = ProseBlock(
     prose=ProseText(text="The core decides; the store **keeps**.")
@@ -301,3 +303,96 @@ def test_a_canvas_of_every_block_kind_reads_back_and_is_marked_down() -> None:
         '```mermaid\nstateDiagram-v2\n    state "S" as s0\n    [*] --> s0\n```\n\n'
         "**Core**\n\n- [a.py](a.py): n (perf)\n"
     )
+
+
+def _diagram_with(node_step: int, edge_source: str) -> str:
+    return f'{{"title": "t", "blocks": [{{"diagram": {{"nodes": [{{"id": "a", "label": "A", "step": {node_step}}}], "edges": [{{"{edge_source}": "a", "to": "a", "step": 1}}]}}}}]}}'
+
+
+def test_an_edge_keyed_from_underscore_is_refused_as_an_unknown_field() -> None:
+    assert isinstance(canvas_parse(_diagram_with(1, "from_")), Json)
+    assert isinstance(canvas_parse(_diagram_with(1, "from")), Canvas)
+
+
+def test_a_transition_keyed_from_underscore_is_refused_as_an_unknown_field() -> (
+    None
+):
+    text = '{"title": "t", "blocks": [{"statechart": {"states": [{"id": "s", "label": "S"}], "start": "s", "transitions": [{"from_": "s", "to": "s", "event": "e"}], "path": []}}]}'
+    assert isinstance(canvas_parse(text), Json)
+
+
+def test_a_step_zero_is_refused_with_one_reason() -> None:
+    refused = canvas_parse(_diagram_with(0, "from"))
+    assert isinstance(refused, Json)
+    assert (
+        refused.reason
+        == "blocks.0.diagram.diagram.nodes.0.step: a diagram has a step 0: number its steps from 1"
+    )
+
+
+def test_a_pick_past_the_largest_count_is_refused_as_json() -> None:
+    text = f'{{"title": "t", "blocks": [{{"options": {{"question": "q", "options": [], "pick": {2**64}, "why": "w"}}}}]}}'
+    assert isinstance(canvas_parse(text), Json)
+
+
+def test_a_control_character_is_not_whitespace() -> None:
+    assert line("a\x1fb  c") == "a\x1fb c"
+    assert short(("a\x1fb c d e f g h i",)) is None
+    prose = ProseBlock(prose=ProseText(text="\x1f hi \x1f"))
+    assert canvas_markdown(
+        Canvas(title="t", blocks=FrozenList((prose,)))
+    ).endswith("\x1f hi \x1f\n")
+
+
+class _Variant(BaseModel):
+    required: Listed[str]
+
+
+class _BlockDef(BaseModel):
+    one_of: Listed[_Variant] = Field(alias="oneOf")
+
+
+class _Minimum(BaseModel):
+    minimum: int
+
+
+class _StepProperty(BaseModel):
+    step: _Minimum
+
+
+class _Part(BaseModel):
+    properties: _StepProperty
+
+
+class _Defs(BaseModel):
+    Block: _BlockDef
+    Node: _Part
+    Edge: _Part
+
+
+class _Schema(BaseModel):
+    defs: _Defs = Field(alias="$defs")
+    required: Listed[str]
+
+
+def test_the_schema_defines_each_block_kind_as_one_of_its_variants() -> None:
+    schema = _Schema.model_validate_json(canvas_schema())
+    kinds = sorted(
+        next(iter(variant.required)) for variant in schema.defs.Block.one_of
+    )
+    assert kinds == [
+        "changes",
+        "code",
+        "diagram",
+        "options",
+        "progress",
+        "prose",
+        "statechart",
+    ]
+    assert list(schema.required) == ["title", "blocks"]
+
+
+def test_the_schema_gives_a_diagram_step_a_minimum_of_1() -> None:
+    schema = _Schema.model_validate_json(canvas_schema())
+    assert schema.defs.Node.properties.step.minimum == 1
+    assert schema.defs.Edge.properties.step.minimum == 1

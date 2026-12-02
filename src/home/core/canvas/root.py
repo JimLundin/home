@@ -6,7 +6,9 @@ from ordered import FrozenList
 from pydantic import (
     BaseModel,
     BeforeValidator,
+    Discriminator,
     PlainSerializer,
+    Tag,
     ValidationError,
     WithJsonSchema,
 )
@@ -16,9 +18,10 @@ from home.core.canvas.changes import Changes, ChangesError
 from home.core.canvas.diagram import Diagram, DiagramError
 from home.core.canvas.options import Options, OptionsError
 from home.core.canvas.progress import Progress, ProgressError
-from home.core.canvas.rules import LongLabel, Twice
+from home.core.canvas.rules import LongLabel, Twice, trimmed
+from home.core.canvas.schema import schemars_like
 from home.core.canvas.statechart import Statechart, StatechartError
-from home.core.canvas.wire import U64_MAX, Listed
+from home.core.canvas.wire import U64_MAX, Listed, lone_key
 from home.core.clock import UnixMillis
 lazy from home.core.canvas.code import CodeRef
 lazy from home.core.ids import ProjectId
@@ -100,15 +103,16 @@ class ChangesBlock(BaseModel, frozen=True, extra="forbid"):
     changes: Changes
 
 
-type Block = (
-    ProseBlock
-    | DiagramBlock
-    | StatechartBlock
-    | ProgressBlock
-    | OptionsBlock
-    | ChangesBlock
-    | CodeBlock
-)
+type Block = Annotated[
+    Annotated[ProseBlock, Tag("prose")]
+    | Annotated[DiagramBlock, Tag("diagram")]
+    | Annotated[StatechartBlock, Tag("statechart")]
+    | Annotated[ProgressBlock, Tag("progress")]
+    | Annotated[OptionsBlock, Tag("options")]
+    | Annotated[ChangesBlock, Tag("changes")]
+    | Annotated[CodeBlock, Tag("code")],
+    Discriminator(lone_key),
+]
 
 
 class Canvas(BaseModel, frozen=True, extra="forbid"):
@@ -125,7 +129,7 @@ class CanvasFile(BaseModel, frozen=True, extra="forbid"):
 def block_markdown(block: Block) -> str:
     match block:
         case ProseBlock(prose=prose):
-            text = f"{prose.text.strip()}\n"
+            text = f"{trimmed(prose.text)}\n"
         case DiagramBlock(diagram=diagram):
             text = diagram.mermaid()
         case StatechartBlock(statechart=chart):
@@ -189,7 +193,9 @@ def _reason(error: ValidationError) -> str:
 
 def _decoded[T: BaseModel](text: str, schema: type[T]) -> T | Json:
     try:
-        return schema.model_validate_json(text, strict=True)
+        return schema.model_validate_json(
+            text, strict=True, by_alias=True, by_name=False
+        )
     except ValidationError as error:
         return Json(_reason(error))
 
@@ -204,7 +210,10 @@ def canvas_parse(text: str) -> Canvas | CanvasError:
 
 
 def canvas_schema() -> str:
-    return to_json(Canvas.model_json_schema(), indent=2).decode() + "\n"
+    return (
+        to_json(schemars_like(Canvas.model_json_schema()), indent=2).decode()
+        + "\n"
+    )
 
 
 def canvas_encode(canvas: Canvas) -> str:
@@ -213,7 +222,7 @@ def canvas_encode(canvas: Canvas) -> str:
 
 def canvas_markdown(canvas: Canvas) -> str:
     return "\n".join([
-        f"# {canvas.title.strip()}\n",
+        f"# {trimmed(canvas.title)}\n",
         *(block_markdown(block) for block in canvas.blocks),
     ])
 

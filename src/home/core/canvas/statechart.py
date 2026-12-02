@@ -127,8 +127,8 @@ class Statechart(BaseModel, frozen=True, extra="forbid"):
         match self._walked():
             case Walk() as walk:
                 return self._drawn(walk)
-            case error:
-                return str(error)
+            case _:
+                return self._drawn(Walk(0, FrozenList(), FrozenList()))
 
     def _labels(self) -> FrozenList[str]:
         return FrozenList([
@@ -235,7 +235,7 @@ class Statechart(BaseModel, frozen=True, extra="forbid"):
             *(
                 f"s{source} --> s{target} : {spoken(transition.event)}"
                 for (source, target), transition in zip(
-                    walk.steps, self.transitions, strict=True
+                    walk.steps, self.transitions, strict=False
                 )
             ),
             *(

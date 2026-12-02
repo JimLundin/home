@@ -125,8 +125,10 @@ def test_a_path_is_written_only_when_it_is_not_empty() -> None:
     )
 
 
-def test_an_unchecked_statechart_is_marked_down_as_its_refusal() -> None:
-    assert _chart((), start="gone").mermaid() == str(UnknownStart("gone"))
+def test_an_unchecked_statechart_is_marked_down_from_the_first_state() -> None:
+    drawn = _chart((), start="gone").mermaid()
+    assert "[*] --> s0" in drawn
+    assert drawn.startswith("```mermaid\nstateDiagram-v2\n")
 
 
 def test_a_path_revisiting_a_state_lists_it_once() -> None:

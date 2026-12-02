@@ -119,3 +119,11 @@ reason = "the frozen models validate and encode the canvas JSON wire format at t
 path = "src/home/core/canvas/statechart.py"
 rule = "PUR001:pydantic"
 reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+[[exception]]
+path = "src/home/core/canvas/changes.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core builds the custom validation error that carries the Rust wording; it does no I/O"
+[[exception]]
+path = "src/home/core/canvas/diagram.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core builds the custom validation error that carries the Rust wording; it does no I/O"
