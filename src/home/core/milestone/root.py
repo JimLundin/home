@@ -1,6 +1,6 @@
 import calendar
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import MINYEAR, date, datetime
 from enum import Enum
 from typing import TYPE_CHECKING, override
 lazy from collections.abc import Sequence
@@ -10,13 +10,8 @@ from pydantic import BaseModel
 
 from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.issue.body import body_of
-from home.core.issue.document import (
-    TITLE,
-    document_new,
-    document_of,
-    toml_string,
-)
-from home.core.issue.model import issue_text
+from home.core.issue.document import document_new, document_of, toml_string
+from home.core.issue.model import TITLE, issue_text
 from home.core.refusal import Refused
 lazy from home.core.canvas.wire import Listed
 lazy from home.core.decoding import TomlValue
@@ -75,7 +70,7 @@ def _digits(part: str, length: int) -> bool:
 
 
 def _due_of(year: int, month: int, day: int) -> Due | None:
-    if not 1 <= month <= MONTHS:
+    if year < MINYEAR or not 1 <= month <= MONTHS:
         return None
     _, last = calendar.monthrange(year, month)
     return Due(year, month, day) if 1 <= day <= last else None

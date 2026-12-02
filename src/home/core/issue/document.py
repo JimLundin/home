@@ -12,7 +12,7 @@ from home.core.backend.root import debug_quoted
 from home.core.decoding import Invalid, TomlValue, decode_toml
 from home.core.ids import ProjectId, project_id
 from home.core.issue.body import Body, body_of
-from home.core.issue.model import STAGE
+from home.core.issue.model import ID, KIND, STAGE, STATUS, TITLE
 from home.core.issue_ids import IssueId, IssueKey
 from home.core.refusal import Refused
 lazy from home.core.flow.vocabulary import Relation
@@ -21,14 +21,6 @@ lazy from home.core.tracker import Ids
 LAST_C0_CONTROL = 0x1F
 
 DELETE = 0x7F
-
-ID = "id"
-
-TITLE = "title"
-
-KIND = "kind"
-
-STATUS = "status"
 
 PROJECT = "project"
 

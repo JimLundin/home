@@ -63,6 +63,7 @@ def test_a_due_date_is_a_day_of_the_calendar_written_yyyy_mm_dd() -> None:
         assert due_parse(wrong) is None, wrong
     assert due_parse("2024-02-29") == Due(2024, 2, 29)
     assert due_parse("2025-02-29") is None
+    assert due_parse("0000-01-01") is None
 
 
 def test_a_milestone_file_holds_its_title_state_and_due_date_above_its_description() -> (
