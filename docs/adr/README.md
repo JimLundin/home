@@ -12,3 +12,4 @@ Record new decisions about the standalone Home CLI, its domain model, and its ba
 - [1. Git and GitHub are reached through libraries](0001-git-and-github-are-reached-through-libraries.md)
 - [2. Home is written in Python](0002-home-is-written-in-python.md)
 - [3. What Home leaves behind](0003-what-home-leaves-behind.md)
+- [4. Home is a thin, opinionated layer over GitHub](0004-home-is-a-thin-opinionated-layer-over-github.md)
