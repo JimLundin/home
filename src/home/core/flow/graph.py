@@ -4,7 +4,7 @@ from hashlib import sha256
 from itertools import groupby
 from typing import override
 from unicodedata import category
-lazy from collections.abc import Mapping
+lazy from collections.abc import Iterator, Mapping
 
 from ordered import FrozenList, FrozenOrderedSet
 
@@ -17,11 +17,11 @@ lazy from home.core.ids import ProjectId
 lazy from home.core.issue.model import Datum
 lazy from home.core.issue_ids import IssueId
 
-ID = "id"
+_ID = "id"
 
-KIND = "kind"
+_KIND = "kind"
 
-STATUS = "status"
+_STATUS = "status"
 
 BRANCH_PREFIX = "issue/"
 
@@ -104,10 +104,10 @@ def _link_problem(
 
 def _declaration_problem(flow: Flow, issue: Issue) -> Problem | None:
     if flow.kind(issue.kind) is None:
-        return _fail(issue, KIND, f"no kind is called {_debug(issue.kind)}")
+        return _fail(issue, _KIND, f"no kind is called {_debug(issue.kind)}")
     if flow.status(issue.project, issue.status) is None:
         return _fail(
-            issue, STATUS, f"no status is called {_debug(issue.status)}"
+            issue, _STATUS, f"no status is called {_debug(issue.status)}"
         )
     if issue.stage is not None and flow.stage(issue.stage) is None:
         return _fail(
@@ -158,7 +158,7 @@ def _shared(issues_sorted_by_id: FrozenList[Issue]) -> FrozenList[Problem]:
         Problem(
             issue.project,
             str(issue.id),
-            ID,
+            _ID,
             f"is also the id of {other.project} {other.id}",
         )
         for group in sharing
@@ -169,14 +169,42 @@ def _shared(issues_sorted_by_id: FrozenList[Issue]) -> FrozenList[Problem]:
 
 
 @dataclass(frozen=True, slots=True)
-class _Held:
+class HeldAll:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class HeldNone:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class HeldExcept:
+    partial: FrozenOrderedSet[ProjectId]
+
+
+type Held = HeldAll | HeldNone | HeldExcept
+
+
+def _is_held(held: Held, project: ProjectId) -> bool:
+    match held:
+        case HeldAll():
+            return True
+        case HeldNone():
+            return False
+        case HeldExcept(partial):
+            return project not in partial
+
+
+@dataclass(frozen=True, slots=True)
+class _Context:
     by_id: Mapping[IssueKey, Issue]
-    partial: FrozenList[ProjectId]
+    held: Held
     unread: FrozenOrderedSet[tuple[ProjectId, str]]
 
 
 def _reference_message(
-    flow: Flow, issue: Issue, name: str, target: IssueKey, context: _Held
+    flow: Flow, issue: Issue, name: str, target: IssueKey, context: _Context
 ) -> str | None:
     said = said_from(target, issue.project)
     match context.by_id.get(target):
@@ -186,9 +214,9 @@ def _reference_message(
             return _unreachable(flow, name, said, reached)
 
 
-def _missing(said: str, target: IssueKey, context: _Held) -> str | None:
+def _missing(said: str, target: IssueKey, context: _Context) -> str | None:
     if (
-        target.project in context.partial
+        not _is_held(context.held, target.project)
         or (target.project, str(target.id)) in context.unread
     ):
         return None
@@ -210,11 +238,11 @@ def _references(
     flow: Flow,
     issues: FrozenList[Issue],
     unread: FrozenOrderedSet[tuple[ProjectId, str]],
-    partial: FrozenList[ProjectId],
+    held: Held,
 ) -> FrozenList[Problem]:
-    context = _Held(
+    context = _Context(
         {IssueKey(issue.project, issue.id): issue for issue in issues},
-        partial,
+        held,
         unread,
     )
     messaged = (
@@ -233,32 +261,44 @@ def _references(
 @dataclass(frozen=True, slots=True)
 class _Visit:
     cycle: FrozenList[IssueKey] | None
-    done: FrozenOrderedSet[IssueKey]
+    visited: FrozenList[IssueKey]
 
 
-def _walk(
+def _closing(
+    path: Mapping[IssueKey, None], at: IssueKey
+) -> FrozenList[IssueKey]:
+    keys = list(path)
+    return FrozenList((*keys[keys.index(at) :], at))
+
+
+def _fresh(
+    at: IssueKey, done: Mapping[IssueKey, None], seen: Mapping[IssueKey, None]
+) -> FrozenList[IssueKey]:
+    return FrozenList() if at in done or at in seen else FrozenList((at,))
+
+
+def _cycle_from(
     edges: Mapping[IssueKey, FrozenList[IssueKey]],
-    at: IssueKey,
-    path: FrozenList[IssueKey],
-    done: FrozenOrderedSet[IssueKey],
+    start: IssueKey,
+    done: Mapping[IssueKey, None],
 ) -> _Visit:
-    if at in path:
-        return _Visit(FrozenList((*path[path.index(at) :], at)), done)
-    return _Visit(None, done) if at in done else _descend(edges, at, path, done)
-
-
-def _descend(
-    edges: Mapping[IssueKey, FrozenList[IssueKey]],
-    at: IssueKey,
-    path: FrozenList[IssueKey],
-    done: FrozenOrderedSet[IssueKey],
-) -> _Visit:
-    visit = _Visit(None, FrozenOrderedSet((*done, at)))
-    for following in edges.get(at, ()):
-        visit = _walk(edges, following, FrozenList((*path, at)), visit.done)
-        if visit.cycle is not None:
-            return visit
-    return visit
+    path: dict[IssueKey, None] = dict.fromkeys((start,))
+    seen: dict[IssueKey, None] = dict.fromkeys((start,))
+    frames: list[Iterator[IssueKey]] = [iter(edges.get(start, ()))]
+    while frames:
+        frame = frames.pop()
+        following = next(frame, None)
+        if following is None:
+            _ = path.popitem()
+        elif following in path:
+            return _Visit(_closing(path, following), FrozenList(seen))
+        else:
+            fresh = _fresh(following, done, seen)
+            path.update(dict.fromkeys(fresh))
+            seen.update(dict.fromkeys(fresh))
+            frames.append(frame)
+            frames.extend(iter(edges.get(key, ())) for key in fresh)
+    return _Visit(None, FrozenList(seen))
 
 
 def _cycle_problems(
@@ -283,12 +323,13 @@ def _relation_cycles(
         if name == relation
     }
     problems: FrozenList[Problem] = FrozenList()
-    done: FrozenOrderedSet[IssueKey] = FrozenOrderedSet()
+    done: dict[IssueKey, None] = {}
     for issue in issues:
-        visit = _walk(
-            edges, IssueKey(issue.project, issue.id), FrozenList(), done
-        )
-        done = visit.done
+        start = IssueKey(issue.project, issue.id)
+        if start in done:
+            continue
+        visit = _cycle_from(edges, start, done)
+        done.update(dict.fromkeys(visit.visited))
         if visit.cycle is not None:
             problems += _cycle_problems(relation, visit.cycle)
     return problems
@@ -321,9 +362,7 @@ def _created_order(issue: Issue) -> tuple[bool, int, IssueId]:
     )
 
 
-def observed(
-    flow: Flow, records: FrozenList[Record], partial: FrozenList[ProjectId]
-) -> Graph:
+def observed(flow: Flow, records: FrozenList[Record], held: Held) -> Graph:
     checked = FrozenList(_checked(flow, record) for record in records)
     unread = FrozenOrderedSet(
         (problem.project, problem.record)
@@ -343,10 +382,10 @@ def observed(
         FrozenList(sorted(issues, key=_created_order)),
         problems
         + _shared(issues)
-        + _references(flow, issues, unread, partial)
+        + _references(flow, issues, unread, held)
         + _cycles(flow, issues),
     )
 
 
 def read(flow: Flow, records: FrozenList[Record]) -> Graph:
-    return observed(flow, records, FrozenList())
+    return observed(flow, records, HeldAll())

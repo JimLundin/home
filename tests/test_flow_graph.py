@@ -1,13 +1,17 @@
+import itertools
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from home.core.clock import UnixMillis
 from home.core.flow.graph import (
     Graph,
+    HeldAll,
+    HeldExcept,
+    HeldNone,
     Problem,
     Record,
     branch_of,
@@ -31,9 +35,9 @@ TASK = "0tm7zx0b"
 
 DECISION = "0tm7zx0a"
 
-HOME = ProjectId("a1fa00")
+HOME = ProjectId("hme000")
 
-CONDUCTOR = ProjectId("b2fb00")
+CONDUCTOR = ProjectId("cnd000")
 
 type Found = tuple[str, str | None, str]
 
@@ -200,11 +204,32 @@ def test_a_reference_to_an_unreadable_record_is_left_to_it() -> None:
 def test_a_reference_into_a_project_held_back_is_left_to_it() -> None:
     task = issue(HOME, TASK, links=(("parent", (keyed(CONDUCTOR, SPEC),)),))
     records = FrozenList((task,))
-    held_back = observed(flow(), records, FrozenList((CONDUCTOR,)))
+    held_back = observed(
+        flow(), records, HeldExcept(FrozenOrderedSet((CONDUCTOR,)))
+    )
     assert held_back.problems == FrozenList()
-    assert problems(observed(flow(), records, FrozenList((HOME,)))) == [
+    assert problems(
+        observed(flow(), records, HeldExcept(FrozenOrderedSet((HOME,))))
+    ) == [found(HOME, TASK, "parent", f"{SPEC} in {CONDUCTOR} is no issue")]
+    assert problems(observed(flow(), records, HeldAll())) == [
         found(HOME, TASK, "parent", f"{SPEC} in {CONDUCTOR} is no issue")
     ]
+
+
+def test_a_reference_is_left_alone_when_no_project_is_held() -> None:
+    task = issue(HOME, TASK, links=(("parent", (keyed(HOME, "nothing"),)),))
+    graph = observed(flow(), FrozenList((task,)), HeldNone())
+    assert graph.problems == FrozenList()
+
+
+def test_a_long_chain_without_a_cycle_is_no_problem() -> None:
+    names = [*(f"{number:08d}" for number in range(3000)), "zzzzzzzz"]
+    chain = [
+        issue(HOME, name, links=(("blocked_by", (keyed(HOME, following),)),))
+        for name, following in itertools.pairwise(names)
+    ]
+    chain.append(issue(HOME, "zzzzzzzz"))
+    assert graph_of(*chain).problems == FrozenList()
 
 
 def test_a_cycle_where_the_relation_forbids_one_is_a_problem() -> None:
