@@ -458,3 +458,8 @@ reason = "the scripted transport stands in for a server that answers each reques
 path = "src/home/core/issue/wire.py"
 rule = "PUR001:pydantic_core"
 reason = "pydantic_core prints the JSON text of the issue listing with serde-compatible pretty printing; it does no I/O"
+
+[[exception]]
+path = "src/home/shell/github/milestones.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
