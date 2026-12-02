@@ -22,6 +22,7 @@ from home.core.refusal import Refused
 from home.shell.github import comments, edits, issues, relations
 from home.shell.github import opening as opened
 lazy from home.core.flow.snapshot import Snapshot
+lazy from home.core.github.mapping.relate import Step
 lazy from home.core.issue.comment import SendFailure
 lazy from home.core.issue.model import Entry
 lazy from home.core.issue.native import IssueWrite
@@ -76,18 +77,36 @@ def _unrelatable(planned: Unrelatable) -> Refused:
             return Refused(reason)
 
 
+def _stalled(
+    planned: FrozenList[Step] | Unrelatable, sent: str | None
+) -> Refused | None:
+    match planned:
+        case ReadFailure() | Unheld():
+            return (
+                Refused(UNKNOWN) if sent is not None else _unrelatable(planned)
+            )
+        case _ if any(step.effect == sent for step in planned):
+            return Refused(UNKNOWN)
+        case _:
+            return None
+
+
 def _related(
     tracker: Tracker, issue: IssueId, relation: RelationChange
 ) -> Refused | None:
+    sent: str | None = None
     for _ in range(MOST_RELATION_STEPS):
         planned = relations.relating(tracker, issue, relation)
-        if isinstance(planned, ReadFailure | Unheld):
-            return _unrelatable(planned)
-        if not planned:
+        stalled = _stalled(planned, sent)
+        if stalled is not None:
+            return stalled
+        if not planned or isinstance(planned, ReadFailure | Unheld):
             return None
-        failure = relations.relate(tracker, issue, next(iter(planned)))
+        step = next(iter(planned))
+        failure = relations.relate(tracker, issue, step)
         if failure is not None:
             return _failed(failure)
+        sent = step.effect
     return Refused(UNKNOWN)
 
 
