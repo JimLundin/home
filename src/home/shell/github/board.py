@@ -101,11 +101,6 @@ class SelectField(BaseModel, frozen=True):
     id: str
     options: Sequence[OptionNode]
 
-    def status_field(self) -> StatusField:
-        return StatusField(
-            self.id, FrozenList(option.option() for option in self.options)
-        )
-
 
 class TypeName(BaseModel, frozen=True):
     name: str

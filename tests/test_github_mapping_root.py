@@ -17,7 +17,7 @@ from home.core.github.mapping.root import (
     selected,
 )
 from home.core.github.native import Elsewhere, Here
-from home.core.issue.model import Bool, Entry, Status, issue_text, issue_texts
+from home.core.issue.model import Bool, Entry, Status, issue_text
 from home.core.issue.observation import Invalid, Locator
 from home.core.issue_ids import IssueId, IssueKey
 from home.core.project import Listing, Project
@@ -34,7 +34,7 @@ from tests.github_mapping import (
     record,
     with_native,
 )
-from tests.helpers import ROOT
+from tests.helpers import ROOT, issue_texts
 
 
 def test_a_direct_issue_uses_declared_defaults_and_native_fields() -> None:

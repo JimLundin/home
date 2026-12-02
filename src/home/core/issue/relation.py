@@ -14,12 +14,6 @@ class RelationChange:
 
 
 @dataclass(frozen=True, slots=True)
-class RelationStep:
-    effect: str
-    request: str
-
-
-@dataclass(frozen=True, slots=True)
 class Unheld:
     reason: str
 

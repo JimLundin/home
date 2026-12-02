@@ -113,9 +113,6 @@ class Repository:
     def is_same(self, other: Repository) -> bool:
         return self.matches(str(other))
 
-    def https_remote(self) -> str:
-        return f"https://github.com/{self.owner}/{self.name}.git"
-
     @override
     def __str__(self) -> str:
         return f"{self.owner}/{self.name}"

@@ -16,10 +16,10 @@ from home.core.issue.model import (
     datum_text,
     entry_of,
     issue_text,
-    issue_texts,
     moved_by_tracker,
 )
 from home.core.issue_ids import IssueId
+from tests.helpers import issue_texts
 
 AT = "2026-11-22T17:26:37Z"
 

@@ -9,7 +9,6 @@ from ordered import FrozenOrderedDict
 from pydantic import AfterValidator, BaseModel
 
 from home.core.decoding import Invalid, TomlValue, validate
-from home.core.refusal import Refused
 
 
 class Backend(Enum):
@@ -114,12 +113,6 @@ class BackendsTable(BaseModel, frozen=True, extra="forbid"):
     version_control: SelectionTable | None = None
     tracker: SelectionTable | None = None
     hosting: SelectionTable | None = None
-
-
-def credential_ref(text: str) -> CredentialRef | Refused:
-    if _valid_name(text):
-        return CredentialRef(text)
-    return Refused(CREDENTIAL_REASON)
 
 
 def _selection(table: SelectionTable | None) -> Selection | None:

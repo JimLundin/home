@@ -65,11 +65,8 @@ def test_a_label_removal_percent_encodes_everything_but_letters_and_digits() -> 
     [
         (TitleWrite("old", "New title"), '{"title":"New title"}'),
         (BodyWrite("old", "New words"), '{"body":"New words"}'),
-        (
-            Close("completed", None),
-            '{"state":"closed","state_reason":"completed"}',
-        ),
-        (Reopen(None), '{"state":"open"}'),
+        (Close("completed"), '{"state":"closed","state_reason":"completed"}'),
+        (Reopen(), '{"state":"open"}'),
     ],
 )
 def test_a_native_edit_patches_the_issue(write: IssueWrite, body: str) -> None:

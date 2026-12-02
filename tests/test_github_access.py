@@ -117,7 +117,6 @@ def test_repository_names_fold_ascii_case_only() -> None:
     assert not repository.owned_by("other")
     assert repository.is_same(parsed("Owner/Name"))
     assert not repository.is_same(parsed("owner/other"))
-    assert repository.https_remote() == "https://github.com/owner/name.git"
     assert str(repository) == "owner/name"
 
 

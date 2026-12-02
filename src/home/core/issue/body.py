@@ -95,10 +95,6 @@ def _log_lines(entry: Entry) -> FrozenList[str]:
     ))
 
 
-def log_line(entry: Entry) -> str:
-    return "\n".join(_log_lines(entry))
-
-
 def _item(line: str) -> ChecklistItem | None:
     return next(
         (

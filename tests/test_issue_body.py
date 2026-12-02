@@ -1,13 +1,6 @@
 from ordered import FrozenList
 
-from home.core.issue.body import (
-    Body,
-    body_new,
-    body_of,
-    checklist_line,
-    footer,
-    log_line,
-)
+from home.core.issue.body import Body, body_new, body_of, checklist_line, footer
 from home.core.issue.model import (
     ChecklistItem,
     Entry,
@@ -206,11 +199,6 @@ def test_a_log_entry_creates_the_notes_at_the_end() -> None:
 def test_a_checklist_line_marks_done_items() -> None:
     assert checklist_line(ChecklistItem(done=True, text="a")) == "- [x] a"
     assert checklist_line(ONE) == "- [ ] one"
-
-
-def test_a_log_line_indents_every_line_after_the_first() -> None:
-    entry = Entry(AT, BY, NoteEvent(), "a\nb")
-    assert log_line(entry) == f"- {AT} {BY} note: a\n  b"
 
 
 def test_a_body_is_its_lines() -> None:

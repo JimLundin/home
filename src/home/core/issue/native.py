@@ -53,12 +53,11 @@ class Body:
 @dataclass(frozen=True, slots=True)
 class Close:
     reason: str
-    was: str | None
 
 
 @dataclass(frozen=True, slots=True)
 class Reopen:
-    was: str | None
+    pass
 
 
 @dataclass(frozen=True, slots=True)

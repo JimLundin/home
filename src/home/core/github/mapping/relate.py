@@ -103,14 +103,6 @@ class Nested:
     sub_issues: int | None
 
 
-def blocker_of(change: Change) -> int | None:
-    match change:
-        case BlockChange(blocker=blocker) | UnblockChange(blocker=blocker):
-            return blocker
-        case AdoptChange() | OrphanChange():
-            return None
-
-
 def effect(change: Change) -> str:
     match change:
         case AdoptChange(parent=parent):

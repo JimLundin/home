@@ -214,14 +214,6 @@ def issue_text(issue: Issue, name: str) -> str | None:
     return datum_text(found) if found is not None else None
 
 
-def issue_texts(issue: Issue, name: str) -> FrozenList[str]:
-    match issue.fields.get(name):
-        case Texts(values):
-            return values
-        case _:
-            return FrozenList()
-
-
 def moved_by_tracker(issue: Issue) -> Issue | None:
     last = next(reversed(issue.log), None)
     if last is None:

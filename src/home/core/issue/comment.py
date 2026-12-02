@@ -50,9 +50,3 @@ class SendUnknown:
 
 
 type SendFailure = SendRejected | SendInvalid | SendUnknown
-
-
-def comment_body(write: CommentWrite) -> str:
-    match write:
-        case CommentCreate(body=body) | CommentEdit(body=body):
-            return body

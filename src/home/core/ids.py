@@ -13,8 +13,6 @@ PROJECT_DIGITS = 6
 
 DRAWS = 64
 
-PROJECT_ID_SCHEMA_LENGTH = PROJECT_DIGITS
-
 type Draws = FrozenList[int]
 
 

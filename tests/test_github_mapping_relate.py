@@ -25,7 +25,6 @@ from home.core.github.mapping.relate import (
     UnblockChange,
     adoptable,
     blockable,
-    blocker_of,
     deeper,
     effect,
     plan,
@@ -314,10 +313,6 @@ def test_effects_and_blockers_of_changes() -> None:
     )
     assert effect(BlockChange(3)) == "blocked by 3"
     assert effect(UnblockChange(3)) == "not blocked by 3"
-    assert blocker_of(BlockChange(3)) == 3
-    assert blocker_of(UnblockChange(4)) == 4
-    assert blocker_of(AdoptChange(Here(1), replace=False)) is None
-    assert blocker_of(OrphanChange(Here(1))) is None
 
 
 def test_a_full_parent_is_not_adoptable() -> None:

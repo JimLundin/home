@@ -49,14 +49,3 @@ def described(state: Checkout) -> str:
     if state.upstream is None:
         return branch
     return f"{branch}...{state.upstream.name}{_apart(state.upstream.distance)}"
-
-
-def is_level(state: Checkout, default: str) -> bool:
-    return (
-        state.commit is not None
-        and state.changed == 0
-        and state.branch == default
-        and state.upstream is not None
-        and state.upstream.name == f"origin/{default}"
-        and state.upstream.distance == Distance(0, 0)
-    )

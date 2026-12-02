@@ -377,9 +377,9 @@ def _state_writes(plan: _Plan) -> FrozenList[IssueWrite]:
     observed = plan.observed
     match (observed.open, plan.open):
         case (True, False):
-            return FrozenList((CloseWrite(plan.reason, observed.reason),))
+            return FrozenList((CloseWrite(plan.reason),))
         case (False, True):
-            return FrozenList((Reopen(observed.reason),))
+            return FrozenList((Reopen(),))
         case _:
             return FrozenList()
 

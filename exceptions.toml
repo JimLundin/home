@@ -30,16 +30,6 @@ names = ["Ambient.credentials"]
 reason = "pygit2 calls the credentials callback while it clones"
 
 [[exception]]
-path = "src/home/core/clock.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/ids.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/canvas/code.py"
 rule = "PUR001:pydantic"
 reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
@@ -80,39 +70,14 @@ rule = "PUR001:tomlkit"
 reason = "tomlkit serializes an in-memory project table to TOML text without file I/O"
 
 [[exception]]
-path = "src/home/core/verify.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/verify.py"
-rule = "PUR001:pydantic"
-reason = "the frozen models validate the JSON plan a Standards check prints at the input boundary"
-
-[[exception]]
-path = "src/home/core/backend/root.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/backend/root.py"
 rule = "PUR001:pydantic"
 reason = "the frozen schemas validate the backends table of home.toml at the TOML input boundary"
 
 [[exception]]
 path = "src/home/core/issue/native.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/issue/native.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each IssueWrite variant is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
-
-[[exception]]
-path = "src/home/core/canvas/changes.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/canvas/changes.py"
@@ -141,23 +106,8 @@ reason = "pydantic_core builds the custom validation error that carries the Rust
 
 [[exception]]
 path = "src/home/core/issue/model.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/issue/body.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/issue/model.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each variant of Datum, LogEvent, ChecklistChange and IssueChange is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
-
-[[exception]]
-path = "src/home/core/flow/vocabulary.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/flow/root.py"
@@ -170,16 +120,6 @@ rule = "slop:dataclass-count-explosion"
 reason = "each variant of FieldType and Predicate is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
 
 [[exception]]
-path = "src/home/core/issue/comment.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/issue/relation.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/milestone/root.py"
 rule = "PUR001:pydantic"
 reason = "the frozen models encode the milestone listing JSON that home prints"
@@ -188,16 +128,6 @@ reason = "the frozen models encode the milestone listing JSON that home prints"
 path = "src/home/core/milestone/root.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each variant of Asked is its own frozen dataclass, as the porting convention for data-carrying enums requires, and the Rust structs of the module (Milestone, Record, Tally, Entry, Listing, Kept, Due) cannot be fewer"
-
-[[exception]]
-path = "src/home/core/github/access.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/github/native.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/github/canvas.py"
@@ -230,16 +160,6 @@ rule = "PUR001:pydantic"
 reason = "the frozen schemas decode GitHub's milestone JSON and encode the milestone write bodies at the HTTP boundary"
 
 [[exception]]
-path = "src/home/shell/credentials.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/shell/github/client.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "tests/local_github.py"
 rule = "banned-api"
 reason = "the loopback GitHub stand-in serves requests from a background thread so the real transport can be exercised over HTTP"
@@ -248,11 +168,6 @@ reason = "the loopback GitHub stand-in serves requests from a background thread 
 path = "tests/local_github.py"
 rule = "unused"
 reason = "http.server calls the handler methods do_GET and do_POST by name"
-
-[[exception]]
-path = "src/home/core/github/mapping/footer.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/github/mapping/footer.py"
@@ -270,19 +185,9 @@ rule = "slop:dataclass-count-explosion"
 reason = "each variant of Command and Asked is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
 
 [[exception]]
-path = "src/home/shell/github/board.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/github/mapping/writes.py"
 rule = "PUR001:tomlkit"
 reason = "tomlkit serializes the in-memory project-data footer to TOML text without file I/O"
-
-[[exception]]
-path = "src/home/core/github/mapping/relate.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/github/mapping/relate.py"
@@ -315,12 +220,36 @@ rule = "unused"
 reason = "http.server calls the handler methods do_GET and do_POST by name"
 
 [[exception]]
-path = "src/home/shell/github/relations.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-
-[[exception]]
 path = "src/home/shell/commands.py"
 rule = "banned-api"
 reason = "the stdin that canvas put and issue body read comes from the process, which only the shell may touch"
+[[exception]]
+path = "src/home/core/flow/vocabulary.py"
+rule = "unused"
+names = ["Colour.BLUE", "Colour.GREEN", "Colour.YELLOW", "Colour.ORANGE", "Colour.RED", "Colour.PINK", "Colour.PURPLE", "Role.STARTABLE", "Role.ACTIVE", "Role.REVIEW", "Shape.DEPENDENCY"]
+reason = "enum members are chosen by the word a flow file names, through the enum's value lookup"
+[[exception]]
+path = "src/home/core/canvas/changes.py"
+rule = "unused"
+names = ["ChangeKind.CORE", "ChangeKind.WIRING", "ChangeKind.MECHANICAL", "Tag.SUBTLE", "Tag.BREAKING", "Tag.RACE", "Tag.PERF"]
+reason = "enum members are chosen by the word a canvas file names, through the enum's value lookup"
+[[exception]]
+path = "src/home/core/github/mapping/footer.py"
+rule = "unused"
+names = ["FooterDocument.operation"]
+reason = "footers written before the operation journal was dropped still carry the key, and the model forbids unknown keys"
+[[exception]]
+path = "src/home/shell/credentials.py"
+rule = "unused"
+names = ["SshAgent.host_key"]
+reason = "the field is read from project-credentials.toml, whose models forbid unknown keys"
+[[exception]]
+path = "src/home/shell/github/client.py"
+rule = "unused"
+names = ["Requester.request.params"]
+reason = "the protocol names the keyword that httpx's request method takes"
+[[exception]]
+path = "src/home/shell/github/relations.py"
+rule = "unused"
+names = ["SubIssue.sub_issue_id", "SubIssue.replace_parent", "Blocker.issue_id"]
+reason = "the fields are serialised into the request body GitHub reads"

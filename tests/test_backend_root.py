@@ -11,13 +11,11 @@ from home.core.backend.root import (
     backends_selected,
     backends_validate,
     board_requested,
-    credential_ref,
     debug_quoted,
     refusal_label,
     selection_validate,
 )
 from home.core.decoding import Invalid
-from home.core.refusal import Refused
 
 
 def selected() -> Selection:
@@ -53,25 +51,6 @@ def test_resources_with_a_query_or_fragment_are_invalid() -> None:
         selection_validate(Selection("local-vcs", "   "), Backend.ISSUE_TRACKER)
         is not None
     )
-
-
-def test_host_credential_references_cannot_be_paths_outside_the_host_store() -> (
-    None
-):
-    for reference in (
-        "/etc/token",
-        "../token",
-        "host/../token",
-        "host//token",
-        ".",
-        "",
-        "x" * 129,
-        "bad name",
-    ):
-        assert credential_ref(reference) == Refused(
-            "invalid host credential reference"
-        ), reference
-    assert credential_ref("host/team-token") == CredentialRef("host/team-token")
 
 
 def test_independent_backend_configuration_retains_only_host_credential_references() -> (

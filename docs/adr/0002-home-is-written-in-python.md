@@ -19,7 +19,7 @@ The Python `home` answers a command it does not have yet by naming the Rust buil
 
 ## Consequences
 
-- `home repos`, `home repos sync`, `home repos scan` and `home skills` run from Python. Every other command still runs from the Rust build.
+- Every command runs from Python except `home repos --verify`, which still runs from the Rust build.
 - A project's problem in `home.toml` is reported in Pydantic's words, such as `title: Field required`, where the Rust build used Serde's.
 - `home repos sync` clones public remotes and SSH remotes whose key is in the SSH agent. `pygit2` runs no Git credential helper, so a private HTTPS remote does not clone yet.
 - Conductor links Home's Rust crates. Once `rust/` is deleted it has to run the `home` executable instead.

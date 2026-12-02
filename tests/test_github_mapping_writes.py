@@ -91,24 +91,21 @@ def test_a_move_to_a_terminal_status_closes_the_issue_as_completed_and_sets_the_
 ):
     native = boarded(Status="active")
     assert planned(native, MutationMove(Part.STATUS, "done")) == FrozenList([
-        Close("completed", None),
+        Close("completed"),
         Board("Status", "active", "done"),
     ])
 
 
 def test_a_move_to_a_dropped_status_closes_the_issue_as_not_planned() -> None:
     assert planned(boarded(), MutationMove(Part.STATUS, "dropped")) == (
-        FrozenList([
-            Close("not_planned", None),
-            Board("Status", None, "dropped"),
-        ])
+        FrozenList([Close("not_planned"), Board("Status", None, "dropped")])
     )
 
 
 def test_a_move_out_of_a_closed_state_reopens_the_issue() -> None:
     closed = replace(boarded(Status="done"), open=False, reason="completed")
     assert planned(closed, MutationMove(Part.STATUS, "active")) == FrozenList([
-        Reopen("completed"),
+        Reopen(),
         Board("Status", "done", "active"),
     ])
 

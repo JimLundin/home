@@ -3,6 +3,8 @@ lazy from pathlib import Path
 import pygit2
 from ordered import FrozenList
 
+from home.core.issue.model import Issue, Texts
+
 ROOT = "fc27e50efb661d7ef4a45d3edbe0234ff0a6fbd5"
 
 OTHER = "d2cef7849f3ce7cc16f17979e0acb8c21d9aed2a"
@@ -51,3 +53,11 @@ def project_table(key: str, name: str, root: str, remote: str = "") -> str:
         f'\n[projects.{key}]\nname = "{name}"\ntitle = "{name.title()}"\n'
         f'{origin}root = "{root}"\n'
     )
+
+
+def issue_texts(issue: Issue, name: str) -> FrozenList[str]:
+    match issue.fields.get(name):
+        case Texts(values):
+            return values
+        case _:
+            return FrozenList()
