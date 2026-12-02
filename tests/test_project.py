@@ -62,6 +62,16 @@ def test_projects_sharing_a_name_are_problems_and_not_listed() -> None:
     )
 
 
+def test_a_shared_name_is_quoted_as_rust_debug_quotes_it() -> None:
+    home = project_table("b00000", 'q\\"x', ROOT) + project_table(
+        "a00000", 'q\\"x', OTHER
+    )
+    assert listed(home).problems == FrozenList((
+        'home.toml [projects.a00000]: another project is also called "q\\"x"',
+        'home.toml [projects.b00000]: another project is also called "q\\"x"',
+    ))
+
+
 def test_a_home_file_that_is_not_toml_is_one_problem() -> None:
     assert listed("[projects\n") == Listing(
         problems=FrozenList(("home.toml: invalid TOML at line 1, column 10",))

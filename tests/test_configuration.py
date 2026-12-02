@@ -86,3 +86,20 @@ def test_retired_files_are_warned_after_the_project_problems() -> None:
         "docs/agents/flow.toml: retired by home.toml; move what it holds into home.toml and issues/<id>/, then delete it",
         "projects/: retired by home.toml; move what it holds into home.toml and issues/<id>/, then delete it",
     ))
+
+
+def partition_problem(problem: str) -> tuple[str, str, str]:
+    return problem.partition(": ")
+
+
+def test_project_tables_are_read_in_key_order() -> None:
+    done = configured(
+        FLOW + "\n[projects.zzzzzz]\n\n[projects.yyyyyy]\n\n[projects.aaaaaa]\n"
+    )
+    assert [
+        table for table, _, _ in map(partition_problem, done.projects.problems)
+    ] == [
+        "home.toml [projects.aaaaaa]",
+        "home.toml [projects.yyyyyy]",
+        "home.toml [projects.zzzzzz]",
+    ]

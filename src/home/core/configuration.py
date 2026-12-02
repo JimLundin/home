@@ -28,7 +28,7 @@ def _tables(projects: TomlValue | None) -> Listing:
         case None:
             return Listing()
         case Mapping():
-            return tabled(projects)
+            return tabled(dict(sorted(projects.items())))
         case _:
             return Listing(
                 problems=FrozenList((

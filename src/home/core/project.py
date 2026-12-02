@@ -198,7 +198,7 @@ def _unique(read: FrozenList[Project], problems: FrozenList[str]) -> Listing:
     projects = sorted(read, key=lambda project: project.key)
     named = Counter(project.name for project in projects)
     shared = FrozenList(
-        f'{layout.project(str(project.key))}: another project is also called "{project.name}"'
+        f"{layout.project(str(project.key))}: another project is also called {debug_quoted(project.name)}"
         for project in projects
         if named.get(project.name) != 1
     )
