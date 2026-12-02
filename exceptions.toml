@@ -188,3 +188,18 @@ reason = "pydantic_core builds the custom validation error that carries the Rust
 path = "src/home/core/canvas/diagram.py"
 rule = "PUR001:pydantic_core"
 reason = "pydantic_core builds the custom validation error that carries the Rust wording; it does no I/O"
+
+[[exception]]
+path = "src/home/core/issue/model.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/body.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/model.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each variant of Datum, LogEvent, ChecklistChange and IssueChange is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
