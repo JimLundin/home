@@ -8,13 +8,13 @@ from ordered import FrozenList, FrozenOrderedDict
 from home.core.flow.change import (
     Change,
     Mutation,
-    MutationNote,
+    MutationComment,
     MutationRelate,
     MutationSet,
     MutationTitle,
 )
 from home.core.issue.body import body_new, body_of
-from home.core.issue.model import Datum, Entry, Issue, NoteEvent, Text
+from home.core.issue.model import Datum, Issue, Text
 from home.core.issue.native import revision
 from home.core.issue.observation import Observation, Valid
 from home.core.issue.tracking import ReadFailure
@@ -64,7 +64,7 @@ MILESTONES = "GET /repos/owner/work/milestones?state=all&per_page=100&page=1"
 
 COMMENTS = f"GET {ISSUE}/comments?per_page=100&page=1"
 
-NOTE = Entry(None, None, NoteEvent(), "moved")
+NOTE = "moved"
 
 
 def _issue(name: str, project: ProjectId = HERE) -> Issue:
@@ -80,8 +80,6 @@ def _issue(name: str, project: ProjectId = HERE) -> Issue:
         links=FrozenOrderedDict(),
         body="",
         sections=FrozenList(),
-        checklist=FrozenList(),
-        log=FrozenList(),
         notes=FrozenList(),
         branch="",
     )
@@ -103,7 +101,7 @@ def _edit(*mutations: Mutation, seen: str | None) -> Change:
 
 
 def _opening(*mutations: Mutation) -> Change:
-    body = body_new(FrozenList(["Problem"]), NOTE)
+    body = body_new(FrozenList(["Problem"]))
     observation = Observation(Valid(_issue("new"), body))
     return Change(observation, created=True, mutations=FrozenList(mutations))
 
@@ -208,23 +206,21 @@ def test_a_write_with_no_answer_has_an_unknown_outcome() -> None:
     assert write(subject, change) == Refused(UNKNOWN)
 
 
-def test_a_note_is_posted_as_a_log_comment_after_the_edit() -> None:
+def test_a_comment_is_posted_after_the_edit() -> None:
     subject, transport = tracker(
         _reads(2, {f"POST {ISSUE}/comments": [one(_comment(), 201)]})
     )
-    change = _edit(MutationNote(NOTE), seen=_seen())
+    change = _edit(MutationComment(NOTE), seen=_seen())
     assert write(subject, change) == SEEN
-    body = json.dumps(
-        {"body": f"<!-- conductor-log\n\n-->\n{NOTE}\n"}, separators=(",", ":")
-    )
+    body = json.dumps({"body": NOTE}, separators=(",", ":"))
     assert writes(transport) == [Write("POST", f"{ISSUE}/comments", body)]
 
 
-def test_a_note_that_cannot_be_posted_fails_the_write() -> None:
+def test_a_comment_that_cannot_be_posted_fails_the_write() -> None:
     subject, _ = tracker(
         _reads(2, {f"POST {ISSUE}/comments": [reply(403, "{}")]})
     )
-    change = _edit(MutationNote(NOTE), seen=_seen())
+    change = _edit(MutationComment(NOTE), seen=_seen())
     assert write(subject, change) == Refused(
         "the tracker rejected the write: tracker denied permission"
     )
@@ -232,13 +228,8 @@ def test_a_note_that_cannot_be_posted_fails_the_write() -> None:
 
 def test_a_relation_is_written_until_nothing_is_left_to_do() -> None:
     footed = f'{PROSE}\n\n```project-data\nschema = 1\n\n[relations.parent]\nid = "146"\nproject = "{OTHER}"\n```\n'
-    reads = [
-        one(issue(146)),
-        one(issue(146)),
-        one(issue(146)),
-        one(issue(146, body=footed)),
-    ]
-    script = _reads(4, {f"GET {ISSUE}": reads, f"PATCH {ISSUE}": [one({})]})
+    reads = [one(issue(146)), one(issue(146)), one(issue(146, body=footed))]
+    script = _reads(3, {f"GET {ISSUE}": reads, f"PATCH {ISSUE}": [one({})]})
     subject, transport = tracker(script, tracked=False)
     target = FrozenList((IssueKey(OTHER, SEEN),))
     change = _edit(
@@ -258,7 +249,7 @@ def test_opening_an_issue_creates_it_and_posts_its_note() -> None:
         f"POST {OPEN}": [one(issue(147), 201)],
         f"POST {OPEN}/147/comments": [one(_comment(), 201)],
     })
-    change = _opening(MutationNote(NOTE))
+    change = _opening(MutationComment(NOTE))
     assert write(subject, change) == IssueId("147")
     assert [sent.route for sent in writes(transport)] == [
         OPEN,
@@ -385,43 +376,4 @@ def test_an_opening_the_mapping_refuses_sends_nothing() -> None:
     result = write(subject, change)
     assert isinstance(result, Refused)
     assert result.reason.startswith("the tracker can't make the change: ")
-    assert writes(transport) == []
-
-
-def test_an_edit_posts_the_unlogged_move_before_the_patch() -> None:
-    moved = {
-        "name": "ready",
-        "updatedAt": "2026-11-01T10:00:00Z",
-        "field": {"name": "Status"},
-    }
-    item = {"project": {"id": "PVT_work"}, "fieldValues": {"nodes": [moved]}}
-    board = one({"data": {"nodes": [{"projectItems": {"nodes": [item]}}]}})
-    script = {
-        f"GET {ISSUE}": [one(issue(146)), one(issue(146))],
-        GRAPHQL: [board, off_board()],
-        COMMENTS: [one([])],
-        f"POST {ISSUE}/comments": [one(_comment(), 201)],
-        f"PATCH {ISSUE}": [one({})],
-    }
-    subject, transport = tracker(script)
-    change = _edit(MutationTitle("New title"), seen=_seen())
-    assert write(subject, change) == SEEN
-    assert [(sent.method, sent.route) for sent in writes(transport)] == [
-        ("POST", f"{ISSUE}/comments"),
-        ("PATCH", ISSUE),
-    ]
-
-
-def test_an_unreadable_edit_target_after_the_move_check_stops_the_edit() -> (
-    None
-):
-    script = {
-        f"GET {ISSUE}": [one(issue(146)), reply(403, "{}")],
-        GRAPHQL: [off_board()],
-    }
-    subject, transport = tracker(script)
-    change = _edit(MutationTitle("New title"), seen="any")
-    assert write(subject, change) == Refused(
-        "could not read the issue's comments: tracker denied permission"
-    )
     assert writes(transport) == []

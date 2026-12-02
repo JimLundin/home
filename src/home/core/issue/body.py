@@ -1,9 +1,8 @@
 from dataclasses import dataclass, replace
-from enum import Enum
 
 from ordered import FrozenList
 
-from home.core.issue.model import ChecklistItem, Entry, Section, entry_of
+from home.core.issue.model import Section
 from home.core.refusal import Refused
 
 HEADING_PREFIX = "## "
@@ -13,23 +12,6 @@ FENCE_MARKERS = "`~"
 MAX_FENCE_INDENT = 3
 
 MIN_FENCE_WIDTH = 3
-
-CONTINUATION = "  "
-
-ITEM_PREFIXES = (("- [x] ", True), ("- [X] ", True), ("- [ ] ", False))
-
-
-class _Part(Enum):
-    SECTION = ""
-    CHECKLIST = "Checklist"
-    NOTES = "Notes"
-
-
-@dataclass(frozen=True, slots=True)
-class _Place:
-    part: _Part
-    is_section_heading: bool
-    outside_code_fence: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,30 +63,6 @@ def _split_inclusive(text: str) -> FrozenList[str]:
     ))
 
 
-def checklist_line(item: ChecklistItem) -> str:
-    mark = "x" if item.done else " "
-    return f"- [{mark}] {item.text}"
-
-
-def _log_lines(entry: Entry) -> FrozenList[str]:
-    first, *others = str(entry).split("\n")
-    return FrozenList((
-        f"- {first}",
-        *(f"{CONTINUATION}{line}" for line in others),
-    ))
-
-
-def _item(line: str) -> ChecklistItem | None:
-    return next(
-        (
-            ChecklistItem(done, line.removeprefix(prefix))
-            for prefix, done in ITEM_PREFIXES
-            if line.startswith(prefix)
-        ),
-        None,
-    )
-
-
 def _heading_of(line: str) -> str:
     return _trimmed(line.removeprefix(HEADING_PREFIX))
 
@@ -151,96 +109,10 @@ def _markdown(rest: FrozenList[str]) -> FrozenList[tuple[str, bool]]:
     return FrozenList(marked)
 
 
-def _part_named(heading: str) -> _Part:
-    try:
-        return _Part(_trimmed(heading))
-    except ValueError:
-        return _Part.SECTION
-
-
-def _placed(rest: FrozenList[str]) -> FrozenList[tuple[str, _Place]]:
-    part = _Part.SECTION
-    placed: list[tuple[str, _Place]] = []
-    for line, outside_code_fence in _markdown(rest):
-        is_heading = outside_code_fence and line.startswith(HEADING_PREFIX)
-        if is_heading:
-            part = _part_named(line.removeprefix(HEADING_PREFIX))
-        placed.append((line, _Place(part, is_heading, outside_code_fence)))
-    return FrozenList(placed)
-
-
-def _items(rest: FrozenList[str]) -> FrozenList[tuple[int, ChecklistItem]]:
-    return FrozenList(
-        (at, found)
-        for at, (line, place) in enumerate(_placed(rest))
-        if place.part is _Part.CHECKLIST
-        and not place.is_section_heading
-        and place.outside_code_fence
-        and (found := _item(line)) is not None
-    )
-
-
-def _body_end(rest: FrozenList[str]) -> int:
-    return next(
-        (
-            at
-            for at, (_, place) in enumerate(_placed(rest))
-            if place.is_section_heading and place.part is not _Part.SECTION
-        ),
-        len(rest),
-    )
-
-
-def _section(rest: FrozenList[str], part: _Part) -> tuple[int, int] | None:
-    headings = [
-        (at, place.part)
-        for at, (_, place) in enumerate(_placed(rest))
-        if place.is_section_heading
-    ]
-    for position, (start, found) in enumerate(headings):
-        if found is part:
-            following = headings[position + 1 :]
-            end = next((at for at, _ in following), len(rest))
-            return start, end
-    return None
-
-
-def _append(
-    rest: FrozenList[str],
-    part: _Part,
-    before: _Part | None,
-    lines: FrozenList[str],
-) -> FrozenList[str]:
-    span = _section(rest, part)
-    if span is not None:
-        start, end = span
-        last = next(
-            (
-                at
-                for at, line in reversed(list(enumerate(rest))[start:end])
-                if _trimmed(line)
-            ),
-            start,
-        )
-        return FrozenList((*rest[: last + 1], *lines, *rest[last + 1 :]))
-    section = (f"{HEADING_PREFIX}{part.value}", *lines)
-    other = _section(rest, before) if before is not None else None
-    if other is not None:
-        at, _ = other
-        return FrozenList((*rest[:at], *section, "", *rest[at:]))
-    spacer = ("",) if any(_trimmed(line) for line in rest[-1:]) else ()
-    return FrozenList((*rest, *spacer, *section))
-
-
 def _sections(rest: FrozenList[str]) -> FrozenList[Section]:
     groups: list[tuple[str, list[str]]] = []
-    in_sections = (
-        (line, place.is_section_heading)
-        for line, place in _placed(rest)
-        if place.part is _Part.SECTION
-    )
-    for line, is_heading in in_sections:
-        if is_heading:
+    for line, outside_code_fence in _markdown(rest):
+        if outside_code_fence and line.startswith(HEADING_PREFIX):
             groups.append((_heading_of(line), []))
             continue
         if not groups:
@@ -254,31 +126,6 @@ def _sections(rest: FrozenList[str]) -> FrozenList[Section]:
     return FrozenList(draft for draft in drafts if draft.heading or draft.text)
 
 
-def _logged(entries: FrozenList[Entry], line: str) -> FrozenList[Entry]:
-    if line.startswith("- "):
-        return FrozenList((*entries, entry_of(line.removeprefix("- "))))
-    if line.startswith(CONTINUATION) and entries:
-        *earlier, last = entries
-        more = line.removeprefix(CONTINUATION)
-        return FrozenList((
-            *earlier,
-            replace(last, text=f"{last.text}\n{more}"),
-        ))
-    return entries
-
-
-def _log(rest: FrozenList[str]) -> FrozenList[Entry]:
-    entries: FrozenList[Entry] = FrozenList()
-    for line, place in _placed(rest):
-        if (
-            place.part is _Part.NOTES
-            and not place.is_section_heading
-            and place.outside_code_fence
-        ):
-            entries = _logged(entries, line)
-    return entries
-
-
 @dataclass(frozen=True, slots=True)
 class Body:
     rest: FrozenList[str]
@@ -290,65 +137,20 @@ class Body:
         return _sections(self.rest)
 
     def body_text(self) -> str:
-        return _trimmed("\n".join(self.rest[: _body_end(self.rest)]))
-
-    def checklist(self) -> FrozenList[ChecklistItem]:
-        return FrozenList(found for _, found in _items(self.rest))
-
-    def log(self) -> FrozenList[Entry]:
-        return _log(self.rest)
-
-    def body(self, body: str) -> Body:
-        end = _body_end(self.rest)
-        spacer = ("",) if end < len(self.rest) else ()
-        return Body(FrozenList(("", *_lines(body), *spacer, *self.rest[end:])))
-
-    def add_item(self, text: str) -> Body:
-        line = checklist_line(ChecklistItem(done=False, text=text))
-        return Body(
-            _append(
-                self.rest, _Part.CHECKLIST, _Part.NOTES, FrozenList((line,))
-            )
-        )
-
-    def check(self, index: int, *, done: bool) -> Body | None:
-        found = _items(self.rest)[index : index + 1] if index >= 0 else ()
-        match found:
-            case [(at, item)]:
-                line = checklist_line(ChecklistItem(done, item.text))
-                return Body(
-                    FrozenList((*self.rest[:at], line, *self.rest[at + 1 :]))
-                )
-            case _:
-                return None
-
-    def remove_item(self, index: int) -> Body | None:
-        found = _items(self.rest)[index : index + 1] if index >= 0 else ()
-        match found:
-            case [(at, _)]:
-                return Body(FrozenList((*self.rest[:at], *self.rest[at + 1 :])))
-            case _:
-                return None
-
-    def log_entry(self, entry: Entry) -> Body:
-        return Body(_append(self.rest, _Part.NOTES, None, _log_lines(entry)))
+        return _trimmed("\n".join(self.rest))
 
 
-def body_new(sections: FrozenList[str], first: Entry) -> Body:
+def body_given(text: str) -> Body:
+    return Body(FrozenList(("", *_lines(text))))
+
+
+def body_new(sections: FrozenList[str]) -> Body:
     headings = (
         line
         for heading in sections
         for line in (f"{HEADING_PREFIX}{heading}", "")
     )
-    return Body(
-        FrozenList((
-            "",
-            *headings,
-            f"{HEADING_PREFIX}Notes",
-            "",
-            *_log_lines(first),
-        ))
-    )
+    return Body(FrozenList(("", *headings)))
 
 
 def body_of(text: str) -> Body:

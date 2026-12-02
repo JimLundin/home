@@ -3,8 +3,7 @@ lazy from collections.abc import Iterable
 
 lazy from ordered import FrozenList
 
-from home.core.flow.change import Change, MutationNote, MutationRelate
-from home.core.github.log import log_comment
+from home.core.flow.change import Change, MutationComment, MutationRelate
 from home.core.github.mapping.writes import opening, settling, writes
 from home.core.issue.comment import (
     Comment,
@@ -18,11 +17,10 @@ from home.core.issue.relation import RelationChange, Unheld, Unrelatable
 from home.core.issue.tracking import ReadFailure
 from home.core.issue_ids import IssueId
 from home.core.refusal import Refused
-from home.shell.github import comments, edits, issues, relations
+from home.shell.github import comments, edits, relations
 from home.shell.github import opening as opened
 lazy from home.core.github.mapping.relate import Step
 lazy from home.core.issue.comment import SendFailure
-lazy from home.core.issue.model import Entry
 lazy from home.core.issue.native import IssueWrite
 lazy from home.shell.github.issues import Tracker
 
@@ -126,18 +124,18 @@ def _relations(
     )
 
 
-def _posted(tracker: Tracker, issue: IssueId, entry: Entry) -> Refused | None:
-    sent = comments.send(
-        tracker.issues, issue, CommentCreate(log_comment(entry))
-    )
+def _posted(tracker: Tracker, issue: IssueId, text: str) -> Refused | None:
+    sent = comments.send(tracker.issues, issue, CommentCreate(text))
     return None if isinstance(sent, Comment) else _failed(sent)
 
 
-def _noted(tracker: Tracker, issue: IssueId, change: Change) -> Refused | None:
+def _commented(
+    tracker: Tracker, issue: IssueId, change: Change
+) -> Refused | None:
     return _first_refusal(
-        _posted(tracker, issue, mutation.entry)
+        _posted(tracker, issue, mutation.text)
         for mutation in change.mutations
-        if isinstance(mutation, MutationNote)
+        if isinstance(mutation, MutationComment)
     )
 
 
@@ -182,13 +180,6 @@ def _opened(tracker: Tracker, change: Change) -> IssueId | Refused | Unfinished:
             return _failed(failure)
 
 
-def _logged(tracker: Tracker, issue: IssueId) -> Refused | None:
-    moved = issues.unlogged(tracker, issue)
-    if isinstance(moved, ReadFailure):
-        return _unread(moved)
-    return _posted(tracker, issue, moved) if moved is not None else None
-
-
 def _current(
     tracker: Tracker, change: Change
 ) -> FrozenList[IssueWrite] | Refused:
@@ -209,9 +200,6 @@ def _current(
 
 def _edited(tracker: Tracker, change: Change) -> IssueId | Refused:
     issue = change.observation.id()
-    refused = _logged(tracker, issue)
-    if refused is not None:
-        return refused
     planned = _current(tracker, change)
     if isinstance(planned, Refused):
         return planned
@@ -233,7 +221,7 @@ def write(tracker: Tracker, change: Change) -> IssueId | Refused | Unfinished:
     )
     if isinstance(made, Refused | Unfinished):
         return made
-    failed = _noted(tracker, made, change)
+    failed = _commented(tracker, made, change)
     if failed is None:
         return made
     return Unfinished(made, failed) if change.created else failed

@@ -4,17 +4,16 @@ from ordered import FrozenList
 
 from home.core.flow.findings import Finding
 from home.core.flow.graph import branch_of, validate
-from home.core.flow.vocabulary import FieldRole, Flow, Role, Severity
-from home.core.github.board import ACTOR
+from home.core.flow.vocabulary import FieldRole, Flow, Severity
 from home.core.github.configuration import Configuration, load
-from home.core.github.log import log_read
 from home.core.github.mapping import read
 from home.core.github.mapping.footer import Footer, footer_read
 from home.core.github.mapping.milestone import overlay
 from home.core.github.mapping.relations import Relations, relations_read
+from home.core.github.notes import notes_read
 from home.core.github.number import ADAPTER
 from home.core.issue.body import body_of
-from home.core.issue.model import Entry, Issue, Status, datum_text
+from home.core.issue.model import Issue, datum_text
 from home.core.issue.native import revision
 from home.core.issue.observation import (
     Observation,
@@ -32,8 +31,6 @@ lazy from home.core.issue.comment import Comment
 lazy from home.core.project import Project
 
 AUTHORITY = "https://api.github.com"
-
-MOVED_TEXT = "GitHub set the board's Status"
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,8 +72,6 @@ def _issue(
         links=relations.links,
         body="",
         sections=FrozenList(),
-        checklist=FrozenList(),
-        log=FrozenList(),
         notes=FrozenList(),
         branch="",
     )
@@ -133,52 +128,13 @@ def observe(reading: Reading, record: Record) -> Observation:
     )
 
 
-def _last_moved_to(issue: Issue) -> str | None:
-    return next(
-        (
-            entry.event.to
-            for entry in reversed(issue.log)
-            if isinstance(entry.event, Status)
-        ),
-        None,
-    )
-
-
-def moved_by_github(flow: Flow, issue: Issue, at: str) -> Entry | None:
-    logged_to = _last_moved_to(issue)
-    origin = (
-        logged_to
-        if logged_to is not None
-        else flow.holding(issue.project, Role.IDLE)
-    )
-    if origin is None or origin == issue.status:
-        return None
-    return Entry(at, ACTOR, Status(origin, issue.status), MOVED_TEXT)
-
-
-def logged(
-    observation: Observation,
-    posted: FrozenList[Comment],
-    flow: Flow,
-    status_set: str | None,
-) -> tuple[Observation, Entry | None]:
-    log = log_read(posted)
+def noted(observation: Observation, posted: FrozenList[Comment]) -> Observation:
     match observation.state:
         case Valid(issue, body):
-            read_issue = replace(issue, log=log.entries, notes=log.notes)
+            held = replace(issue, notes=notes_read(posted))
+            return replace(observation, state=Valid(held, body))
         case _:
-            return observation, None
-    moved = (
-        moved_by_github(flow, read_issue, status_set)
-        if status_set is not None
-        else None
-    )
-    final = (
-        replace(read_issue, log=FrozenList((*read_issue.log, moved)))
-        if moved is not None
-        else read_issue
-    )
-    return replace(observation, state=Valid(final, body)), moved
+            return observation
 
 
 def selected(snapshot: Snapshot, name: str) -> Selected | Refused:

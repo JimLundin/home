@@ -5,19 +5,7 @@ from home.core.flow.findings import Finding
 from home.core.flow.vocabulary import Severity
 from home.core.ids import ProjectId
 from home.core.issue.body import body_of
-from home.core.issue.model import (
-    Bool,
-    ChecklistItem,
-    Entry,
-    Issue,
-    Note,
-    NoteEvent,
-    Section,
-    Stage,
-    Status,
-    Text,
-    Texts,
-)
+from home.core.issue.model import Bool, Issue, Note, Section, Text, Texts
 from home.core.issue.observation import (
     Deleted,
     Invalid,
@@ -54,12 +42,6 @@ def issue() -> Issue:
         }),
         "Plain.",
         FrozenList((Section("Why", "Because."),)),
-        FrozenList((ChecklistItem(done=True, text="done"),)),
-        FrozenList((
-            Entry("2024-01-01T00:00:00Z", "me", NoteEvent(), "hi"),
-            Entry(None, None, Stage("a", "b"), "x"),
-            Entry(None, None, Status("c", "d"), "y"),
-        )),
         FrozenList((Note("n1", "me", UnixMillis(6), "said"),)),
         "branch",
     )
@@ -111,42 +93,6 @@ VALID_JSON = """{
               {
                 "heading": "Why",
                 "text": "Because."
-              }
-            ],
-            "checklist": [
-              {
-                "done": true,
-                "text": "done"
-              }
-            ],
-            "log": [
-              {
-                "at": "2024-01-01T00:00:00Z",
-                "by": "me",
-                "event": "Note",
-                "text": "hi"
-              },
-              {
-                "at": null,
-                "by": null,
-                "event": {
-                  "Stage": {
-                    "from": "a",
-                    "to": "b"
-                  }
-                },
-                "text": "x"
-              },
-              {
-                "at": null,
-                "by": null,
-                "event": {
-                  "Status": {
-                    "from": "c",
-                    "to": "d"
-                  }
-                },
-                "text": "y"
               }
             ],
             "notes": [

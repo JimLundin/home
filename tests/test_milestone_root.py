@@ -215,8 +215,6 @@ def issue(
         "",
         FrozenList(),
         FrozenList(),
-        FrozenList(),
-        FrozenList(),
         "",
     )
 

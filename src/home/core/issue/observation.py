@@ -116,18 +116,9 @@ class Observation:
 
 
 def observation_mapped(issue: Issue, body: Body) -> Observation:
-    mapped = replace(
-        issue,
-        body=body.body_text(),
-        sections=body.sections(),
-        checklist=body.checklist(),
-    )
+    mapped = replace(issue, body=body.body_text(), sections=body.sections())
     return Observation(Valid(mapped, body))
 
 
 def observation_invalid(record: Unreadable) -> Observation:
     return Observation(Invalid(record))
-
-
-def observation(issue: Issue, body: Body) -> Observation:
-    return observation_mapped(replace(issue, log=body.log()), body)

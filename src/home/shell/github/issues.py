@@ -7,7 +7,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from pydantic import AwareDatetime, BaseModel, JsonValue, TypeAdapter
 
 from home.core.github.access import AccessError, read_failure
-from home.core.github.mapping.root import logged, observe
+from home.core.github.mapping.root import noted, observe
 from home.core.github.native import Native, Record
 from home.core.github.number import issue_number
 from home.core.github.routes import (
@@ -43,7 +43,6 @@ from home.shell.github.client import (
 )
 lazy from home.core.github.board import Held
 lazy from home.core.github.mapping.read import Reading
-lazy from home.core.issue.model import Entry
 
 DELETED = 410
 
@@ -366,48 +365,27 @@ def _verified(
     return observed
 
 
-def _with_log(
-    tracker: Tracker,
-    observed: Observation,
-    issue: IssueId,
-    status_set: str | None,
-) -> tuple[Observation, Entry | None]:
+def _with_notes(
+    tracker: Tracker, observed: Observation, issue: IssueId
+) -> Observation:
     posted = comments.issue_comments(tracker.issues, issue)
     if isinstance(posted, ReadFailure):
-        return observed, None
-    return logged(observed, posted, tracker.reading.flow, status_set)
+        return observed
+    return noted(observed, posted)
 
 
-def _observed(
-    tracker: Tracker, issue: IssueId
-) -> tuple[Observation, Entry | None] | ReadFailure:
+def read(tracker: Tracker, issue: IssueId) -> Observation | ReadFailure:
     located = _located(tracker, issue)
     match located:
         case ReadFailure():
             return located
         case _Gone(observation=observation):
-            return observation, None
-        case _Found(record=record, held=held):
+            return observation
+        case _Found(record=record):
             observed = _verified(tracker, issue, record)
             if isinstance(observed, ReadFailure):
                 return observed
-            return _with_log(tracker, observed, issue, held.status_set)
-
-
-def read(tracker: Tracker, issue: IssueId) -> Observation | ReadFailure:
-    observed = _observed(tracker, issue)
-    if isinstance(observed, ReadFailure):
-        return observed
-    observation, _ = observed
-    return observation
-
-
-def unlogged(tracker: Tracker, issue: IssueId) -> Entry | ReadFailure | None:
-    observed = _observed(tracker, issue)
-    if isinstance(observed, ReadFailure):
-        return observed
-    _, moved = observed
-    return moved
+            return _with_notes(tracker, observed, issue)
 
 
 def current(

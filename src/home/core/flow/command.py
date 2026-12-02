@@ -6,7 +6,6 @@ lazy from collections.abc import Sequence
 from ordered import FrozenList
 
 from home.core.canvas.root import CanvasKey, CanvasName, canvas_name, issue_key
-from home.core.clock import U64_MAX
 from home.core.flow.change import (
     Edit,
     EditChange,
@@ -30,19 +29,13 @@ from home.core.flow.snapshot import issue_id_named, slashed, untracked
 from home.core.flow.vocabulary import Field, FieldTypeBool, FieldTypeTexts, Flow
 from home.core.issue.model import (
     TITLE,
-    Add,
     Bool,
-    Check,
-    Checklist,
-    ChecklistChange,
+    CommentChange,
     Datum,
     IssueChange,
-    Item,
     Move,
     NewIssue,
-    NoteChange,
     Part,
-    Remove,
     SetField,
     Text,
     Texts,
@@ -76,9 +69,9 @@ USAGE = """usage: home <command>, from anywhere in the home
       with the kind's sections, printing the id its tracker gives it. Give
       the title as one argument.
   home issue move <project> <id> stage|status <to> [--signed-off] [<reason>...]
-      Moves the stage or status, the only way to change either, and logs
-      the move and its reason, marking a move off the stage's usual next
-      ones as unusual. Entering a stage with a sign-off takes --signed-off.
+      Moves the stage or status, the only way to change either, and posts
+      the move and its reason as a comment, marking a move off the stage's
+      usual next ones as unusual. Entering a stage with a sign-off takes --signed-off.
   home issue set <project> <id> <field>=<value>...
       Sets any other field or relation, title, parent and blocked_by among
       them. A list's value is comma-separated: blocked_by=<id>,<id>.
@@ -86,16 +79,11 @@ USAGE = """usage: home <command>, from anywhere in the home
       name or id, and quote the pair: parent="standards 146".
       An issue names a milestone of its project by its title,
       milestone="Beta".
-  home issue note <project> <id> <text>...
-      Appends a note to the log.
+  home issue comment <project> <id> <text>...
+      Posts a plain comment on the issue.
   home issue body <project> <id> <text>...
   home issue body <project> <id> --file <path>
-      Replaces the body, everything above its checklist and notes, with the
-      text or the file's; give a body of several lines or sections by file.
-  home issue checklist <project> <id> add <text>...
-      Adds an item to the checklist.
-  home issue checklist <project> <id> check|uncheck|remove <n>
-      Checks, unchecks or removes the checklist's nth item, from 1.
+      Replaces the body with the text or the file's; give a body of several lines or sections by file.
   home milestone list <project>
       Lists the project's milestones as JSON, by due date and then by
       title, each with its title, due date, state, description and the
@@ -133,7 +121,7 @@ USAGE = """usage: home <command>, from anywhere in the home
 A command names an issue by its project, by name or id, and the ID its
 tracker gave it.
 
-Each write signs and dates the log and is read back against the flow: a
+Each write is read back against the flow: a
 structural problem or a broken error rule refuses it, and anything softer
 is written with a warning.
 """
@@ -489,20 +477,6 @@ def _set_command(
     )
 
 
-def _place(number: str) -> int | None:
-    if not (number.isascii() and number.isdigit()):
-        return None
-    from_one = int(number)
-    return from_one - 1 if 1 <= from_one <= U64_MAX else None
-
-
-def _checklist_change(action: str, index: int) -> ChecklistChange:
-    item = Item(index, None)
-    if action == "remove":
-        return Remove(item)
-    return Check(item, action == "check")
-
-
 def _move_of(part: str, to: str, rest: Sequence[str]) -> Move:
     match rest:
         case ["--signed-off", *reason]:
@@ -517,27 +491,13 @@ def _part_of(part: str) -> Part:
 
 def _change_command(home: Snapshot, words: Sequence[str]) -> Command:
     match words:
-        case ["note", name, word, first, *more]:
-            naming, change = (name, word), NoteChange(" ".join((first, *more)))
+        case ["comment", name, word, first, *more]:
+            naming, change = (
+                (name, word),
+                CommentChange(" ".join((first, *more))),
+            )
         case ["body", name, word, first, *more]:
             naming, change = (name, word), BodyChange(" ".join((first, *more)))
-        case ["checklist", name, word, "add", first, *more]:
-            naming = (name, word)
-            change = Checklist(Add(" ".join((first, *more))))
-        case [
-            "checklist",
-            name,
-            word,
-            "check" | "uncheck" | "remove" as action,
-            number,
-        ]:
-            index = _place(number)
-            if index is None:
-                return CommandWrong(
-                    f"{number} is not an item's number, counted from 1"
-                )
-            naming = (name, word)
-            change = Checklist(_checklist_change(action, index))
         case ["move", name, word, "stage" | "status" as part, to, *rest]:
             naming, change = (name, word), _move_of(part, to, rest)
         case _:

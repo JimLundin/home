@@ -80,8 +80,6 @@ def issue(
         "",
         FrozenList(Section(heading, "") for heading in headings),
         FrozenList(),
-        FrozenList(),
-        FrozenList(),
         "",
     )
 

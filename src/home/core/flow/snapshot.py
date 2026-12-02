@@ -16,7 +16,6 @@ from home.core.flow.graph import (
 from home.core.flow.graph import observed as graph_observed
 from home.core.flow.vocabulary import Flow, Severity
 from home.core.ids import ProjectId, project_id
-from home.core.issue.model import Issue, moved_by_tracker
 from home.core.issue.observation import (
     Deleted,
     Invalid,
@@ -27,6 +26,7 @@ from home.core.issue.observation import (
 from home.core.issue_ids import IssueId
 from home.core.refusal import Refused
 from home.core.tracker import Unread, ids_of
+lazy from home.core.issue.model import Issue
 
 if TYPE_CHECKING:
     from home.core.project import Listing, Project
@@ -80,8 +80,7 @@ def _found(flow: Flow, graph: Graph, record: Observation) -> Observation:
     issue = record.issue()
     if issue is None:
         return replace(record, flow_findings=errors)
-    before = moved_by_tracker(issue)
-    moving = Move(before if before is not None else issue, issue)
+    moving = Move(issue, issue)
     checked = of_issue(flow, graph.issues, issue, moving, subject)
     return replace(record, flow_findings=errors + checked)
 

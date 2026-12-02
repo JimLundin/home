@@ -1,14 +1,13 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import Enum
-from typing import override
-
-from ordered import FrozenList, FrozenOrderedDict
+from typing import TYPE_CHECKING
 
 lazy from home.core.clock import UnixMillis
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue_ids import IssueId, IssueKey
 
-SIGNATURE = "·"
+if TYPE_CHECKING:
+    from ordered import FrozenList, FrozenOrderedDict
 
 ID = "id"
 
@@ -21,8 +20,6 @@ STATUS = "status"
 STAGE = "stage"
 
 ARROW = "→"
-
-TIME_MARK = "T"
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,56 +47,6 @@ class Section:
 
 
 @dataclass(frozen=True, slots=True)
-class NoteEvent:
-    @override
-    def __str__(self) -> str:
-        return "note"
-
-
-@dataclass(frozen=True, slots=True)
-class Stage:
-    before: str
-    to: str
-
-    @override
-    def __str__(self) -> str:
-        return f"stage {self.before}{ARROW}{self.to}"
-
-
-@dataclass(frozen=True, slots=True)
-class Status:
-    before: str
-    to: str
-
-    @override
-    def __str__(self) -> str:
-        return f"status {self.before}{ARROW}{self.to}"
-
-
-type LogEvent = NoteEvent | Stage | Status
-
-
-@dataclass(frozen=True, slots=True)
-class Entry:
-    at: str | None
-    by: str | None
-    event: LogEvent
-    text: str
-
-    @override
-    def __str__(self) -> str:
-        if self.at is not None and self.by is not None:
-            return f"{self.at} {self.by} {self.event}: {self.text}"
-        return self.text
-
-
-@dataclass(frozen=True, slots=True)
-class ChecklistItem:
-    done: bool
-    text: str
-
-
-@dataclass(frozen=True, slots=True)
 class Note:
     id: str
     author: str
@@ -120,8 +67,6 @@ class Issue:
     links: FrozenOrderedDict[str, FrozenList[IssueKey]]
     body: str
     sections: FrozenList[Section]
-    checklist: FrozenList[ChecklistItem]
-    log: FrozenList[Entry]
     notes: FrozenList[Note]
     branch: str
 
@@ -137,31 +82,6 @@ class NewIssue:
 class Part(Enum):
     STAGE = "Stage"
     STATUS = "Status"
-
-
-@dataclass(frozen=True, slots=True)
-class Item:
-    index: int
-    seen: FrozenList[ChecklistItem] | None
-
-
-@dataclass(frozen=True, slots=True)
-class Add:
-    text: str
-
-
-@dataclass(frozen=True, slots=True)
-class Check:
-    item: Item
-    done: bool
-
-
-@dataclass(frozen=True, slots=True)
-class Remove:
-    item: Item
-
-
-type ChecklistChange = Add | Check | Remove
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,7 +104,7 @@ class Title:
 
 
 @dataclass(frozen=True, slots=True)
-class NoteChange:
+class CommentChange:
     text: str
 
 
@@ -193,12 +113,7 @@ class Body:
     text: str
 
 
-@dataclass(frozen=True, slots=True)
-class Checklist:
-    change: ChecklistChange
-
-
-type IssueChange = Move | SetField | Title | NoteChange | Body | Checklist
+type IssueChange = Move | SetField | Title | CommentChange | Body
 
 
 def datum_text(datum: Datum) -> str | None:
@@ -212,56 +127,3 @@ def datum_text(datum: Datum) -> str | None:
 def issue_text(issue: Issue, name: str) -> str | None:
     found = issue.fields.get(name)
     return datum_text(found) if found is not None else None
-
-
-def moved_by_tracker(issue: Issue) -> Issue | None:
-    last = next(reversed(issue.log), None)
-    if last is None:
-        return None
-    match last.event:
-        case Status(before, to) if (
-            last.by is not None
-            and to == issue.status
-            and SIGNATURE not in last.by
-        ):
-            return replace(issue, status=before)
-        case _:
-            return None
-
-
-def _event(words: FrozenList[str]) -> LogEvent | None:
-    match words:
-        case ["note"]:
-            return NoteEvent()
-        case ["stage", change]:
-            before, arrow, after = change.partition(ARROW)
-            return Stage(before, after) if arrow else None
-        case ["status", change]:
-            before, arrow, after = change.partition(ARROW)
-            return Status(before, after) if arrow else None
-        case _:
-            return None
-
-
-def _structured(line: str) -> Entry | None:
-    head, separator, text = line.partition(": ")
-    if not separator:
-        return None
-    at, *rest = head.split(" ")
-    match rest:
-        case [by, *words]:
-            event = _event(FrozenList(words))
-            if event is not None and TIME_MARK in at:
-                return Entry(at, by, event, text)
-            return None
-        case _:
-            return None
-
-
-def entry_of(line: str) -> Entry:
-    structured = _structured(line)
-    return (
-        structured
-        if structured is not None
-        else Entry(None, None, NoteEvent(), line)
-    )

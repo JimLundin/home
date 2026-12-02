@@ -67,8 +67,6 @@ def issue_in(project: ProjectId, status: str) -> Issue:
         "",
         FrozenList(),
         FrozenList(),
-        FrozenList(),
-        FrozenList(),
         "",
     )
 

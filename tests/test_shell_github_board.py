@@ -294,7 +294,7 @@ def _on_boards(items: str) -> str:
 
 def test_the_values_an_issue_holds_come_from_its_item_on_this_board() -> None:
     other = '{"project":{"id":"PVT_other"},"fieldValues":{"nodes":[{"name":"elsewhere","field":{"name":"Stage"}}]}}'
-    ours = '{"project":{"id":"PVT_work"},"fieldValues":{"nodes":[{"name":"Ready","updatedAt":"2026-01-02T03:04:05Z","field":{"name":"Status"}},{"name":"build","field":{"name":"Stage"}},{}]}}'
+    ours = '{"project":{"id":"PVT_work"},"fieldValues":{"nodes":[{"name":"Ready","field":{"name":"Status"}},{"name":"build","field":{"name":"Stage"}},{}]}}'
     items = Items(
         _client({"projectItems": _holding(_on_boards(f"{other},{ours}"))}),
         "PVT_work",
@@ -302,10 +302,7 @@ def test_the_values_an_issue_holds_come_from_its_item_on_this_board() -> None:
     assert board.held_on_board(
         items, FrozenList(("I_1",)), _flow(), PROJECT
     ) == FrozenList((
-        Held(
-            FrozenOrderedDict([("Stage", "build"), ("Status", "ready")]),
-            "2026-01-02T03:04:05Z",
-        ),
+        Held(FrozenOrderedDict([("Stage", "build"), ("Status", "ready")])),
     ))
 
 

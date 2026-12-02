@@ -39,23 +39,18 @@ from home.core.flow.given import (
 from home.core.flow.root import load
 from home.core.flow.snapshot import Snapshot, snapshot_of
 from home.core.flow.vocabulary import Flow
+from home.core.issue.model import Body as BodyChange
 from home.core.issue.model import (
-    Add,
     Bool,
-    Check,
-    Checklist,
-    Item,
+    CommentChange,
     Move,
     NewIssue,
-    NoteChange,
     Part,
-    Remove,
     SetField,
     Text,
     Texts,
     Title,
 )
-from home.core.issue.model import Body as BodyChange
 from home.core.issue_ids import IssueId, IssueKey
 from home.core.refusal import Refused
 from tests.test_flow_snapshot import FLOW_TEXT, FOLDER, TASK, home, inputs
@@ -73,11 +68,9 @@ COMMANDS = (
     "home issue new <project> <kind> <title> [<field>=<value>...]",
     "home issue move <project> <id> stage|status <to> [--signed-off] [<reason>...]",
     "home issue set <project> <id> <field>=<value>...",
-    "home issue note <project> <id> <text>...",
+    "home issue comment <project> <id> <text>...",
     "home issue body <project> <id> <text>...",
     "home issue body <project> <id> --file <path>",
-    "home issue checklist <project> <id> add <text>...",
-    "home issue checklist <project> <id> check|uncheck|remove <n>",
     "home milestone list <project>",
     "home milestone new <project> <title> [due=<YYYY-MM-DD>] [--file <path>]",
     "home milestone show <project> <title>",
@@ -101,7 +94,7 @@ def parsed(line: str, snapshot: Snapshot | None = None) -> Command:
     return command(words(line), snapshot if snapshot is not None else home())
 
 
-def changing(change: Move | NoteChange | BodyChange | Checklist) -> Command:
+def changing(change: Move | CommentChange | BodyChange) -> Command:
     return CommandEdit(EditChange(FOLDER, ISSUE, FrozenList((change,))))
 
 
@@ -136,43 +129,17 @@ def test_the_words_name_a_command() -> None:
     assert parsed(f"issue move home {TASK} status ready") == changing(
         Move(Part.STATUS, "ready", "", signed_off=False)
     )
-    assert parsed(f"issue note home {TASK} it works") == changing(
-        NoteChange("it works")
+    assert parsed(f"issue comment home {TASK} it works") == changing(
+        CommentChange("it works")
     )
-    assert wrong("issue note elsewhere x it works") == (
+    assert wrong("issue comment elsewhere x it works") == (
         "no project is called elsewhere"
     )
     assert parsed(f"issue body home {TASK} Why it matters.") == changing(
         BodyChange("Why it matters.")
     )
-    assert parsed(f"issue checklist home {TASK} add the docs") == changing(
-        Checklist(Add("the docs"))
-    )
-    first = Item(0, None)
-    assert parsed(f"issue checklist home {TASK} check 1") == changing(
-        Checklist(Check(first, done=True))
-    )
-    assert parsed(f"issue checklist home {TASK} uncheck 1") == changing(
-        Checklist(Check(first, done=False))
-    )
-    assert parsed(f"issue checklist home {TASK} remove 1") == changing(
-        Checklist(Remove(first))
-    )
-    assert wrong(f"issue checklist home {TASK} check 0") == (
-        "0 is not an item's number, counted from 1"
-    )
     assert parsed(f"issue set home {TASK}") == CommandUsage()
     assert parsed(f"issue move home {TASK} phase build") == CommandUsage()
-
-
-def test_an_item_number_is_a_plain_count_from_one() -> None:
-    assert parsed(f"issue checklist home {TASK} check 2") == changing(
-        Checklist(Check(Item(1, None), done=True))
-    )
-    for bad in ("x", "-1", "1_0", "", "18446744073709551616"):
-        assert wrong(f"issue checklist home {TASK} check {bad}") == (
-            f"{bad} is not an item's number, counted from 1"
-        )
 
 
 def test_issue_set_names_a_change_for_each_pair() -> None:

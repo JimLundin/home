@@ -13,7 +13,6 @@ from home.core.issue.observation import (
     Unavailable,
     Unreadable,
     Valid,
-    observation,
     observation_invalid,
     observation_mapped,
 )
@@ -24,8 +23,7 @@ PROJECT = ProjectId("7r5n23")
 
 TEXT = (
     "\nPlain words.\n\n## Why\n\nBecause.\n\n## Checklist\n\n"
-    "- [x] done thing\n- [ ] open thing\n\n## Notes\n\n"
-    "- 2024-01-01T00:00:00Z someone note: hello\n"
+    "- [x] done thing\n- [ ] open thing\n"
 )
 
 
@@ -43,8 +41,6 @@ def blank() -> Issue:
         "stale",
         FrozenList(),
         FrozenList(),
-        FrozenList(),
-        FrozenList(),
         "",
     )
 
@@ -60,22 +56,11 @@ def test_a_mapped_observation_takes_its_text_from_the_body() -> None:
     assert issue is not None
     assert issue.body == body.body_text()
     assert issue.sections == body.sections()
-    assert issue.checklist == body.checklist()
-    assert issue.log == FrozenList()
     assert seen.body() == body
     assert seen.locator is None
     assert seen.revision is None
     assert seen.findings == FrozenList()
     assert seen.flow_findings == FrozenList()
-
-
-def test_an_observation_of_a_file_also_reads_the_log_from_the_body() -> None:
-    body = body_of(TEXT)
-    issue = observation(blank(), body).issue()
-    assert issue is not None
-    assert issue.log == body.log()
-    assert len(issue.log) == 1
-    assert len(body.checklist()) == 2
 
 
 def test_a_valid_observation_is_editable_and_names_its_issue() -> None:

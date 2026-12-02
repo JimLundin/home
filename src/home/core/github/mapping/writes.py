@@ -9,9 +9,8 @@ from home.core.flow.change import (
     Change,
     Mutation,
     MutationBody,
-    MutationChecklist,
+    MutationComment,
     MutationMove,
-    MutationNote,
     MutationRelate,
     MutationSet,
     MutationTitle,
@@ -27,19 +26,8 @@ from home.core.github.mapping.milestone import (
     wanted_of,
     wanted_write,
 )
-from home.core.issue.body import Body, body_of, footer
-from home.core.issue.model import (
-    STAGE,
-    Add,
-    Bool,
-    Check,
-    ChecklistChange,
-    Datum,
-    Part,
-    Remove,
-    Text,
-    Texts,
-)
+from home.core.issue.body import Body, body_given, body_of, footer
+from home.core.issue.model import STAGE, Bool, Datum, Part, Text, Texts
 from home.core.issue.native import (
     AddLabel,
     IssueCreate,
@@ -253,27 +241,7 @@ def _text(plan: _Plan, text: str) -> _Plan | Refused:
     held = _body(plan)
     if isinstance(held, Refused):
         return held
-    return replace(plan, human=held.body(text))
-
-
-def _checked(body: Body, change: ChecklistChange) -> Body | None:
-    match change:
-        case Add(text):
-            return body.add_item(text)
-        case Check(item, done):
-            return body.check(item.index, done=done)
-        case Remove(item):
-            return body.remove_item(item.index)
-
-
-def _checklist(plan: _Plan, change: ChecklistChange) -> _Plan | Refused:
-    held = _body(plan)
-    if isinstance(held, Refused):
-        return held
-    changed = _checked(held, change)
-    if changed is None:
-        return Refused("its checklist doesn't read")
-    return replace(plan, human=changed)
+    return replace(plan, human=body_given(text))
 
 
 def _apply(plan: _Plan, mutation: Mutation) -> _Plan | Refused:
@@ -286,9 +254,7 @@ def _apply(plan: _Plan, mutation: Mutation) -> _Plan | Refused:
             return replace(plan, title=text)
         case MutationBody(text):
             return _text(plan, text)
-        case MutationChecklist(change):
-            return _checklist(plan, change)
-        case MutationRelate() | MutationNote():
+        case MutationRelate() | MutationComment():
             return plan
 
 

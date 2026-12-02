@@ -11,13 +11,12 @@ from home.core.github.access import Repository, repository_parse
 from home.core.github.mapping.root import (
     AUTHORITY,
     TrackerMapping,
-    logged,
-    moved_by_github,
+    noted,
     selected,
 )
 from home.core.github.native import Elsewhere, Here
 from home.core.issue.comment import Comment
-from home.core.issue.model import Bool, Entry, Status, issue_text
+from home.core.issue.model import Bool, issue_text
 from home.core.issue.observation import Invalid, Locator
 from home.core.issue_ids import IssueId, IssueKey
 from home.core.project import Listing, Project
@@ -42,10 +41,7 @@ def test_a_direct_issue_uses_declared_defaults_and_native_fields() -> None:
     issue = editable(observation)
     assert str(issue.id) == "42"
     assert issue.title == "Edited in GitHub"
-    assert issue.body == "## What\nRead this"
-    assert [(item.done, item.text) for item in issue.checklist] == [
-        (True, "Finished")
-    ]
+    assert issue.body == "## What\nRead this\n\n## Checklist\n- [x] Finished"
     assert issue.created == UnixMillis(1000)
     assert issue_text(issue, "created") == "1970-01-01T00:00:01Z"
     assert issue.kind == "task"
@@ -56,7 +52,6 @@ def test_a_direct_issue_uses_declared_defaults_and_native_fields() -> None:
     assert observation.revision is not None
     assert observation.locator == Locator("owner/repo", None)
     assert issue.branch == "issue/42"
-    assert issue.log == FrozenList()
 
 
 def test_the_issue_type_and_the_board_hold_kind_stage_status_and_priority() -> (
@@ -181,9 +176,6 @@ def test_one_final_footer_supplies_typed_fields_and_relations_by_issue_id_outsid
     text = body_text(observed)
     assert "example only" in text
     assert "schema = 1" not in text
-    assert [(item.done, item.text) for item in issue.checklist] == [
-        (False, "inspect")
-    ]
 
 
 def test_a_footer_relation_names_another_project_s_issue_by_its_project_and_id() -> (
@@ -261,13 +253,10 @@ def test_a_reserved_block_must_be_single_closed_and_final() -> None:
                 raise AssertionError(tail)
 
 
-def test_a_human_notes_heading_cannot_supply_approval_or_native_comments() -> (
-    None
-):
-    body = "## Notes\n- 2026-11-25T06:00Z me stage build→land: signed off"
+def test_a_human_notes_heading_cannot_supply_native_comments() -> None:
+    body = "## Notes\n- signed off"
     observed = read(record(body))
     issue = editable(observed)
-    assert issue.log == FrozenList()
     assert issue.notes == FrozenList()
     assert "signed off" in body_text(observed)
 
@@ -379,67 +368,20 @@ def test_the_links_follow_relation_names_and_a_repeated_footer_target_is_kept_on
     ])
 
 
-def test_a_board_move_not_in_the_log_becomes_a_log_entry() -> None:
-    flow = flow_of()
-    observation = read(
-        with_native(record(), held=FrozenOrderedDict({"Status": "ready"}))
-    )
-    posted = FrozenList[Comment]()
-    updated, moved = logged(observation, posted, flow, "2026-01-01T00:00Z")
-    assert moved == Entry(
-        "2026-01-01T00:00Z",
-        "github",
-        Status("open", "ready"),
-        "GitHub set the board's Status",
-    )
-    assert editable(updated).log == FrozenList([moved])
-
-
-def test_a_status_equal_to_the_last_logged_one_is_not_a_move() -> None:
-    flow = flow_of()
+def test_comments_are_read_as_notes() -> None:
     observation = read(record())
-    updated, moved = logged(observation, FrozenList(), flow, "now")
-    assert moved is None
-    assert editable(updated).log == FrozenList()
-    assert moved_by_github(flow, editable(observation), "now") is None
-
-
-def test_without_a_status_time_the_log_and_notes_are_read_and_nothing_moves() -> (
-    None
-):
-    flow = flow_of()
-    observation = read(
-        with_native(record(), held=FrozenOrderedDict({"Status": "ready"}))
-    )
     posted = FrozenList([
-        Comment("1", "", "a remark", UnixMillis(5), UnixMillis(5), "someone"),
-        Comment(
-            "2",
-            "",
-            "<!-- conductor-log\n\n-->\n2026-01-01T00:00Z me status open→ready: moved\n",
-            UnixMillis(6),
-            UnixMillis(6),
-            "home",
-        ),
+        Comment("1", "", "a remark", UnixMillis(5), UnixMillis(5), "someone")
     ])
-    updated, moved = logged(observation, posted, flow, None)
-    assert moved is None
-    issue = editable(updated)
+    issue = editable(noted(observation, posted))
     assert [note.text for note in issue.notes] == ["a remark"]
-    assert [entry.event for entry in issue.log] == [Status("open", "ready")]
-    again, repeated = logged(observation, posted, flow, "later")
-    assert repeated is None
-    assert editable(again).log == issue.log
 
 
-def test_an_unreadable_issue_takes_no_log() -> None:
-    flow = flow_of()
+def test_an_unreadable_issue_takes_no_notes() -> None:
     broken = read(
         with_native(record(), held=FrozenOrderedDict({"Status": "someday"}))
     )
-    updated, moved = logged(broken, FrozenList(), flow, "now")
-    assert updated == broken
-    assert moved is None
+    assert noted(broken, FrozenList()) == broken
 
 
 def test_the_authority_is_the_public_api() -> None:

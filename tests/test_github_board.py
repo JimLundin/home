@@ -230,14 +230,13 @@ def test_added_items_come_back_in_request_order_or_not_at_all() -> None:
 def test_held_values_name_the_status_as_the_flow_does() -> None:
     statuses = [Status("in-progress", Role.ACTIVE, Colour.YELLOW)]
     read = [
-        FieldValue("In progress", "2026-01-02", FieldName(STATUS)),
-        FieldValue("high", None, FieldName(PRIORITY)),
-        FieldValue(None, "ignored", FieldName(STAGE)),
-        FieldValue("lost", None, None),
+        FieldValue("In progress", FieldName(STATUS)),
+        FieldValue("high", FieldName(PRIORITY)),
+        FieldValue(None, FieldName(STAGE)),
+        FieldValue("lost", None),
     ]
     assert held(statuses, read) == Held(
-        FrozenOrderedDict({PRIORITY: "high", STATUS: "in-progress"}),
-        "2026-01-02",
+        FrozenOrderedDict({PRIORITY: "high", STATUS: "in-progress"})
     )
     assert held(statuses, []) == Held()
 

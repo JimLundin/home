@@ -6,9 +6,7 @@ from ordered import FrozenList
 
 from home.core.issue.model import (
     Bool,
-    ChecklistChange,
     Datum,
-    Entry,
     IssueChange,
     NewIssue,
     Part,
@@ -79,13 +77,8 @@ class MutationBody:
 
 
 @dataclass(frozen=True, slots=True)
-class MutationChecklist:
-    change: ChecklistChange
-
-
-@dataclass(frozen=True, slots=True)
-class MutationNote:
-    entry: Entry
+class MutationComment:
+    text: str
 
 
 type Mutation = (
@@ -94,8 +87,7 @@ type Mutation = (
     | MutationTitle
     | MutationMove
     | MutationBody
-    | MutationChecklist
-    | MutationNote
+    | MutationComment
 )
 
 

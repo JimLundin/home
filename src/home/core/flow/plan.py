@@ -14,15 +14,13 @@ from home.core.flow.change import (
     EditNew,
     Mutation,
     MutationBody,
-    MutationChecklist,
+    MutationComment,
     MutationMove,
-    MutationNote,
     MutationRelate,
     MutationSet,
     MutationTitle,
     Planned,
     normalized,
-    said,
     stamp,
 )
 from home.core.flow.eval import Move as Moving
@@ -30,33 +28,23 @@ from home.core.flow.findings import of_issue
 from home.core.flow.graph import branch_of
 from home.core.flow.snapshot import Snapshot, issue_id_named, named, subject
 from home.core.flow.vocabulary import FieldRole, Flow, Relation, Role, Severity
-from home.core.issue.body import Body, body_new
+from home.core.issue.body import Body, body_given, body_new
 from home.core.issue.model import (
+    ARROW,
     ID,
     KIND,
     STAGE,
     STATUS,
     TITLE,
-    Add,
     Bool,
-    Check,
-    Checklist,
-    ChecklistChange,
+    CommentChange,
     Datum,
-    Entry,
     Issue,
     IssueChange,
-    Item,
-    LogEvent,
     Move,
     NewIssue,
-    NoteChange,
-    NoteEvent,
     Part,
-    Remove,
     SetField,
-    Stage,
-    Status,
     Text,
     Texts,
     Title,
@@ -76,13 +64,9 @@ NO_STAGE = "none"
 
 
 @dataclass(frozen=True, slots=True)
-class _Signer:
+class _Clock:
     now: UnixMillis
     at: str
-    by: str
-
-    def entry(self, event: LogEvent, text: str) -> Entry:
-        return Entry(self.at, self.by, event, text)
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,7 +75,6 @@ class _Working:
     issue: Issue
     body: Body
     mutations: FrozenList[Mutation]
-    set_pairs: FrozenList[str]
 
 
 def _by_name[T](entries: Mapping[str, T]) -> FrozenOrderedDict[str, T]:
@@ -212,9 +195,7 @@ def _branched(flow: Flow, issue: Issue) -> Issue:
     return replace(issue, branch=branch_of(issue.id, text))
 
 
-def _blank(
-    identity: IssueId, flow: Flow, new: NewIssue, sign: _Signer
-) -> Issue:
+def _blank(identity: IssueId, flow: Flow, new: NewIssue, sign: _Clock) -> Issue:
     status = flow.holding(new.project, Role.IDLE)
     return Issue(
         identity,
@@ -227,8 +208,6 @@ def _blank(
         FrozenOrderedDict(),
         FrozenOrderedDict(),
         "",
-        FrozenList(),
-        FrozenList(),
         FrozenList(),
         FrozenList(),
         branch_of(identity, None),
@@ -246,7 +225,7 @@ def _entered(
 
 
 def _given(
-    home: Snapshot, flow: Flow, issue: Issue, new: NewIssue, sign: _Signer
+    home: Snapshot, flow: Flow, issue: Issue, new: NewIssue, sign: _Clock
 ) -> tuple[Issue, FrozenList[Mutation]] | Refused:
     created = flow.field_with(new.kind, FieldRole.CREATED)
     taken = [ID, TITLE, KIND, STATUS]
@@ -270,7 +249,7 @@ def _given(
 
 
 def _opened(
-    home: Snapshot, flow: Flow, identity: IssueId, sign: _Signer, new: NewIssue
+    home: Snapshot, flow: Flow, identity: IssueId, sign: _Clock, new: NewIssue
 ) -> Change | Refused:
     if all(known.key != new.project for known in home.listing.projects):
         return Refused(f"no project is called {new.project}")
@@ -285,13 +264,10 @@ def _opened(
     if isinstance(given, Refused):
         return given
     issue, mutations = given
-    entry = sign.entry(NoteEvent(), "opened.")
-    body = body_new(declared.sections, entry)
-    opened = replace(_branched(flow, issue), log=FrozenList((entry,)))
     return Change(
-        observation_mapped(opened, body),
+        observation_mapped(_branched(flow, issue), body_new(declared.sections)),
         created=True,
-        mutations=FrozenList((*mutations, MutationNote(entry))),
+        mutations=mutations,
     )
 
 
@@ -344,9 +320,7 @@ def _reason(move: Move) -> str:
             return f"signed off: {reason}"
 
 
-def _shifted(
-    flow: Flow, current: Issue, move: Move
-) -> tuple[LogEvent, str] | Refused:
+def _shifted(flow: Flow, current: Issue, move: Move) -> str | Refused:
     known = _origin(flow, current, move)
     if isinstance(known, Refused):
         return known
@@ -355,82 +329,43 @@ def _shifted(
     if refused is not None:
         return refused
     before = origin if origin is not None else NO_STAGE
-    event = (
-        Stage(before, move.to)
-        if move.part is Part.STAGE
-        else Status(before, move.to)
-    )
     unusual = "" if usual else " (unusual move)"
-    return event, f"{_reason(move)}{unusual}"
+    reason = _reason(move)
+    said = f": {reason}{unusual}" if reason or unusual else ""
+    return f"{move.part.value.lower()} {before}{ARROW}{move.to}{said}"
 
 
 def _moved(
-    flow: Flow, current: Issue, work: _Working, move: Move, sign: _Signer
+    flow: Flow, current: Issue, work: _Working, move: Move
 ) -> _Working | Refused:
     shifted = _shifted(flow, current, move)
     if isinstance(shifted, Refused):
         return shifted
-    event, text = shifted
     issue = (
         replace(work.issue, stage=move.to)
         if move.part is Part.STAGE
         else replace(work.issue, status=move.to)
     )
-    entry = sign.entry(event, text)
     return replace(
         work,
         issue=issue,
-        body=work.body.log_entry(entry),
         mutations=FrozenList((
             *work.mutations,
             MutationMove(move.part, move.to),
-            MutationNote(entry),
+            MutationComment(shifted),
         )),
     )
-
-
-def _picked(issue: Issue, item: Item) -> int | Refused:
-    if item.seen is not None and item.seen != issue.checklist:
-        return Refused("the checklist changed; select the item again")
-    if item.index < len(issue.checklist):
-        return item.index
-    return Refused(f"the checklist has no item {item.index + 1}")
-
-
-def _listed(
-    issue: Issue, body: Body, change: ChecklistChange
-) -> Body | Refused:
-    unread = Refused("its checklist doesn't read")
-    match change:
-        case Add(text):
-            kept = _needs(text, "a checklist item needs text")
-            return kept if isinstance(kept, Refused) else body.add_item(kept)
-        case Check(item, done):
-            index = _picked(issue, item)
-            if isinstance(index, Refused):
-                return index
-            checked = body.check(index, done=done)
-            return checked if checked is not None else unread
-        case Remove(item):
-            index = _picked(issue, item)
-            if isinstance(index, Refused):
-                return index
-            removed = body.remove_item(index)
-            return removed if removed is not None else unread
 
 
 def _with_mutation(work: _Working, mutation: Mutation) -> _Working:
     return replace(work, mutations=FrozenList((*work.mutations, mutation)))
 
 
-def _noted(work: _Working, sign: _Signer, text: str) -> _Working | Refused:
-    kept = _needs(text, "a note needs text")
+def _commented(work: _Working, text: str) -> _Working | Refused:
+    kept = _needs(text, "a comment needs text")
     if isinstance(kept, Refused):
         return kept
-    entry = sign.entry(NoteEvent(), kept)
-    return _with_mutation(
-        replace(work, body=work.body.log_entry(entry)), MutationNote(entry)
-    )
+    return _with_mutation(work, MutationComment(kept))
 
 
 def _set_field(
@@ -439,11 +374,8 @@ def _set_field(
     issue = _setting(home, flow, work.issue, change.field, change.value)
     if isinstance(issue, Refused):
         return issue
-    pair = f"{change.field}={said(change.value)}"
     return _with_mutation(
-        replace(
-            work, issue=issue, set_pairs=FrozenList((*work.set_pairs, pair))
-        ),
+        replace(work, issue=issue),
         _kept(flow, issue, change.field, change.value),
     )
 
@@ -453,11 +385,7 @@ def _retitled(work: _Working, text: str) -> _Working | Refused:
     if isinstance(kept, Refused):
         return kept
     return _with_mutation(
-        replace(
-            work,
-            issue=replace(work.issue, title=kept),
-            set_pairs=FrozenList((*work.set_pairs, f"{TITLE}={kept}")),
-        ),
+        replace(work, issue=replace(work.issue, title=kept)),
         MutationTitle(kept),
     )
 
@@ -465,41 +393,24 @@ def _retitled(work: _Working, text: str) -> _Working | Refused:
 def _described(work: _Working, text: str) -> _Working:
     trimmed = text.strip()
     return _with_mutation(
-        replace(work, body=work.body.body(trimmed)), MutationBody(trimmed)
-    )
-
-
-def _listing(
-    current: Issue, work: _Working, change: Checklist
-) -> _Working | Refused:
-    body = _listed(current, work.body, change.change)
-    if isinstance(body, Refused):
-        return body
-    return _with_mutation(
-        replace(work, body=body), MutationChecklist(change.change)
+        replace(work, body=body_given(trimmed)), MutationBody(trimmed)
     )
 
 
 def _applied(
-    home: Snapshot,
-    flow: Flow,
-    work: _Working,
-    change: IssueChange,
-    sign: _Signer,
+    home: Snapshot, flow: Flow, work: _Working, change: IssueChange
 ) -> _Working | Refused:
     match change:
         case Move():
-            return _moved(flow, work.current, work, change, sign)
+            return _moved(flow, work.current, work, change)
         case SetField():
             return _set_field(home, flow, work, change)
         case Title(text):
             return _retitled(work, text)
-        case NoteChange(text):
-            return _noted(work, sign, text)
+        case CommentChange(text):
+            return _commented(work, text)
         case BodyChange(text):
             return _described(work, text)
-        case Checklist():
-            return _listing(work.current, work, change)
 
 
 def _changed(
@@ -507,29 +418,18 @@ def _changed(
     flow: Flow,
     observation: Observation,
     changes: FrozenList[IssueChange],
-    sign: _Signer,
 ) -> Change | Refused:
     editable = observation.editable()
     if isinstance(editable, Refused):
         return editable
     current, original = editable
-    work = _Working(current, current, original, FrozenList(), FrozenList())
+    work = _Working(current, current, original, FrozenList())
     for change in changes:
-        applied = _applied(home, flow, work, change, sign)
+        applied = _applied(home, flow, work, change)
         if isinstance(applied, Refused):
             return applied
         work = applied
-    if work.set_pairs:
-        entry = sign.entry(NoteEvent(), f"set {', '.join(work.set_pairs)}.")
-        work = _with_mutation(
-            replace(work, body=work.body.log_entry(entry)), MutationNote(entry)
-        )
-    notes = FrozenList(
-        mutation.entry
-        for mutation in work.mutations
-        if isinstance(mutation, MutationNote)
-    )
-    issue = replace(_branched(flow, work.issue), log=work.issue.log + notes)
+    issue = _branched(flow, work.issue)
     updated = observation_mapped(issue, work.body)
     return Change(
         replace(observation, state=updated.state),
@@ -566,11 +466,7 @@ def _finished(
 
 
 def _amended(
-    home: Snapshot,
-    flow: Flow,
-    edit: EditChange,
-    observed: Observation | None,
-    sign: _Signer,
+    home: Snapshot, flow: Flow, edit: EditChange, observed: Observation | None
 ) -> Change | Refused:
     if observed is None:
         return Refused(f"no issue {edit.id} in {named(home, edit.project)}")
@@ -580,7 +476,7 @@ def _amended(
                 f"{edit.id} doesn't read as the flow declares: {reason}"
             )
         case _:
-            return _changed(home, flow, observed, edit.changes, sign)
+            return _changed(home, flow, observed, edit.changes)
 
 
 def _drafted(
@@ -588,13 +484,13 @@ def _drafted(
     flow: Flow,
     edit: Edit,
     observed: Observation | None,
-    sign: _Signer,
+    sign: _Clock,
 ) -> Change | Refused:
     match edit:
         case EditNew(issue):
             return _opened(home, flow, DRAFT, sign, issue)
         case EditChange():
-            return _amended(home, flow, edit, observed, sign)
+            return _amended(home, flow, edit, observed)
 
 
 def plan(
@@ -603,7 +499,7 @@ def plan(
     flow = home.flow
     if isinstance(flow, Refused):
         return flow
-    sign = _Signer(context.now, stamp(secs(context.now)), context.by)
+    sign = _Clock(context.now, stamp(secs(context.now)))
     change = _drafted(home, flow, edit, observed, sign)
     if isinstance(change, Refused):
         return change

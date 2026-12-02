@@ -75,8 +75,6 @@ def issue(name: str, kind: str, status: str) -> Issue:
         "",
         FrozenList(),
         FrozenList(),
-        FrozenList(),
-        FrozenList(),
         "",
     )
 

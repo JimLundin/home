@@ -5,7 +5,6 @@ from ordered import FrozenList
 
 from home.core.github.access import AccessError, Repositories, Repository
 from home.core.github.mapping.read import Reading
-from home.core.issue.model import Status
 from home.core.issue.observation import Deleted, Invalid, Observation
 from home.core.issue.tracking import ReadFailure
 from home.core.issue_ids import IssueId, said_from
@@ -85,17 +84,6 @@ def _one(body: object, **headers: str) -> Response:
 def _off_board(count: int = 1) -> Response:
     nodes = tuple({"projectItems": {"nodes": ()}} for _ in range(count))
     return reply(200, json.dumps({"data": {"nodes": nodes}}))
-
-
-def _moved_to(status: str) -> Response:
-    field_value = {
-        "name": status,
-        "updatedAt": "2026-11-01T10:00:00Z",
-        "field": {"name": "Status"},
-    }
-    item = {"project": {"id": BOARD}, "fieldValues": {"nodes": [field_value]}}
-    node = {"projectItems": {"nodes": [item]}}
-    return reply(200, json.dumps({"data": {"nodes": [node]}}))
 
 
 def _moved(location: str) -> Response:
@@ -370,22 +358,3 @@ def test_current_returns_the_record_beside_its_observation() -> None:
     assert all(
         not sent.route.endswith("/comments") for sent in transport.requests
     )
-
-
-def test_a_status_moved_on_the_board_is_the_unlogged_entry() -> None:
-    tracker, _ = _tracker({
-        NUMBER: [_one(_issue(7, 901)), _one(_issue(7, 901))],
-        GRAPHQL: [_moved_to("ready"), _off_board()],
-        COMMENTS: [_ok(), _ok()],
-    })
-    moved = issues.unlogged(tracker, IssueId("7"))
-    assert moved is not None
-    assert not isinstance(moved, ReadFailure)
-    assert isinstance(moved.event, Status)
-    assert issues.unlogged(tracker, IssueId("7")) is None
-
-
-def test_a_deleted_issue_has_no_unlogged_entry() -> None:
-    tracker, _ = _tracker({NUMBER: [reply(410, "{}")]})
-    assert issues.unlogged(tracker, IssueId("7")) is None
-    assert issues.unlogged(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE

@@ -17,7 +17,7 @@ from home.core.flow.snapshot import (
 from home.core.flow.vocabulary import Flow
 from home.core.ids import ProjectId
 from home.core.issue.body import body_of
-from home.core.issue.model import Entry, Issue, Status
+from home.core.issue.model import Issue
 from home.core.issue.observation import (
     Deleted,
     Invalid,
@@ -61,8 +61,6 @@ def task(status: str) -> Issue:
         FrozenOrderedDict(),
         FrozenOrderedDict(),
         "",
-        FrozenList(),
-        FrozenList(),
         FrozenList(),
         FrozenList(),
         "",
@@ -183,32 +181,6 @@ def test_flow_invalid_values_and_findings_remain_with_the_observation() -> None:
     assert seen is not None
     assert isinstance(seen.state, Invalid)
     assert seen.state.record.title == "Write it"
-
-
-def with_tracker_move(by: str) -> Snapshot:
-    moved = replace(
-        task("active"),
-        log=FrozenList((
-            Entry(
-                "2026-11-03T08:00:00Z", by, Status("review", "active"), "moved"
-            ),
-        )),
-    )
-    return home().with_(Observation(Valid(moved, body_of(""))))
-
-
-def test_a_move_the_tracker_made_is_checked_against_the_rules_like_any_other_move() -> (
-    None
-):
-    starts = "Work starts once everything blocking it is built"
-    assert any(
-        message.startswith(starts)
-        for message in messages(with_tracker_move("github"))
-    )
-    assert not any(
-        message.startswith(starts)
-        for message in messages(with_tracker_move("laptop·cli"))
-    )
 
 
 def test_a_cataloged_project_replaces_its_records_and_holds_when_partial() -> (

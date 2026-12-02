@@ -7,9 +7,8 @@ from home.core.flow.change import (
     Change,
     Mutation,
     MutationBody,
-    MutationChecklist,
+    MutationComment,
     MutationMove,
-    MutationNote,
     MutationRelate,
     MutationSet,
     MutationTitle,
@@ -17,20 +16,7 @@ from home.core.flow.change import (
 from home.core.github.mapping.writes import opening, settling, writes
 from home.core.ids import ProjectId
 from home.core.issue.body import body_new
-from home.core.issue.model import (
-    Add,
-    Bool,
-    Check,
-    Datum,
-    Entry,
-    Issue,
-    Item,
-    NoteEvent,
-    Part,
-    Remove,
-    Text,
-    Texts,
-)
+from home.core.issue.model import Bool, Datum, Issue, Part, Text, Texts
 from home.core.issue.native import (
     AddLabel,
     Board,
@@ -70,13 +56,8 @@ def boarded(**held: str) -> NativeIssue:
     )
 
 
-def logged() -> MutationNote:
-    return MutationNote(Entry(None, None, NoteEvent(), "moved"))
-
-
-def body_written(result: FrozenList[IssueWrite] | Refused) -> str:
-    assert isinstance(result, FrozenList)
-    return "".join(write.to for write in result if isinstance(write, Body))
+def logged() -> MutationComment:
+    return MutationComment("moved")
 
 
 def test_a_stage_move_sets_the_board_s_stage_and_touches_nothing_else() -> None:
@@ -243,29 +224,6 @@ def test_a_milestone_is_set_by_title_and_cleared_by_blank() -> None:
     )
 
 
-def test_a_checklist_change_edits_the_body() -> None:
-    native = record().native
-    assert "- [ ] More" in body_written(
-        planned(native, MutationChecklist(Add("More")))
-    )
-    assert "- [ ] Finished" in body_written(
-        planned(native, MutationChecklist(Check(Item(0, None), done=False)))
-    )
-    assert "Finished" not in body_written(
-        planned(native, MutationChecklist(Remove(Item(0, None))))
-    )
-
-
-def test_an_unknown_checklist_item_is_refused() -> None:
-    native = record().native
-    assert refused(native, MutationChecklist(Remove(Item(5, None)))) == (
-        "its checklist doesn't read"
-    )
-    assert refused(native, MutationChecklist(Remove(Item(-1, None)))) == (
-        "its checklist doesn't read"
-    )
-
-
 def test_an_unreadable_footer_refuses_a_body_edit() -> None:
     native = replace(
         record().native, body="Words\n\n```project-data\nschema =\n```\n"
@@ -294,9 +252,6 @@ def test_a_footer_entry_that_is_not_a_table_is_refused() -> None:
 def to_open(
     *mutations: Mutation, kind: str = "spec", stage: str | None = "shape"
 ) -> Change:
-    opened = Entry(
-        "2026-11-28T10:00:00Z", "devbox·claude", NoteEvent(), "opened."
-    )
     issue = Issue(
         id=IssueId("7"),
         project=ProjectId("000001"),
@@ -309,15 +264,13 @@ def to_open(
         links=FrozenOrderedDict(),
         body="",
         sections=FrozenList(),
-        checklist=FrozenList(),
-        log=FrozenList(),
         notes=FrozenList(),
         branch="",
     )
     return Change(
-        observation_mapped(issue, body_new(FrozenList(["Problem"]), opened)),
+        observation_mapped(issue, body_new(FrozenList(["Problem"]))),
         created=True,
-        mutations=FrozenList((*mutations, MutationNote(opened))),
+        mutations=FrozenList(mutations),
     )
 
 

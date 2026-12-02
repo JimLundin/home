@@ -9,8 +9,8 @@ from home.core.flow.change import (
     Edit,
     EditChange,
     EditNew,
+    MutationComment,
     MutationMove,
-    MutationNote,
     MutationRelate,
     MutationSet,
     Planned,
@@ -21,31 +21,25 @@ from home.core.flow.snapshot import Inputs, Snapshot, snapshot_of
 from home.core.flow.vocabulary import Flow
 from home.core.ids import ProjectId
 from home.core.issue.body import body_of
+from home.core.issue.model import Body as BodyChange
 from home.core.issue.model import (
-    Add,
-    Check,
-    Checklist,
-    ChecklistItem,
+    CommentChange,
     Datum,
     Issue,
     IssueChange,
-    Item,
     Move,
     NewIssue,
-    NoteChange,
     Part,
-    Remove,
     SetField,
     Text,
     Texts,
     Title,
 )
-from home.core.issue.model import Body as BodyChange
 from home.core.issue.observation import (
     Invalid,
     Observation,
     Unreadable,
-    observation,
+    observation_mapped,
 )
 from home.core.issue_ids import IssueId, IssueKey
 from home.core.project import listed
@@ -78,9 +72,9 @@ BY = "laptop·claude"
 
 STAMP = "2026-11-22T12:00:00Z"
 
-SPEC_BODY = "\n## Problem\n\n## Intended design\n\n## Acceptance\n\n## Notes\n\n- 2026-11-21T19:53:48Z laptop·claude note: written.\n"
+SPEC_BODY = "\n## Problem\n\n## Intended design\n\n## Acceptance\n"
 
-TASK_BODY = "\n## What\n\n## Notes\n\n- 2026-11-21T20:41:27Z laptop·claude note: sliced.\n"
+TASK_BODY = "\n## What\n"
 
 CONTEXT = Context(NOW, BY)
 
@@ -105,15 +99,13 @@ def blank(identity: IssueId, kind: str, title: str, stage: str | None) -> Issue:
         "",
         FrozenList(),
         FrozenList(),
-        FrozenList(),
-        FrozenList(),
         "",
     )
 
 
 def spec_observed(stage: str = "spec") -> Observation:
     issue = blank(SPEC, "spec", "The flow", stage)
-    return observation(issue, body_of(SPEC_BODY))
+    return observation_mapped(issue, body_of(SPEC_BODY))
 
 
 def task_observed(text: str = TASK_BODY) -> Observation:
@@ -123,7 +115,7 @@ def task_observed(text: str = TASK_BODY) -> Observation:
             "parent": FrozenList((IssueKey(FOLDER, SPEC),))
         }),
     )
-    return observation(issue, body_of(text))
+    return observation_mapped(issue, body_of(text))
 
 
 def home(stage: str = "spec", text: str = TASK_BODY) -> Snapshot:
@@ -184,7 +176,7 @@ def issue_of(result: Planned) -> Issue:
     return issue
 
 
-def test_a_new_issue_gets_its_sections_and_a_log_that_check_accepts() -> None:
+def test_a_new_issue_gets_its_sections_that_check_accepts() -> None:
     result = accepted(
         new(
             "task",
@@ -209,14 +201,11 @@ def test_a_new_issue_gets_its_sections_and_a_log_that_check_accepts() -> None:
     assert issue.links.get("blocked_by") == FrozenList((
         IssueKey(FOLDER, TASK),
     ))
-    assert body_text(result) == (
-        f"\n## What\n\n## Acceptance\n\n## Notes\n\n- {STAMP} {BY} note: opened.\n"
-    )
+    assert body_text(result) == "\n## What\n\n## Acceptance\n\n"
     assert [type(mutation) for mutation in result.change.mutations] == [
         MutationRelate,
         MutationRelate,
         MutationSet,
-        MutationNote,
     ]
 
 
@@ -255,7 +244,7 @@ def test_a_structural_problem_refuses_the_write() -> None:
             flow(),
             listed(FLOW_TEXT + PROJECTS),
             FrozenList((
-                observation(
+                observation_mapped(
                     replace(
                         blank(SPEC, "spec", "The flow", "spec"),
                         links=FrozenOrderedDict({
@@ -303,7 +292,7 @@ def test_a_link_to_another_project_names_the_slash_form() -> None:
 
 
 def test_a_blocker_in_another_project_is_linked_by_its_project_and_id() -> None:
-    abroad = observation(
+    abroad = observation_mapped(
         replace(blank(IssueId("5"), "task", "Elsewhere", None), project=OTHER),
         body_of(TASK_BODY),
     )
@@ -325,12 +314,10 @@ def test_a_blocker_in_another_project_is_linked_by_its_project_and_id() -> None:
 
 
 def test_a_missing_section_is_written_with_a_warning() -> None:
-    result = accepted(changing(TASK, NoteChange("checked")))
+    result = accepted(changing(TASK, CommentChange("checked")))
     assert result.subject == f"home {TASK}"
     assert result.warnings == FrozenList(('lacks the section "Acceptance"',))
-    assert body_text(result).endswith(
-        f"- 2026-11-21T20:41:27Z {BY} note: sliced.\n- {STAMP} {BY} note: checked\n"
-    )
+    assert result.change.mutations == FrozenList((MutationComment("checked"),))
 
 
 def test_a_move_logs_where_from_and_why_and_marks_an_unusual_one() -> None:
@@ -340,8 +327,8 @@ def test_a_move_logs_where_from_and_why_and_marks_an_unusual_one() -> None:
         )
     )
     assert issue_of(usual).stage == "slice"
-    assert body_text(usual).endswith(
-        f"- {STAMP} {BY} stage spec→slice: signed off: by the owner\n"
+    assert MutationComment("stage spec→slice: signed off: by the owner") in (
+        usual.change.mutations
     )
     assert MutationMove(Part.STAGE, "slice") in usual.change.mutations
     unusual = accepted(
@@ -349,18 +336,23 @@ def test_a_move_logs_where_from_and_why_and_marks_an_unusual_one() -> None:
             SPEC, Move(Part.STAGE, "land", "skipping ahead", signed_off=True)
         )
     )
-    assert body_text(unusual).endswith(
-        "stage spec→land: signed off: skipping ahead (unusual move)\n"
+    assert (
+        MutationComment(
+            "stage spec→land: signed off: skipping ahead (unusual move)"
+        )
+        in unusual.change.mutations
     )
     status = accepted(
         changing(TASK, Move(Part.STATUS, "ready", "", signed_off=False))
     )
     assert issue_of(status).status == "ready"
-    assert body_text(status).endswith("status open→ready: \n")
+    assert MutationComment("status open→ready") in status.change.mutations
     signed_blank = accepted(
         changing(SPEC, Move(Part.STAGE, "slice", "", signed_off=True))
     )
-    assert body_text(signed_blank).endswith("stage spec→slice: signed off\n")
+    assert MutationComment("stage spec→slice: signed off") in (
+        signed_blank.change.mutations
+    )
 
 
 def test_a_move_to_an_unknown_status_or_stage_says_what_is_known() -> None:
@@ -391,7 +383,10 @@ def test_a_spec_enters_a_sign_off_stage_only_signed_off() -> None:
             changing(SPEC, Move(Part.STAGE, target, "", signed_off=True)),
             snapshot,
         )
-        assert f"stage {origin}→{target}: signed off" in body_text(signed)
+        assert (
+            MutationComment(f"stage {origin}→{target}: signed off")
+            in signed.change.mutations
+        )
     for origin in ("review", "land"):
         rework = accepted(
             changing(SPEC, Move(Part.STAGE, "build", "", signed_off=False)),
@@ -425,7 +420,7 @@ def test_an_issue_s_own_words_are_refused_as_fields_in_the_flow_s_terms() -> (
     ]
 
 
-def test_a_title_is_retitled_and_set_fields_are_logged_together() -> None:
+def test_a_title_is_retitled_and_fields_are_set_together() -> None:
     result = accepted(
         changing(
             TASK, Title(" Write-it-well "), SetField("priority", Text("high"))
@@ -434,90 +429,13 @@ def test_a_title_is_retitled_and_set_fields_are_logged_together() -> None:
     issue = issue_of(result)
     assert issue.title == "Write-it-well"
     assert issue.fields.get("priority") == Text("high")
-    assert body_text(result).endswith(
-        f"- {STAMP} {BY} note: set title=Write-it-well, priority=high.\n"
-    )
     assert refusal(changing(TASK, Title(" "))) == "an issue needs a title"
-    assert refusal(changing(TASK, NoteChange(" "))) == "a note needs text"
+    assert refusal(changing(TASK, CommentChange(" "))) == "a comment needs text"
 
 
-def test_a_note_of_several_lines_is_indented_under_its_first() -> None:
-    result = accepted(changing(TASK, NoteChange("first\nsecond")))
-    assert body_text(result).endswith(f"- {STAMP} {BY} note: first\n  second\n")
-
-
-def test_a_body_is_replaced_and_a_checklist_item_added_checked_and_removed() -> (
-    None
-):
+def test_a_body_is_replaced() -> None:
     described = accepted(changing(TASK, BodyChange("Wire it up.")))
-    assert body_text(described).startswith("\nWire it up.\n\n## Notes\n")
-    add_docs = accepted(changing(TASK, Checklist(Add("the docs"))))
-    assert issue_of(add_docs).checklist == FrozenList((
-        ChecklistItem(done=False, text="the docs"),
-    ))
-    listed_task = home(
-        text=TASK_BODY.replace(
-            "## Notes",
-            "## Checklist\n- [ ] the docs\n- [ ] the tests\n\n## Notes",
-        )
-    )
-    checked = accepted(
-        changing(TASK, Checklist(Check(Item(1, None), done=True))), listed_task
-    )
-    assert (
-        "## Checklist\n- [ ] the docs\n- [x] the tests\n\n## Notes"
-        in body_text(checked)
-    )
-    removed = accepted(
-        changing(TASK, Checklist(Remove(Item(0, None)))), listed_task
-    )
-    assert issue_of(removed).checklist == FrozenList((
-        ChecklistItem(done=False, text="the tests"),
-    ))
-    assert (
-        refusal(changing(TASK, Checklist(Check(Item(2, None), done=True))))
-        == "the checklist has no item 3"
-    )
-    assert (
-        refusal(changing(TASK, Checklist(Add(" "))))
-        == "a checklist item needs text"
-    )
-
-
-def test_a_checklist_edit_changes_the_item_the_graph_read_at_its_place() -> (
-    None
-):
-    text = TASK_BODY.replace(
-        "## What\n\n",
-        "## What\n\n```\n## Checklist\n- [ ] an example\n```\n\n##  Checklist \n- [ ] first\n~~~\n- [ ] fenced\n~~~\n- [ ] second\n\n",
-    )
-    snapshot = home(text=text)
-    checked = accepted(
-        changing(TASK, Checklist(Check(Item(1, None), done=True))), snapshot
-    )
-    assert issue_of(checked).checklist == FrozenList((
-        ChecklistItem(done=False, text="first"),
-        ChecklistItem(done=True, text="second"),
-    ))
-    assert "~~~\n- [ ] fenced\n~~~\n- [x] second\n" in body_text(checked)
-    removed = accepted(
-        changing(TASK, Checklist(Remove(Item(0, None)))), snapshot
-    )
-    assert issue_of(removed).checklist == FrozenList((
-        ChecklistItem(done=False, text="second"),
-    ))
-
-
-def test_a_checklist_item_picked_from_a_stale_list_is_refused() -> None:
-    stale = Item(0, FrozenList((ChecklistItem(done=False, text="gone"),)))
-    assert (
-        refusal(changing(TASK, Checklist(Check(stale, done=True))))
-        == "the checklist changed; select the item again"
-    )
-    assert (
-        refusal(changing(TASK, Checklist(Remove(Item(0, None)))))
-        == "the checklist has no item 1"
-    )
+    assert body_text(described) == "\nWire it up.\n"
 
 
 def test_a_new_issue_writes_when_it_opened_in_its_created_field_whatever_it_is_called() -> (
@@ -544,7 +462,9 @@ def test_an_edit_to_an_issue_that_doesn_t_read_says_what_is_wrong_with_it() -> (
     broken = Observation(
         Invalid(Unreadable(TASK, FOLDER, None, None, None, "title: is missing"))
     )
-    result = plan(home(), changing(TASK, NoteChange("hello")), broken, CONTEXT)
+    result = plan(
+        home(), changing(TASK, CommentChange("hello")), broken, CONTEXT
+    )
     assert result == Refused(
         f"{TASK} doesn't read as the flow declares: title: is missing"
     )
@@ -552,7 +472,7 @@ def test_an_edit_to_an_issue_that_doesn_t_read_says_what_is_wrong_with_it() -> (
 
 def test_an_edit_to_a_missing_issue_names_the_project() -> None:
     assert (
-        refusal(changing(IssueId("21"), NoteChange("x")))
+        refusal(changing(IssueId("21"), CommentChange("x")))
         == "no issue 21 in home"
     )
 

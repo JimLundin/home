@@ -13,8 +13,6 @@ from home.core.refusal import Refused
 
 STATUS = "Status"
 
-ACTOR = "github"
-
 AUTO_ADD = "Auto-add to project"
 
 ITEM_REOPENED = "Item reopened"
@@ -78,7 +76,6 @@ class FieldName:
 @dataclass(frozen=True, slots=True)
 class FieldValue:
     name: str | None
-    updated: str | None
     field: FieldName | None
 
 
@@ -87,7 +84,6 @@ class Held:
     values: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict[str, str]
     )
-    status_set: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,24 +306,12 @@ def _read(statuses: Sequence[Status], name: str, option: str) -> str:
 
 
 def held(statuses: Sequence[Status], read: Sequence[FieldValue]) -> Held:
-    named = [
-        (value.field.name, value.name, value.updated)
+    values_read = {
+        value.field.name: _read(statuses, value.field.name, value.name)
         for value in read
         if value.field is not None and value.name is not None
-    ]
-    values_read = {
-        field_name: _read(statuses, field_name, option)
-        for field_name, option, _ in named
     }
-    status_set = next(
-        (
-            updated
-            for field_name, _, updated in reversed(named)
-            if field_name == STATUS
-        ),
-        None,
-    )
-    return Held(FrozenOrderedDict(sorted(values_read.items())), status_set)
+    return Held(FrozenOrderedDict(sorted(values_read.items())))
 
 
 def _write_for(existing: StatusField | None, sync: Sync) -> FieldWrite:

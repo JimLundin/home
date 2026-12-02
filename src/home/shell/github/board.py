@@ -51,7 +51,7 @@ TYPES = "query($owner: String!, $name: String!) { repository(owner: $owner, name
 
 OPTIONS = "mutation($field: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) { updateProjectV2Field(input: {fieldId: $field, singleSelectOptions: $options}) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }"
 
-READ = "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { projectItems(first: 20) { nodes { project { id } fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { name updatedAt field { ... on ProjectV2SingleSelectField { name } } } } } } } } } }"
+READ = "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { projectItems(first: 20) { nodes { project { id } fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } } } } } } } }"
 
 FIND = "query($owner: String!, $name: String!, $number: Int!, $board: ID!, $field: String!) { repository(owner: $owner, name: $name) { issue(number: $number) { id projectItems(first: 20) { nodes { id project { id } } } } } node(id: $board) { ... on ProjectV2 { field(name: $field) { ... on ProjectV2SingleSelectField { id options { id name color description } } } } } }"
 
@@ -133,11 +133,10 @@ class ProjectRef(BaseModel, frozen=True):
 
 class FieldValueNode(BaseModel, frozen=True):
     name: str | None = None
-    updated: str | None = Field(default=None, alias="updatedAt")
     field: FieldName | None = None
 
     def value(self) -> FieldValue:
-        return FieldValue(self.name, self.updated, self.field)
+        return FieldValue(self.name, self.field)
 
 
 class ItemNode(BaseModel, frozen=True):

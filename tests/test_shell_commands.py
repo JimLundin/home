@@ -167,8 +167,6 @@ def _record() -> dict[str, object]:
                     "links": {},
                     "body": "Visible human text",
                     "sections": [{"heading": "", "text": "Visible human text"}],
-                    "checklist": [],
-                    "log": [],
                     "notes": [],
                     "branch": "issue/146",
                 },
@@ -197,8 +195,8 @@ def _record() -> dict[str, object]:
     }
 
 
-def _logged(entry: str) -> str:
-    return f'{{"body":"<!-- conductor-log\\n\\n-->\\n2027-01-15T08:00:00Z {SIGNER} {entry}\\n"}}'
+def _comment_body(text: str) -> str:
+    return f'{{"body":"{text}"}}'
 
 
 def _json(value: object) -> str:
@@ -289,13 +287,13 @@ def test_issue_show_reads_the_issue_afresh(
     assert ran.said == _json({"record": _record()})
 
 
-def test_issue_note_posts_a_log_comment_and_says_so(
+def test_issue_comment_posts_a_plain_comment_and_says_so(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     created = one(_comment(7, "x"), 201)
     ran = _run(
         _home(tmp_path, TABLE),
-        ("issue", "note", "work", "146", "hello"),
+        ("issue", "comment", "work", "146", "hello"),
         {f"POST {ISSUE}/comments": [created]},
         capsys,
     )
@@ -304,7 +302,7 @@ def test_issue_note_posts_a_log_comment_and_says_so(
     (posted,) = writes(ran.transport)
     assert posted.route == f"{ISSUE}/comments"
     assert posted.body is not None
-    assert f"{SIGNER} note: hello" in posted.body
+    assert posted.body == _comment_body("hello")
 
 
 def test_a_write_the_tracker_rejects_is_refused_and_fails(
@@ -312,7 +310,7 @@ def test_a_write_the_tracker_rejects_is_refused_and_fails(
 ) -> None:
     ran = _run(
         _home(tmp_path, TABLE),
-        ("issue", "note", "work", "146", "hello"),
+        ("issue", "comment", "work", "146", "hello"),
         {f"POST {ISSUE}/comments": [reply(403, "{}")]},
         capsys,
     )
@@ -665,7 +663,7 @@ def test_check_fails_naming_a_project_whose_tracker_cannot_be_built(
         ("canvas", "put", "work", "146", "design", "--file", "design.json"),
         ("canvas", "show", "work", "146", "design"),
         ("issue", "show", "work", "146"),
-        ("issue", "note", "work", "146", "hello"),
+        ("issue", "comment", "work", "146", "hello"),
     ],
 )
 def test_a_tracker_that_cannot_be_built_fails_every_command_naming_it(
@@ -686,14 +684,14 @@ def test_a_home_whose_flow_does_not_load_says_so_for_every_flow_command(
     assert ran.said.startswith("error  home.toml: ")
 
 
-def test_issue_move_sets_the_board_status_and_logs_the_move(
+def test_issue_move_sets_the_board_status_and_posts_the_move(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     ran = _run(
         _home(tmp_path, TABLE),
         ("issue", "move", "work", "146", "status", "ready", "triaged"),
         {
-            GRAPHQL: [off_board() for _ in range(4)] + [FIND, MOVED],
+            GRAPHQL: [off_board() for _ in range(3)] + [FIND, MOVED],
             f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
         },
         capsys,
@@ -702,19 +700,16 @@ def test_issue_move_sets_the_board_status_and_logs_the_move(
     assert ran.said == WROTE + WARNINGS
     (posted,) = writes(ran.transport)
     assert posted.route == f"{ISSUE}/comments"
-    assert posted.body == _logged("status open→ready: triaged")
+    assert posted.body == _comment_body("status open→ready: triaged")
 
 
-def test_issue_set_writes_the_labels_and_logs_the_change(
+def test_issue_set_writes_the_labels(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     ran = _run(
         _home(tmp_path, TABLE),
         ("issue", "set", "work", "146", "labels=a,b"),
-        {
-            f"POST {ISSUE}/labels": [one([]), one([])],
-            f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
-        },
+        {f"POST {ISSUE}/labels": [one([]), one([])]},
         capsys,
     )
     assert ran.code == 0
@@ -722,25 +717,7 @@ def test_issue_set_writes_the_labels_and_logs_the_change(
     assert [(sent.route, sent.body) for sent in writes(ran.transport)] == [
         (f"{ISSUE}/labels", '{"labels":["a"]}'),
         (f"{ISSUE}/labels", '{"labels":["b"]}'),
-        (f"{ISSUE}/comments", _logged("note: set labels=a,b.")),
     ]
-
-
-def test_issue_checklist_add_appends_an_item_to_the_body(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    ran = _run(
-        _home(tmp_path, TABLE),
-        ("issue", "checklist", "work", "146", "add", "do", "it"),
-        {f"PATCH {ISSUE}": [one({})]},
-        capsys,
-    )
-    assert ran.code == 0
-    assert ran.said == WROTE + WARNINGS
-    (patched,) = writes(ran.transport)
-    assert patched.body == (
-        '{"body":"Visible human text\\n\\n## Checklist\\n- [ ] do it\\n"}'
-    )
 
 
 def test_issue_body_with_text_replaces_the_body(
@@ -964,7 +941,7 @@ def test_each_tracked_project_is_connected_once_per_command(
 
     environment = Environment(None, NO_DATA, Context(NOW, SIGNER), connect)
     code = cli.main(
-        FrozenList(("issue", "note", "work", "146", "hello")),
+        FrozenList(("issue", "comment", "work", "146", "hello")),
         _home(tmp_path, TABLE, STANDARDS_TABLE),
         environment,
     )

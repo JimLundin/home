@@ -12,7 +12,7 @@ from home.core.canvas.root import (
     canvas_schema,
 )
 from home.core.canvas.stray import Held, Stray, StrayReason
-from home.core.flow.change import CanvasWrite
+from home.core.flow.change import CanvasWrite, Mutation, MutationComment
 from home.core.flow.command import USAGE, command, issue
 from home.core.flow.given import (
     Checked,
@@ -34,16 +34,7 @@ from home.core.issue.observation import (
 from home.core.issue_ids import IssueId
 from home.core.refusal import Refused
 from tests.test_flow_command import words
-from tests.test_flow_plan import (
-    BY,
-    CONTEXT,
-    FOLDER,
-    NOW,
-    SPEC,
-    STAMP,
-    TASK,
-    home,
-)
+from tests.test_flow_plan import BY, CONTEXT, FOLDER, NOW, SPEC, TASK, home
 lazy from home.core.flow.snapshot import Snapshot
 
 PROSE = '{"title": "Why a store", "blocks": [{"prose": {"text": "The core decides; the store **keeps**."}}]}'
@@ -68,6 +59,11 @@ def body_of_change(outcome: Outcome) -> str:
     body = change.observation.body()
     assert body is not None
     return body.text()
+
+
+def mutations_of(outcome: Outcome) -> FrozenList[Mutation]:
+    (change,) = outcome.changes
+    return change.mutations
 
 
 def canvas_key(name: str) -> CanvasKey:
@@ -98,7 +94,7 @@ def test_a_body_from_a_file_is_the_text_the_shell_read() -> None:
 
 
 def test_the_command_line_says_what_it_did_and_exits_by_how_it_went() -> None:
-    wrote = ran(f"issue note home {TASK} seen")
+    wrote = ran(f"issue comment home {TASK} seen")
     _, code = wrote.ended(None)
     assert code == 0
     assert wrote.ended(Refused("disk full")) == ("home: disk full\n", 1)
@@ -132,7 +128,6 @@ def test_a_new_issue_is_named_by_the_id_its_tracker_gave_it() -> None:
     assert named.output == "wrote home 31\n"
     assert outcome.named(seen, FrozenList((IssueId("new"),))) == outcome
     assert outcome.named(seen, FrozenList()) == outcome
-    assert f"- {STAMP} {BY} note: opened.\n" in body_of_change(outcome)
 
 
 def test_a_structural_problem_refuses_the_write() -> None:
@@ -146,28 +141,26 @@ def test_a_structural_problem_refuses_the_write() -> None:
 
 
 def test_a_missing_section_is_written_with_a_warning() -> None:
-    outcome = ran(f"issue note home {TASK} checked")
+    outcome = ran(f"issue comment home {TASK} checked")
     assert not outcome.failed
     assert outcome.output == (
         f'wrote home {TASK}\nwarn   home {TASK}  lacks the section "Acceptance"\n'
     )
-    assert body_of_change(outcome).endswith(
-        f"- 2026-11-21T20:41:27Z {BY} note: sliced.\n- {STAMP} {BY} note: checked\n"
-    )
+    assert mutations_of(outcome) == FrozenList((MutationComment("checked"),))
 
 
-def test_a_move_logs_where_from_and_why_and_marks_an_unusual_one() -> None:
+def test_a_move_posts_where_from_and_why_and_marks_an_unusual_one() -> None:
     usual = ran(f"issue move home {SPEC} stage slice --signed-off by the owner")
-    assert body_of_change(usual).endswith(
-        f"- {STAMP} {BY} stage spec→slice: signed off: by the owner\n"
+    assert MutationComment("stage spec→slice: signed off: by the owner") in (
+        mutations_of(usual)
     )
     unusual = ran(
         f"issue move home {SPEC} stage land --signed-off skipping ahead"
     )
     assert not unusual.failed
-    assert body_of_change(unusual).endswith(
-        "stage spec→land: signed off: skipping ahead (unusual move)\n"
-    )
+    assert MutationComment(
+        "stage spec→land: signed off: skipping ahead (unusual move)"
+    ) in mutations_of(unusual)
     unknown = ran(f"issue move home {TASK} status started")
     assert unknown.failed
     assert "no status is called started" in unknown.output
@@ -189,25 +182,10 @@ def test_a_stage_or_status_is_moved_not_set() -> None:
     assert outcome.changes == FrozenList()
 
 
-def test_a_body_is_replaced_and_a_checklist_item_added_checked_and_removed() -> (
-    None
-):
+def test_a_body_is_replaced() -> None:
     described = ran(f"issue body home {TASK} Wire it up.")
     assert not described.failed, described.output
-    assert body_of_change(described).startswith("\nWire it up.\n\n## Notes\n")
-    added = ran(f"issue checklist home {TASK} add the docs")
-    assert "## Checklist\n- [ ] the docs\n" in body_of_change(added)
-    missing = ran(f"issue checklist home {TASK} check 3")
-    assert missing == Outcome(
-        output="home: the checklist has no item 3\n", failed=True
-    )
-
-
-def test_a_note_of_several_lines_is_indented_under_its_first() -> None:
-    outcome = ran(f"issue note home {TASK} first\nsecond")
-    assert body_of_change(outcome).endswith(
-        f"- {STAMP} {BY} note: first\n  second\n"
-    )
+    assert body_of_change(described) == "\nWire it up.\n"
 
 
 def test_an_edit_to_an_issue_that_doesn_t_read_says_what_is_wrong_with_it() -> (
@@ -215,7 +193,7 @@ def test_an_edit_to_an_issue_that_doesn_t_read_says_what_is_wrong_with_it() -> (
 ):
     record = Unreadable(TASK, FOLDER, None, None, None, "title: is missing")
     seen = home().with_(Observation(Deleted(record)))
-    outcome = ran(f"issue note home {TASK} hello", None, seen)
+    outcome = ran(f"issue comment home {TASK} hello", None, seen)
     assert outcome == Outcome(
         output="home: 24 doesn't read as the flow declares: title: is missing\n",
         failed=True,
@@ -240,7 +218,7 @@ def planned_title(outcome: Outcome) -> str | None:
 def test_an_edit_plans_from_the_fresh_read_not_the_snapshot() -> None:
     seen = home()
     fresh = edited_on_the_tracker(seen)
-    parsed = command(words(f"issue note home {TASK} seen"), seen)
+    parsed = command(words(f"issue comment home {TASK} seen"), seen)
     outcome = run(parsed, None, fresh, seen, CONTEXT)
     assert not outcome.failed, outcome.output
     assert planned_title(outcome) == "Edited on the tracker"
