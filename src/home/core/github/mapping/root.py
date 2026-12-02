@@ -74,6 +74,8 @@ def _issue(
         sections=FrozenList(),
         notes=FrozenList(),
         branch="",
+        labels=record.native.labels,
+        assignees=record.native.assignees,
     )
     branched = replace(
         held, branch=branch_of(record.id, _declared_branch(reading.flow, held))

@@ -1,13 +1,15 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
+
+from ordered import FrozenList
 
 lazy from home.core.clock import UnixMillis
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue_ids import IssueId, IssueKey
 
 if TYPE_CHECKING:
-    from ordered import FrozenList, FrozenOrderedDict
+    from ordered import FrozenOrderedDict
 
 ID = "id"
 
@@ -69,6 +71,8 @@ class Issue:
     sections: FrozenList[Section]
     notes: FrozenList[Note]
     branch: str
+    labels: FrozenList[str] = field(default_factory=FrozenList[str])
+    assignees: FrozenList[str] = field(default_factory=FrozenList[str])
 
 
 @dataclass(frozen=True, slots=True)

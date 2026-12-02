@@ -213,7 +213,7 @@ def main(
         return _said(*homeless())
     configured = configuration.read(files.configured(root))
     home = snapshot_of(Inputs(configured.flow, configured.projects))
-    match commands.answered(home, arguments, environment):
+    match commands.answered(home, arguments, replace(environment, root=root)):
         case Local() as local:
             return _local(root, home.listing, local, environment)
         case (text, code):

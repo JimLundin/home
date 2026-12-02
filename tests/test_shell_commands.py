@@ -25,7 +25,7 @@ from home.shell import cli, files
 from home.shell.commands import Environment
 from tests.fake_transport import reply
 from tests.github_mapping import FLOW_PATH, HERE, OTHER
-from tests.helpers import ROOT
+from tests.helpers import ROOT, repository
 from tests.shell_tracker import (
     GRAPHQL,
     ISSUE,
@@ -169,6 +169,8 @@ def _record() -> dict[str, object]:
                     "sections": [{"heading": "", "text": "Visible human text"}],
                     "notes": [],
                     "branch": "issue/146",
+                    "labels": [],
+                    "assignees": [],
                 },
                 "body": "Visible human text\n",
             }
@@ -246,10 +248,32 @@ def _run(
     return Ran(capsys.readouterr().out, code, transport)
 
 
-def test_issue_list_prints_every_issue_of_the_project(
+TABLE_OF_WORK = "project  number  kind  stage  status  title\nwork     146     task         open    Native issue\n"
+
+READABLE = 'work 146  Native issue\nkind task  status open\nurl: https://github.com/owner/work/issues/146\n  warn  lacks the section "What"\n  warn  lacks the section "Acceptance"\n'
+
+
+def test_issue_list_prints_a_table_of_every_issue(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    ran = _run(_home(tmp_path, TABLE), ("issue", "list", "work"), {}, capsys)
+    ran = _run(_home(tmp_path, TABLE), ("issue", "list"), {}, capsys)
+    assert ran.code == 0
+    assert ran.said == TABLE_OF_WORK
+    narrowed = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "list", "work", "--kind", "bug"),
+        {},
+        capsys,
+    )
+    assert narrowed.said == "no issues\n"
+
+
+def test_issue_list_json_prints_every_record(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE), ("issue", "list", "work", "--json"), {}, capsys
+    )
     assert ran.code == 0
     assert ran.said == _json({"records": [_record()]})
 
@@ -284,7 +308,37 @@ def test_issue_show_reads_the_issue_afresh(
         _home(tmp_path, TABLE), ("issue", "show", "work", "146"), {}, capsys
     )
     assert ran.code == 0
-    assert ran.said == _json({"record": _record()})
+    assert ran.said == READABLE
+    as_json = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "show", "work", "146", "--json"),
+        {},
+        capsys,
+    )
+    assert as_json.said == _json({"record": _record()})
+
+
+def test_issue_show_web_opens_the_issue_in_the_browser(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[str] = []
+
+    def record(url: str) -> bool:
+        opened.append(url)
+        return True
+
+    monkeypatch.setattr("webbrowser.open", record)
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "show", "work", "146", "--web"),
+        {},
+        capsys,
+    )
+    url = "https://github.com/owner/work/issues/146"
+    assert ran.said == f"{url}\n"
+    assert opened == [url]
 
 
 def test_issue_comment_posts_a_plain_comment_and_says_so(
@@ -879,7 +933,6 @@ def test_a_file_keeps_its_carriage_returns(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "words",
     [
-        ("issue", "list"),
         ("issue", "list", "work", "--offline"),
         ("issue", "list", "work", "--data-dir", "elsewhere"),
         ("issue", "list", "--offline"),
@@ -890,8 +943,8 @@ def test_issue_list_of_the_wrong_shape_prints_its_usage(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], words: Sequence[str]
 ) -> None:
     ran = _run(_home(tmp_path, TABLE), words, {}, capsys)
-    assert ran.code == 2
-    assert ran.said == "usage: home issue list <project>\n"
+    assert ran.code == 1
+    assert ran.said == USAGE
     assert ran.transport.requests == []
 
 
@@ -900,8 +953,180 @@ def test_issue_list_of_an_unknown_project_names_it(
 ) -> None:
     ran = _run(_home(tmp_path, TABLE), ("issue", "list", "nowhere"), {}, capsys)
     assert ran.code == 1
-    assert ran.said == 'home: unknown project "nowhere"\n'
+    assert ran.said == "home: no project is called nowhere\n"
     assert ran.transport.requests == []
+
+
+ASSIGN = f"POST {ISSUE}/assignees"
+
+HEAD = one({
+    "data": {
+        "repository": {
+            "id": "R_1",
+            "defaultBranchRef": {"target": {"oid": "abc"}},
+        }
+    }
+})
+
+LINKED = one({"data": {"createLinkedBranch": {"linkedBranch": {"id": "B_1"}}}})
+
+ACTIVE_FIND = one({
+    "data": {
+        "repository": {
+            "issue": {
+                "id": "I_146",
+                "projectItems": {
+                    "nodes": [{"id": "PVTI_1", "project": {"id": "PVT_work"}}]
+                },
+            }
+        },
+        "node": {
+            "field": {
+                "id": "F_1",
+                "options": [
+                    {
+                        "id": "O_active",
+                        "name": "active",
+                        "color": "YELLOW",
+                        "description": "",
+                    }
+                ],
+            }
+        },
+    }
+})
+
+
+def _start() -> dict[str, Sequence[Response | AccessError]]:
+    return {
+        GRAPHQL: [
+            off_board(),
+            off_board(),
+            HEAD,
+            LINKED,
+            off_board(),
+            ACTIVE_FIND,
+            MOVED,
+        ],
+        "GET /user": [one({"login": "jim"})],
+        ASSIGN: [one({}, 201)],
+    }
+
+
+def test_issue_assign_adds_the_named_users(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "assign", "work", "146", "ann", "bo"),
+        {ASSIGN: [one({}, 201)]},
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == "assigned work 146\n"
+    (posted,) = writes(ran.transport)
+    assert posted.body == '{"assignees":["ann","bo"]}'
+
+
+def test_issue_assign_without_users_assigns_the_credential_s_user(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "assign", "work", "146"),
+        {"GET /user": [one({"login": "jim"})], ASSIGN: [one({}, 201)]},
+        capsys,
+    )
+    assert ran.code == 0
+    (posted,) = writes(ran.transport)
+    assert posted.body == '{"assignees":["jim"]}'
+
+
+def test_a_refused_assignment_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "assign", "work", "146", "ann"),
+        {ASSIGN: [reply(403, "{}")]},
+        capsys,
+    )
+    assert ran.code == 1
+    assert ran.said.startswith("home: ")
+
+
+def test_issue_start_links_a_branch_assigns_and_moves_the_issue(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "start", "work", "146"),
+        _start(),
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == (
+        WROTE
+        + WARNINGS
+        + "branch issue/146-native-issue\n"
+        + "git fetch && git switch issue/146-native-issue\n"
+    )
+    (posted,) = writes(ran.transport)
+    assert posted.route == f"{ISSUE}/assignees"
+    assert posted.body == '{"assignees":["jim"]}'
+
+
+def test_issue_start_that_cannot_link_its_branch_fails_before_moving(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "start", "work", "146"),
+        {GRAPHQL: [off_board(), off_board(), reply(403, "{}")]},
+        capsys,
+    )
+    assert ran.code == 1
+    assert writes(ran.transport) == []
+
+
+def test_a_started_branch_is_checked_out_in_the_homes_checkout(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, first = repository(tmp_path / "work")
+    table = TABLE.replace(ROOT, str(first))
+    switched: list[str] = []
+
+    def switch(_at: Path, branch: str) -> str | None:
+        switched.append(branch)
+        return None
+
+    monkeypatch.setattr("home.shell.checkouts.switch", switch)
+    ran = _run(
+        _home(tmp_path, table),
+        ("issue", "start", "work", "146"),
+        _start(),
+        capsys,
+    )
+    assert "branch issue/146-native-issue, checked out\n" in ran.said
+    assert switched == ["issue/146-native-issue"]
+
+
+def test_a_started_branch_that_cannot_be_checked_out_says_why(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, first = repository(tmp_path / "work")
+    table = TABLE.replace(ROOT, str(first))
+    ran = _run(
+        _home(tmp_path, table),
+        ("issue", "start", "work", "146"),
+        _start(),
+        capsys,
+    )
+    assert ran.code == 0
+    assert "home: could not switch to it: " in ran.said
+    assert "git fetch && git switch issue/146-native-issue\n" in ran.said
 
 
 def test_home_without_arguments_prints_its_usage(

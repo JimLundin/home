@@ -18,6 +18,7 @@ class NativeIssue:
         default_factory=FrozenOrderedDict[str, str]
     )
     milestone: str | None = None
+    assignees: FrozenList[str] = field(default_factory=FrozenList[str])
 
 
 @dataclass(frozen=True, slots=True)

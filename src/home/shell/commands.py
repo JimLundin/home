@@ -1,13 +1,16 @@
 import sys
+import webbrowser
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedSet
 
+from home.core import repos
 from home.core.backend.root import access_requested
 from home.core.canvas.root import Canvas, CanvasFile, CanvasKey
 from home.core.canvas.stray import Held
+from home.core.checkout import candidates
 from home.core.clock import secs
 from home.core.flow.command import (
     AskedFlow,
@@ -20,7 +23,6 @@ from home.core.flow.command import (
     CommandWrong,
     Local,
     asked,
-    listed_name,
     needs,
     project_of,
 )
@@ -43,16 +45,16 @@ from home.core.flow.given import (
     SourceStdin,
     Wanted,
 )
-from home.core.flow.run import Outcome, refusal, run
+from home.core.flow.run import Outcome, Work, refusal, run
 from home.core.flow.snapshot import named, subject
 from home.core.github.mapping.root import selected
 from home.core.issue.tracking import ReadFailure
 from home.core.milestone import root as milestone
 from home.core.milestone.root import AskedList, Record
 from home.core.refusal import Refused
-from home.shell import files, milestones
+from home.shell import checkouts, files, milestones
 from home.shell.credentials import HostCredentials
-from home.shell.github import canvases, issues, setup, write
+from home.shell.github import canvases, issues, setup, work, write
 from home.shell.github import milestones as hosted
 from home.shell.github.tracker import cataloged, reusing
 from home.shell.github.write import Unfinished
@@ -78,6 +80,7 @@ class Environment:
     data: Path | Refused
     context: Context
     connect: Connect
+    root: Path | None = None
 
 
 def _refused(refused: Refused) -> tuple[str, int]:
@@ -308,9 +311,78 @@ def _unfinished(home: Snapshot, change: Change, written: Unfinished) -> Refused:
     return Refused(f"opened {opened}, then {written.refused.reason}")
 
 
+def _worked(
+    home: Snapshot, environment: Environment, started: Work | None
+) -> Refused | None:
+    if started is None:
+        return None
+    key = started.issue
+    tracker = _tracker(home, environment, key.project)
+    if isinstance(tracker, Refused):
+        return tracker
+    held = home.observation(key.project, key.id)
+    locator = held.locator if held is not None else None
+    node = locator.addresses.get("node_id") if locator is not None else None
+    if started.branch is not None and node is not None:
+        linked = work.link_branch(tracker.issues, node, started.branch)
+        if linked is not None:
+            return linked
+    return work.assign(tracker.issues, key.id, started.assignees)
+
+
+def _checkout(
+    home: Snapshot, root: Path | None, project: ProjectId
+) -> Path | None:
+    if root is None:
+        return None
+    shown = str(root)
+    paths = candidates(FrozenList((files.root(root),)), FrozenList((shown,)))
+    found = repos.placed(
+        home.listing.projects, repos.local(shown, checkouts.probes(paths))
+    )
+    first = next(
+        (
+            path
+            for each in found
+            if each.name == named(home, project)
+            for path in each.checkouts
+        ),
+        None,
+    )
+    return root / first if first is not None else None
+
+
+def _branch_said(branch: str, at: Path | None) -> str:
+    hint = f"git fetch && git switch {branch}\n"
+    failure = checkouts.switch(at, branch) if at is not None else None
+    match (at, failure):
+        case (None, _):
+            return f"branch {branch}\n{hint}"
+        case (_, str() as why):
+            return (
+                f"branch {branch}\nhome: could not switch to it: {why}\n{hint}"
+            )
+        case _:
+            return f"branch {branch}, checked out\n"
+
+
+def _switched(
+    home: Snapshot, environment: Environment, started: Work | None
+) -> str:
+    match started:
+        case Work(issue, str() as branch):
+            at = _checkout(home, environment.root, issue.project)
+            return _branch_said(branch, at)
+        case _:
+            return ""
+
+
 def _kept(
     home: Snapshot, environment: Environment, outcome: Outcome
 ) -> tuple[str, int]:
+    worked = _worked(home, environment, outcome.work)
+    if worked is not None:
+        return outcome.ended(worked)
     made: list[IssueId] = []
     for change in outcome.changes:
         written = _written(home, environment, change)
@@ -321,7 +393,8 @@ def _kept(
         refused = _put(home, environment, put)
         if refused is not None:
             return outcome.ended(refused)
-    return outcome.named(home, made).ended(None)
+    text, code = outcome.named(home, made).ended(None)
+    return text + _switched(home, environment, outcome.work), code
 
 
 def _flow(
@@ -342,19 +415,9 @@ def _flow(
         held,
         context,
     )
+    if outcome.web is not None:
+        _ = webbrowser.open(outcome.web)
     return _kept(held, reused, outcome)
-
-
-def _list_misused(
-    home: Snapshot, arguments: FrozenList[str]
-) -> tuple[str, int] | None:
-    match listed_name(arguments):
-        case Refused(reason):
-            return f"usage: {reason}\n", USAGE_EXIT
-        case str() as name if home.project(name) is None:
-            return _refused(milestones.unknown(home, name))
-        case _:
-            return None
 
 
 def answered(
@@ -363,9 +426,6 @@ def answered(
     access = access_requested(arguments)
     if access is not None:
         return _access(home, access, environment)
-    misused = _list_misused(home, arguments)
-    if misused is not None:
-        return misused
     asked_milestone = milestone.asked(arguments)
     if asked_milestone is not None:
         return _milestone(home, asked_milestone, environment)

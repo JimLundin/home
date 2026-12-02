@@ -17,6 +17,7 @@ from home.core.flow.graph import (
     branch_of,
     observed,
     read,
+    start_branch,
     validate,
 )
 from home.core.flow.root import load
@@ -380,6 +381,18 @@ def test_an_issue_lands_on_the_branch_its_id_names_when_none_is_declared() -> (
 ):
     assert branch_of(IssueId(TASK), None) == f"issue/{TASK}"
     assert branch_of(IssueId(TASK), "feature/x") == "feature/x"
+
+
+def test_a_started_issue_branches_by_its_number_and_title() -> None:
+    target = replace(issue(HOME, "146"), title="Fix: the  Flow's edge!")
+    assert start_branch(flow(), target) == "issue/146-fix-the-flow-s-edge"
+    assert start_branch(flow(), replace(target, title="!!!")) == "issue/146"
+    long = start_branch(flow(), replace(target, title="word " * 20))
+    assert long == f"issue/146-{'word-' * 7}word"
+    declared = replace(
+        target, fields=FrozenOrderedDict({"branch": Text("feature/x")})
+    )
+    assert start_branch(flow(), declared) == "feature/x"
 
 
 def test_an_issue_id_that_is_a_ref_name_names_its_branch() -> None:

@@ -16,8 +16,10 @@ from home.core.flow.command import (
     CommandCanvasShow,
     CommandCheck,
     CommandEdit,
+    CommandIssueAssign,
     CommandIssueList,
     CommandIssueShow,
+    CommandIssueStart,
     CommandUsage,
     CommandWrong,
     Local,
@@ -38,6 +40,7 @@ from home.core.flow.given import (
 )
 from home.core.flow.root import load
 from home.core.flow.snapshot import Snapshot, snapshot_of
+from home.core.flow.view import Filters
 from home.core.flow.vocabulary import Flow
 from home.core.issue.model import Body as BodyChange
 from home.core.issue.model import (
@@ -63,11 +66,13 @@ COMMANDS = (
     "home init [host-data-dir]",
     "home project access <project> [host-data-dir]",
     "home check",
-    "home issue list <project>",
-    "home issue show <project> <id>",
+    "home issue list [<project>] [--status S] [--stage S] [--kind K]",
+    "home issue show <project> <id> [--json] [--web]",
     "home issue new <project> <kind> <title> [<field>=<value>...]",
+    "home issue start <project> <id>",
     "home issue move <project> <id> stage|status <to> [--signed-off] [<reason>...]",
     "home issue set <project> <id> <field>=<value>...",
+    "home issue assign <project> <id> [@me|<user>...]",
     "home issue comment <project> <id> <text>...",
     "home issue body <project> <id> <text>...",
     "home issue body <project> <id> --file <path>",
@@ -212,15 +217,48 @@ def test_a_flow_that_did_not_load_refuses_every_value() -> None:
     )
 
 
-def test_issues_are_listed_and_shown_by_project_and_id() -> None:
-    assert parsed("issue list home") == CommandIssueList(FOLDER)
+def test_issues_are_listed_by_project_and_filters() -> None:
+    assert parsed("issue list") == CommandIssueList(Filters(), json=False)
+    assert parsed("issue list home --json") == CommandIssueList(
+        Filters(FOLDER), json=True
+    )
+    assert parsed(
+        "issue list --status open --stage spec --kind task --milestone Beta --label bug --assignee jim"
+    ) == CommandIssueList(
+        Filters(None, "open", "spec", "task", "Beta", "bug", "jim"), json=False
+    )
     assert wrong("issue list elsewhere") == "no project is called elsewhere"
     assert parsed("issue list home --offline") == CommandUsage()
+    assert parsed("issue list --status") == CommandUsage()
+    assert parsed("issue list home extra") == CommandUsage()
+    assert needs(parsed("issue list home")) is None
+
+
+def test_an_issue_is_shown_with_its_flags() -> None:
+    key = IssueKey(FOLDER, ISSUE)
     assert parsed(f"issue show home {TASK}") == CommandIssueShow(
-        IssueKey(FOLDER, ISSUE)
+        key, json=False, web=False
+    )
+    assert parsed(f"issue show home {TASK} --web --json") == CommandIssueShow(
+        key, json=True, web=True
     )
     assert parsed(f"issue show home {TASK} --offline") == CommandUsage()
-    assert needs(parsed("issue list home")) is None
+    assert parsed(f"issue show home {TASK} --status") == CommandUsage()
+
+
+def test_an_issue_is_started_and_assigned_by_project_and_id() -> None:
+    key = IssueKey(FOLDER, ISSUE)
+    assert parsed(f"issue start home {TASK}") == CommandIssueStart(key)
+    assert parsed(f"issue start home {TASK} now") == CommandUsage()
+    assert parsed(f"issue assign home {TASK}") == CommandIssueAssign(
+        key, FrozenList(("@me",))
+    )
+    assert parsed(f"issue assign home {TASK} jim ann") == CommandIssueAssign(
+        key, FrozenList(("jim", "ann"))
+    )
+    assert wrong(f"issue assign elsewhere {TASK}") == (
+        "no project is called elsewhere"
+    )
 
 
 def test_a_project_without_a_github_tracker_is_refused_by_name() -> None:

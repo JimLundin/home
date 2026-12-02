@@ -26,6 +26,7 @@ from home.core.flow.check import (
     unavailable,
 )
 from home.core.flow.command import (
+    ME,
     USAGE,
     Command,
     CommandBodyFrom,
@@ -34,8 +35,10 @@ from home.core.flow.command import (
     CommandCanvasShow,
     CommandCheck,
     CommandEdit,
+    CommandIssueAssign,
     CommandIssueList,
     CommandIssueShow,
+    CommandIssueStart,
     CommandUsage,
     CommandWrong,
 )
@@ -49,16 +52,20 @@ from home.core.flow.given import (
     GivenText,
     SourceFile,
 )
+from home.core.flow.graph import start_branch
 from home.core.flow.plan import plan
 from home.core.flow.snapshot import Snapshot, named, subject
+from home.core.flow.view import Filters, readable, selected, table
+from home.core.flow.vocabulary import Role
 from home.core.issue import wire
 from home.core.issue.model import Body as BodyChange
+from home.core.issue.model import Move, Part
 from home.core.issue.observation import Observation, Unavailable
 from home.core.milestone.root import named as named_milestone
 from home.core.milestone.root import own
 from home.core.refusal import Refused
 lazy from home.core.flow.given import Wanted
-lazy from home.core.issue_ids import IssueId
+lazy from home.core.issue_ids import IssueId, IssueKey
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -69,6 +76,13 @@ def refusal(reason: str) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class Work:
+    issue: IssueKey
+    branch: str | None
+    assignees: FrozenList[str]
+
+
+@dataclass(frozen=True, slots=True)
 class Outcome:
     output: str = ""
     changes: FrozenList[Change] = field(default_factory=FrozenList[Change])
@@ -76,6 +90,8 @@ class Outcome:
         default_factory=FrozenList[CanvasWrite]
     )
     failed: bool = False
+    work: Work | None = None
+    web: str | None = None
 
     def named(self, home: Snapshot, ids: Sequence[IssueId]) -> Outcome:
         output = self.output
@@ -107,14 +123,51 @@ def _text(given: Given | None, source: str) -> str | Refused:
             return Refused(f"{source} wasn't read")
 
 
-def _issue_shown(home: Snapshot, found: Observation | None) -> Outcome:
+def _url_shown(home: Snapshot, seen: Observation) -> Outcome:
+    url = seen.locator.url if seen.locator is not None else None
+    if url is None:
+        about = subject(home, seen.project(), seen.id())
+        return _refused(refusal(f"{about} has no URL"))
+    return Outcome(output=f"{url}\n", web=url)
+
+
+def _issue_shown(
+    home: Snapshot, found: Observation | None, command: CommandIssueShow
+) -> Outcome:
     if found is None:
         return _refused(refusal("the issue wasn't looked up"))
     fresh = home.with_(found).observation(found.project(), found.id())
     seen = fresh if fresh is not None else found
+    if command.web:
+        return _url_shown(home, seen)
     return Outcome(
-        output=wire.shown(seen), failed=isinstance(seen.state, Unavailable)
+        output=wire.shown(seen) if command.json else readable(home, seen),
+        failed=isinstance(seen.state, Unavailable),
     )
+
+
+def _issues_listed(home: Snapshot, filters: Filters, *, json: bool) -> Outcome:
+    chosen = selected(home, filters)
+    return Outcome(output=wire.listing(chosen) if json else table(home, chosen))
+
+
+def _issue_started(
+    home: Snapshot, key: IssueKey, found: Observation | None, context: Context
+) -> Outcome:
+    flow = home.flow
+    if isinstance(flow, Refused):
+        return _refused(refusal(flow.reason))
+    active = flow.holding(key.project, Role.ACTIVE)
+    if active is None:
+        return _refused(refusal("the flow has no active status"))
+    move = Move(Part.STATUS, active, "", signed_off=False)
+    edit = EditChange(key.project, key.id, FrozenList((move,)))
+    moved = _edited(home, edit, None, found, context)
+    issue = found.issue() if found is not None else None
+    if moved.failed or issue is None:
+        return moved
+    work = Work(key, start_branch(flow, issue), FrozenList((ME,)))
+    return replace(moved, work=work)
 
 
 def _checked(home: Snapshot, given: Given | None) -> Outcome:
@@ -285,9 +338,16 @@ def run(
         case CommandWrong(reason):
             outcome = _refused(refusal(reason))
         case CommandIssueShow():
-            outcome = _issue_shown(home, found)
-        case CommandIssueList(project):
-            outcome = Outcome(output=wire.listing(home.listed(project)))
+            outcome = _issue_shown(home, found, command)
+        case CommandIssueList(filters, json):
+            outcome = _issues_listed(home, filters, json=json)
+        case CommandIssueStart(key):
+            outcome = _issue_started(home, key, found, context)
+        case CommandIssueAssign(key, users):
+            outcome = Outcome(
+                output=f"assigned {subject(home, key.project, key.id)}\n",
+                work=Work(key, None, users),
+            )
         case CommandCheck():
             outcome = _checked(home, given)
         case CommandEdit(edit):

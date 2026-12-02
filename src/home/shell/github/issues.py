@@ -83,6 +83,7 @@ class Returned(BaseModel, frozen=True):
     body: str | None = None
     labels: Sequence[Label] = ()
     milestone: Milestoned | None = None
+    assignees: Sequence[comments.Author] = ()
     type: Label | None = None
     pull_request: Mapping[str, JsonValue] | None = None
     parent_issue_url: str | None = None
@@ -194,6 +195,7 @@ def native(
         milestone=(
             returned.milestone.title if returned.milestone is not None else None
         ),
+        assignees=FrozenList(user.login for user in returned.assignees),
     )
 
 

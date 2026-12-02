@@ -43,7 +43,7 @@ def _unable(refused: Refused) -> Refused:
     return Refused(f"the tracker can't make the change: {refused.reason}")
 
 
-def _failed(failure: SendFailure, applied: int | None = None) -> Refused:
+def failed(failure: SendFailure, applied: int | None = None) -> Refused:
     match failure:
         case SendRejected(failure=reason) if applied is not None:
             return Refused(
@@ -63,7 +63,7 @@ def _applied(
     for done, write in enumerate(planned):
         failure = edits.apply(tracker, issue, write)
         if failure is not None:
-            return _failed(failure, done)
+            return failed(failure, done)
     return None
 
 
@@ -107,7 +107,7 @@ def _related(
         step = next(iter(planned))
         failure = relations.relate(tracker, issue, step)
         if failure is not None:
-            return _failed(failure)
+            return failed(failure)
         sent = step.effect
     return Refused(UNKNOWN)
 
@@ -126,7 +126,7 @@ def _relations(
 
 def _posted(tracker: Tracker, issue: IssueId, text: str) -> Refused | None:
     sent = comments.send(tracker.issues, issue, CommentCreate(text))
-    return None if isinstance(sent, Comment) else _failed(sent)
+    return None if isinstance(sent, Comment) else failed(sent)
 
 
 def _commented(
@@ -177,7 +177,7 @@ def _opened(tracker: Tracker, change: Change) -> IssueId | Refused | Unfinished:
         case IssueId() as made:
             return _finished(tracker, made, change, settled)
         case failure:
-            return _failed(failure)
+            return failed(failure)
 
 
 def _current(

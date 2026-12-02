@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 
 from home.core.canvas.root import (
     Canvas,
@@ -12,7 +12,12 @@ from home.core.canvas.root import (
     canvas_schema,
 )
 from home.core.canvas.stray import Held, Stray, StrayReason
-from home.core.flow.change import CanvasWrite, Mutation, MutationComment
+from home.core.flow.change import (
+    CanvasWrite,
+    Mutation,
+    MutationComment,
+    MutationMove,
+)
 from home.core.flow.command import USAGE, command, issue
 from home.core.flow.given import (
     Checked,
@@ -23,15 +28,19 @@ from home.core.flow.given import (
     GivenText,
     Listed,
 )
-from home.core.flow.run import Outcome, run
+from home.core.flow.run import Outcome, Work, run
+from home.core.flow.vocabulary import Role
+from home.core.issue.model import Text
 from home.core.issue.observation import (
     Deleted,
+    Invalid,
+    Locator,
     Observation,
     Unavailable,
     Unreadable,
     Valid,
 )
-from home.core.issue_ids import IssueId
+from home.core.issue_ids import IssueId, IssueKey
 from home.core.refusal import Refused
 from tests.test_flow_command import words
 from tests.test_flow_plan import BY, CONTEXT, FOLDER, NOW, SPEC, TASK, home
@@ -231,19 +240,90 @@ def test_an_edit_plans_from_the_fresh_read_not_the_snapshot() -> None:
     assert planned_title(replaced) == "Edited on the tracker"
 
 
-def test_issues_are_listed_and_shown_as_json() -> None:
-    seen = home()
-    listing = ran("issue list home")
+def test_issues_are_listed_as_a_table_narrowed_by_filters() -> None:
+    assert ran("issue list").output == (
+        "project  number  kind  stage  status  title\n"
+        "home     11      spec  spec   open    The flow\n"
+        "home     24      task         open    Write it\n"
+    )
+    assert ran("issue list home --kind TASK").output == (
+        "project  number  kind  stage  status  title\n"
+        "home     24      task         open    Write it\n"
+    )
+    assert ran("issue list --status done").output == "no issues\n"
+    assert ran("issue list --stage spec --label x").output == "no issues\n"
+    assert ran("issue list --assignee x").output == "no issues\n"
+    assert ran("issue list --milestone Beta").output == "no issues\n"
+
+
+def test_a_listing_names_the_projects_that_were_not_read() -> None:
+    seen = home().cataloged(FOLDER, Refused("denied"))
+    listed = ran("issue list", snapshot=seen)
+    assert listed.output == "no issues\nnot read: home\n"
+
+
+def test_unreadable_issues_are_listed_unless_the_listing_is_narrowed() -> None:
+    record = Unreadable(TASK, FOLDER, None, None, None, "gone dark")
+    seen = home().with_(Observation(Invalid(record)))
+    assert "unreadable" in ran("issue list", snapshot=seen).output
+    narrowed = ran("issue list --kind spec", snapshot=seen)
+    assert "unreadable" not in narrowed.output
+
+
+def test_issues_are_listed_as_json() -> None:
+    listing = ran("issue list home --json")
     assert not listing.failed
     assert listing.output.startswith('{\n  "records": [')
+
+
+def test_an_issue_is_shown_readably_as_json_or_by_its_url() -> None:
+    seen = home()
     shown = ran(f"issue show home {TASK}")
     assert not shown.failed
-    assert shown.output.startswith('{\n  "record": {')
+    assert shown.output.startswith(
+        "home 24  Write it\nkind task  status open\n"
+    )
+    assert "parent: home 11\n" in shown.output
+    as_json = ran(f"issue show home {TASK} --json")
+    assert as_json.output.startswith('{\n  "record": {')
     missing = ran("issue show home 99")
     assert missing == Outcome(output="home: no issue 99 in home\n", failed=True)
     parsed = command(words(f"issue show home {TASK}"), seen)
     unseen = run(parsed, None, None, seen, CONTEXT)
     assert unseen.output == "home: the issue wasn't looked up\n"
+    assert ran(f"issue show home {TASK} --web") == Outcome(
+        output="home: home 24 has no URL\n", failed=True
+    )
+
+
+def test_a_shown_issue_tells_its_milestone_labels_assignees_and_url() -> None:
+    seen = home()
+    held = seen.observation(FOLDER, TASK)
+    assert held is not None
+    issue = held.issue()
+    body = held.body()
+    assert issue is not None
+    assert body is not None
+    richer = replace(
+        issue,
+        fields=FrozenOrderedDict({**issue.fields, "milestone": Text("Beta")}),
+        labels=FrozenList(("bug", "ui")),
+        assignees=FrozenList(("jim",)),
+    )
+    located = replace(
+        held,
+        state=Valid(richer, body),
+        locator=Locator("o/r", "https://x.test/24"),
+    )
+    parsed = command(words(f"issue show home {TASK}"), seen)
+    text = run(parsed, None, located, seen, CONTEXT).output
+    assert "milestone: Beta\nlabels: bug, ui\nassignees: jim\n" in text
+    assert "url: https://x.test/24\n" in text
+    web = command(words(f"issue show home {TASK} --web"), seen)
+    opened = run(web, None, located, seen, CONTEXT)
+    assert opened == Outcome(
+        output="https://x.test/24\n", web="https://x.test/24"
+    )
 
 
 def test_an_unavailable_issue_is_shown_and_fails() -> None:
@@ -252,7 +332,49 @@ def test_an_unavailable_issue_is_shown_and_fails() -> None:
     parsed = command(words(f"issue show home {TASK}"), seen)
     outcome = run(parsed, None, Observation(Unavailable(record)), seen, CONTEXT)
     assert outcome.failed
-    assert outcome.output.startswith('{\n  "record": {')
+    assert outcome.output == "home 24  gone dark\n"
+
+
+def test_starting_an_issue_moves_it_to_active_and_names_its_branch() -> None:
+    started = ran(f"issue start home {TASK}")
+    assert not started.failed
+    assert started.output.startswith("wrote home 24\n")
+    assert started.work == Work(
+        IssueKey(FOLDER, TASK), "issue/24-write-it", FrozenList(("@me",))
+    )
+    (change,) = started.changes
+    assert any(
+        isinstance(mutation, MutationMove) for mutation in change.mutations
+    )
+
+
+def test_starting_is_refused_when_the_flow_has_no_active_status() -> None:
+    seen = home()
+    flow = seen.flow
+    assert not isinstance(flow, Refused)
+    idle = FrozenList(
+        status
+        for status in flow.default_board
+        if status.role is not Role.ACTIVE
+    )
+    bare = replace(seen, flow=replace(flow, default_board=idle))
+    refused = ran(f"issue start home {TASK}", snapshot=bare)
+    assert refused.failed
+    assert refused.work is None
+    assert ran("issue start home 99").failed
+
+
+def test_starting_is_refused_when_the_flow_is_not_loaded() -> None:
+    seen = replace(home(), flow=Refused("no flow"))
+    assert ran(f"issue start home {TASK}", snapshot=seen).failed
+
+
+def test_assigning_an_issue_names_who_to_assign() -> None:
+    assigned = ran(f"issue assign home {TASK} jim")
+    assert assigned == Outcome(
+        output="assigned home 24\n",
+        work=Work(IssueKey(FOLDER, TASK), None, FrozenList(("jim",))),
+    )
 
 
 def test_a_check_reports_the_home_and_what_the_shell_gathered() -> None:

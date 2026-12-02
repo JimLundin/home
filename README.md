@@ -21,11 +21,13 @@ Run the installed `home` from your home checkout or any directory below it.
 ```sh
 home check
 home repos
-home issue list my-project
+home issue list --status active
+home issue show my-project 12 --web
+home issue start my-project 12
 home project access my-project
 ```
 
-Run `home init` in the folder that becomes the home. It writes `home.toml` with a [starter flow](src/home/starter.toml) and a project for each repository below the folder, and gives each GitHub repository whose credential is in the host data dir its tracker and board. `home repos scan` does the same for repositories added later. Running `home` without arguments prints the command list from a home checkout.
+Run `home init` in the folder that becomes the home. It writes `home.toml` with a [starter flow](src/home/starter.toml) and a project for each repository below the folder, and gives each GitHub repository whose credential is in the host data dir its tracker and board. `home repos scan` does the same for repositories added later. `home issue list` shows the issues of every project as a table, `home issue show` reads one, `home issue assign` assigns it, and `home issue start` creates its GitHub branch, assigns you and moves it to the flow's active status. Running `home` without arguments prints the command list from a home checkout.
 
 ## GitHub credentials
 

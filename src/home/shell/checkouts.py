@@ -155,3 +155,28 @@ def clone(remote: str, into: Path) -> str | None:
     except (pygit2.GitError, ValueError, KeyError) as error:
         return str(error)
     return None
+
+
+class Switching(Protocol):
+    def __call__(self, name: str) -> None: ...
+
+
+def _checking(repo: pygit2.Repository) -> Switching:
+    return cast("Switching", repo.checkout)
+
+
+def switch(at: Path, branch: str) -> str | None:
+    repo = _opened(at, RepositoryOpenFlag.DEFAULT)
+    if repo is None:
+        return f"{at} is not a git checkout"
+    origin = next((each for each in repo.remotes if each.name == ORIGIN), None)
+    if origin is None:
+        return f"{at} has no origin to fetch the branch from"
+    try:
+        _ = origin.fetch(callbacks=Ambient())
+        tracked = repo.lookup_reference(f"{REMOTES}{ORIGIN}/{branch}")
+        local = repo.branches.local.create(branch, tracked.peel(pygit2.Commit))
+        _checking(repo)(local.name)
+    except (pygit2.GitError, ValueError, KeyError) as error:
+        return str(error)
+    return None

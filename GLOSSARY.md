@@ -10,6 +10,8 @@
 
 **Issue ID.** The GitHub issue number the project's tracker assigned. The project and issue ID together identify an issue.
 
+**Start.** `home issue start`: creates the issue's GitHub branch, `issue/<number>-<title>` unless the flow declares a branch, assigns the current user and moves the issue to the flow's active status.
+
 **Canvas.** A structured explanation attached to an issue. The GitHub tracker stores an issue's canvases as comments.
 
 **Snapshot.** The state Home reads each run: `home.toml` and the listing of each project's tracker.

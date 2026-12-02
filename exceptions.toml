@@ -197,7 +197,7 @@ reason = "the stdin that canvas put and issue body read comes from the process, 
 [[exception]]
 path = "src/home/core/flow/vocabulary.py"
 rule = "unused"
-names = ["Colour.BLUE", "Colour.GREEN", "Colour.YELLOW", "Colour.ORANGE", "Colour.RED", "Colour.PINK", "Colour.PURPLE", "Role.STARTABLE", "Role.ACTIVE", "Role.REVIEW", "Shape.DEPENDENCY", "Shape.HIERARCHY"]
+names = ["Colour.BLUE", "Colour.GREEN", "Colour.YELLOW", "Colour.ORANGE", "Colour.RED", "Colour.PINK", "Colour.PURPLE", "Role.STARTABLE", "Role.REVIEW", "Shape.DEPENDENCY", "Shape.HIERARCHY"]
 reason = "enum members are chosen by the word a flow file names, through the enum's value lookup"
 
 [[exception]]

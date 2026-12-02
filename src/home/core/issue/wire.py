@@ -69,6 +69,8 @@ def _issue(issue: Issue) -> Tree:
         "sections": [_section(section) for section in issue.sections],
         "notes": [_note(note) for note in issue.notes],
         "branch": issue.branch,
+        "labels": list(issue.labels),
+        "assignees": list(issue.assignees),
     }
 
 

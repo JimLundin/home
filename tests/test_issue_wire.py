@@ -44,6 +44,8 @@ def issue() -> Issue:
         FrozenList((Section("Why", "Because."),)),
         FrozenList((Note("n1", "me", UnixMillis(6), "said"),)),
         "branch",
+        FrozenList(("bug",)),
+        FrozenList(("jim",)),
     )
 
 
@@ -103,7 +105,13 @@ VALID_JSON = """{
                 "text": "said"
               }
             ],
-            "branch": "branch"
+            "branch": "branch",
+            "labels": [
+              "bug"
+            ],
+            "assignees": [
+              "jim"
+            ]
           },
           "body": "\\nPlain.\\n"
         }

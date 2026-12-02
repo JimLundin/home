@@ -1,3 +1,4 @@
+import re
 from base64 import b16encode
 from dataclasses import dataclass, field
 from hashlib import sha256
@@ -8,7 +9,8 @@ lazy from collections.abc import Iterator, Mapping
 from ordered import FrozenList, FrozenOrderedSet
 
 from home.core.flow.root import admitted
-from home.core.issue.model import ARROW, STAGE, Issue
+from home.core.flow.vocabulary import FieldRole
+from home.core.issue.model import ARROW, STAGE, Issue, issue_text
 from home.core.issue_ids import IssueKey, said_from
 lazy from home.core.flow.vocabulary import Flow
 lazy from home.core.ids import ProjectId
@@ -24,6 +26,10 @@ _STATUS = "status"
 BRANCH_PREFIX = "issue/"
 
 REF_NAME_PUNCTUATION = "-_"
+
+SLUG_LENGTH = 40
+
+SLUG_UNSAFE = re.compile(r"[^a-z0-9]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +129,15 @@ def branch_of(identity: IssueId, declared: str | None) -> str:
         return f"{BRANCH_PREFIX}{text}"
     digest = sha256(text.encode()).digest()
     return f"{BRANCH_PREFIX}{b16encode(digest).decode().lower()}"
+
+
+def start_branch(flow: Flow, issue: Issue) -> str:
+    declared = flow.field_with(issue.kind, FieldRole.BRANCH)
+    text = issue_text(issue, declared.name) if declared is not None else None
+    if text is not None:
+        return text
+    slug = SLUG_UNSAFE.sub("-", issue.title.lower())[:SLUG_LENGTH]
+    return f"{BRANCH_PREFIX}{issue.id}-{slug.strip('-')}".rstrip("-")
 
 
 def _shared(issues_sorted_by_id: FrozenList[Issue]) -> FrozenList[Problem]:

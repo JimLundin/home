@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from enum import Enum, auto
 from itertools import starmap
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 
 from home.core.canvas.root import CanvasKey, CanvasName, canvas_name, issue_key
 from home.core.flow.change import (
@@ -26,6 +26,7 @@ from home.core.flow.given import (
     Wanted,
 )
 from home.core.flow.snapshot import issue_id_named, slashed, untracked
+from home.core.flow.view import Filters
 from home.core.flow.vocabulary import Field, FieldTypeBool, FieldTypeTexts, Flow
 from home.core.issue.model import (
     TITLE,
@@ -61,14 +62,24 @@ USAGE = """usage: home <command>, from anywhere in the home
       and its board, and names each board workflow to turn on.
   home check
       Checks every project and issue against the flow; fails only on errors.
-  home issue list <project>
-      Lists the project's issues as JSON, from its tracker.
-  home issue show <project> <id>
-      Reads one issue of the project as JSON, by its tracker's ID.
+  home issue list [<project>] [--status S] [--stage S] [--kind K]
+      [--milestone M] [--label L] [--assignee U] [--json]
+      Lists the issues of every project, or of the one, as a table of
+      project, number, kind, stage, status and title, narrowed by the
+      filters. --json prints the full records instead.
+  home issue show <project> <id> [--json] [--web]
+      Reads one issue by its tracker's ID: title, kind, stage, status,
+      milestone, labels, assignees, parent, blocked_by, URL and findings.
+      --json prints the full record; --web opens the issue in the browser.
   home issue new <project> <kind> <title> [<field>=<value>...]
       Opens an issue of the kind in the project, named by its name or id,
       with the kind's sections, printing the id its tracker gives it. Give
       the title as one argument.
+  home issue start <project> <id>
+      Creates the issue's GitHub branch, issue/<number>-<title>, assigns you
+      and moves the issue to its flow's active status, refusing when the flow
+      does not allow the move. Checks the branch out when the project's
+      checkout is in the home.
   home issue move <project> <id> stage|status <to> [--signed-off] [<reason>...]
       Moves the stage or status, the only way to change either. A move with
       a reason, or off the stage's usual next ones, also posts a comment,
@@ -83,6 +94,8 @@ USAGE = """usage: home <command>, from anywhere in the home
       repositories of one owner; other cases stay in the issue's footer.
       An issue names a milestone of its project by its title,
       milestone="Beta".
+  home issue assign <project> <id> [@me|<user>...]
+      Assigns the issue to you, or to the users named.
   home issue comment <project> <id> <text>...
       Posts a plain comment on the issue.
   home issue body <project> <id> <text>...
@@ -134,7 +147,22 @@ warning.
 
 HOMELESS_EXIT = 2
 
-LIST_USAGE = "home issue list <project>"
+FILTERS = FrozenOrderedDict([
+    ("--status", "status"),
+    ("--stage", "stage"),
+    ("--kind", "kind"),
+    ("--milestone", "milestone"),
+    ("--label", "label"),
+    ("--assignee", "assignee"),
+])
+
+ME = "@me"
+
+JSON = "--json"
+
+WEB = "--web"
+
+SWITCHES = (JSON, WEB)
 
 
 class Local(Enum):
@@ -179,12 +207,26 @@ class CommandCanvasSchema:
 
 @dataclass(frozen=True, slots=True)
 class CommandIssueList:
-    project: ProjectId
+    filters: Filters
+    json: bool
 
 
 @dataclass(frozen=True, slots=True)
 class CommandIssueShow:
     issue: IssueKey
+    json: bool
+    web: bool
+
+
+@dataclass(frozen=True, slots=True)
+class CommandIssueStart:
+    issue: IssueKey
+
+
+@dataclass(frozen=True, slots=True)
+class CommandIssueAssign:
+    issue: IssueKey
+    users: FrozenList[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +248,8 @@ type Command = (
     | CommandCanvasSchema
     | CommandIssueList
     | CommandIssueShow
+    | CommandIssueStart
+    | CommandIssueAssign
     | CommandWrong
     | CommandUsage
 )
@@ -244,7 +288,12 @@ def issue(command: Command) -> IssueKey | None:
     match command:
         case CommandEdit(EditChange() as edit):
             return edit_key(edit)
-        case CommandBodyFrom(issue=key) | CommandIssueShow(key):
+        case (
+            CommandBodyFrom(issue=key)
+            | CommandIssueShow(key)
+            | CommandIssueStart(key)
+            | CommandIssueAssign(key)
+        ):
             return key
         case CommandCanvasPut(key=key):
             return issue_key(key)
@@ -260,24 +309,14 @@ def project_of(command: Command) -> ProjectId | None:
             return new.project
         case CommandEdit(EditChange(project=project)):
             return project
-        case CommandIssueList(project):
-            return project
+        case CommandIssueList(filters):
+            return filters.project
         case _:
             key = issue(command)
             return key.project if key is not None else None
 
 
 VERIFY_UNPORTED = "home: `home repos --verify` is not available yet; it waits on the Standards verification API\n"
-
-
-def listed_name(arguments: Sequence[str]) -> str | Refused | None:
-    match list(arguments):
-        case ["issue", "list", name] if name and not name.startswith("--"):
-            return name
-        case ["issue", "list", *_]:
-            return Refused(LIST_USAGE)
-        case _:
-            return None
 
 
 def homeless() -> tuple[str, int]:
@@ -391,18 +430,66 @@ def _settings(
     return FrozenList(settled)
 
 
-def _listing(home: Snapshot, name: str) -> Command:
-    project = _project(home, name)
+def _options(
+    words: Sequence[str], allowed: Sequence[str], taken: Mapping[str, str]
+) -> Mapping[str, str] | None:
+    match words:
+        case []:
+            return taken
+        case [flag, *more] if flag in allowed and flag in SWITCHES:
+            return _options(more, allowed, {**taken, flag: ""})
+        case [flag, value, *more] if flag in allowed and flag in FILTERS:
+            return _options(more, allowed, {**taken, flag: value})
+        case _:
+            return None
+
+
+def _filtered(project: ProjectId | None, options: Mapping[str, str]) -> Command:
+    held = {name: options.get(flag) for flag, name in FILTERS.items()}
+    return CommandIssueList(Filters(project, **held), JSON in options)
+
+
+def _listing(home: Snapshot, words: Sequence[str]) -> Command:
+    match words:
+        case [name, *more] if not name.startswith("--"):
+            project = _project(home, name)
+            options = _options(more, (*FILTERS, JSON), {})
+        case _:
+            project = None
+            options = _options(words, (*FILTERS, JSON), {})
     if isinstance(project, Refused):
         return _wrong(project)
-    return CommandIssueList(project)
+    if options is None:
+        return CommandUsage()
+    return _filtered(project, options)
 
 
-def _showing_issue(home: Snapshot, naming: tuple[str, str]) -> Command:
+def _showing_issue(
+    home: Snapshot, naming: tuple[str, str], flags: Sequence[str]
+) -> Command:
+    key = _key(home, naming)
+    options = _options(flags, (JSON, WEB), {})
+    if isinstance(key, Refused):
+        return _wrong(key)
+    if options is None:
+        return CommandUsage()
+    return CommandIssueShow(key, JSON in options, WEB in options)
+
+
+def _starting(home: Snapshot, naming: tuple[str, str]) -> Command:
     key = _key(home, naming)
     if isinstance(key, Refused):
         return _wrong(key)
-    return CommandIssueShow(key)
+    return CommandIssueStart(key)
+
+
+def _assigning(
+    home: Snapshot, naming: tuple[str, str], users: Sequence[str]
+) -> Command:
+    key = _key(home, naming)
+    if isinstance(key, Refused):
+        return _wrong(key)
+    return CommandIssueAssign(key, FrozenList(users or (ME,)))
 
 
 def _body_from(home: Snapshot, naming: tuple[str, str], path: str) -> Command:
@@ -511,20 +598,30 @@ def _change_command(home: Snapshot, words: Sequence[str]) -> Command:
     return _changing(home, naming, change)
 
 
+def _reading_command(home: Snapshot, words: Sequence[str]) -> Command:
+    match words:
+        case ["list", *more]:
+            return _listing(home, more)
+        case ["show", name, word, *flags]:
+            return _showing_issue(home, (name, word), flags)
+        case ["start", name, word]:
+            return _starting(home, (name, word))
+        case ["assign", name, word, *users]:
+            return _assigning(home, (name, word), users)
+        case _:
+            return _change_command(home, words)
+
+
 def _issue_command(home: Snapshot, words: Sequence[str]) -> Command:
     match words:
         case ["new", name, kind, title, *pairs]:
             return _opening(home, (name, kind, title), pairs)
-        case ["list", name]:
-            return _listing(home, name)
-        case ["show", name, word]:
-            return _showing_issue(home, (name, word))
         case ["body", name, word, "--file", path]:
             return _body_from(home, (name, word), path)
         case ["set", name, word, *pairs] if pairs:
             return _set_command(home, (name, word), pairs)
         case _:
-            return _change_command(home, words)
+            return _reading_command(home, words)
 
 
 def _canvas_command(home: Snapshot, words: Sequence[str]) -> Command:

@@ -235,6 +235,21 @@ def test_an_issue_s_number_is_its_id_and_its_api_id_is_among_its_addresses() -> 
     assert observed.locator.url == "https://github.com/owner/work/issues/146"
 
 
+def test_an_issue_reads_its_assignees() -> None:
+    tracker, _ = _tracker({
+        "GET /repos/owner/work/issues/146": [
+            _one({
+                **_issue(146, 6_663_214_162),
+                "assignees": [{"login": "jim"}, {"login": "ann"}],
+            })
+        ],
+        GRAPHQL: [_off_board()],
+    })
+    issue = _observed(issues.read(tracker, IssueId("146"))).issue()
+    assert issue is not None
+    assert issue.assignees == FrozenList(("jim", "ann"))
+
+
 def test_a_sub_issue_reads_its_parent_issue_as_its_parent() -> None:
     sub_issue = {
         **_issue(7, 901),
