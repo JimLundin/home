@@ -10,6 +10,7 @@ from home.core.canvas.diagram import Diagram, DiagramError
 from home.core.canvas.rules import LongLabel, Twice, trimmed
 from home.core.canvas.statechart import Statechart, StatechartError
 from home.core.canvas.wire import Listed, lone_key
+from home.core.decoding import reason
 from home.core.issue_ids import IssueKey
 lazy from home.core.clock import UnixMillis
 lazy from home.core.ids import ProjectId
@@ -108,22 +109,13 @@ def canvas_new(title: str, blocks: Sequence[Block]) -> Canvas | CanvasError:
             return checked
 
 
-def _reason(error: ValidationError) -> str:
-    return ", ".join(
-        f"{'.'.join(map(str, detail.get('loc', ())))}: {detail.get('msg', '')}"
-        for detail in error.errors(
-            include_context=False, include_input=False, include_url=False
-        )
-    )
-
-
 def _decoded[T: BaseModel](text: str, schema: type[T]) -> T | Json:
     try:
         return schema.model_validate_json(
             text, strict=True, by_alias=True, by_name=False
         )
     except ValidationError as error:
-        return Json(_reason(error))
+        return Json(reason(error))
 
 
 def canvas_parse(text: str) -> Canvas | CanvasError:

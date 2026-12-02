@@ -6,10 +6,8 @@ import tomlkit
 from ordered import FrozenList, FrozenOrderedDict
 from pydantic import BaseModel, Field, RootModel
 
-from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.decoding import Invalid, TomlValue, decode_toml
 from home.core.flow.findings import Finding
-from home.core.flow.root import toml_time
 from home.core.github.configuration import Configuration, FieldSource
 from home.core.github.mapping.read import Reading, problem
 from home.core.ids import ProjectId, project_id
@@ -61,20 +59,6 @@ class Footer:
     findings: FrozenList[Finding] = field(default_factory=FrozenList[Finding])
 
 
-def _described(value: TomlValue) -> str:
-    match value:
-        case bool():
-            return f"boolean `{str(value).lower()}`"
-        case int():
-            return f"integer `{value}`"
-        case float():
-            return f"floating point `{value}`"
-        case Mapping():
-            return "map"
-        case _:
-            return "sequence"
-
-
 def _datum(value: TomlValue) -> Datum | Refused:
     match value:
         case bool():
@@ -85,16 +69,11 @@ def _datum(value: TomlValue) -> Datum | Refused:
             texts = FrozenList(item for item in items if isinstance(item, str))
             if len(texts) == len(items):
                 return Texts(texts)
-            odd = next(item for item in items if not isinstance(item, str))
-            return Refused(
-                f"invalid type: {_described(odd)}, expected a string"
-            )
+            return Refused("invalid type, expected a string")
         case int() | float() | Mapping():
-            return Refused(
-                f"invalid type: {_described(value)}, expected {DATUM_EXPECTED}"
-            )
+            return Refused(f"invalid type, expected {DATUM_EXPECTED}")
         case _:
-            return Text(toml_time(value))
+            return Text(value.isoformat())
 
 
 def _metadata_names(config: Configuration) -> FrozenList[str]:
@@ -114,17 +93,12 @@ def _fields_read(
     for name, value in sorted(named.items()):
         if name not in metadata:
             findings.append(
-                problem(
-                    subject,
-                    f"field {debug_quoted(name)} has no project-data mapping",
-                )
+                problem(subject, f'field "{name}" has no project-data mapping')
             )
             continue
         datum = _datum(value)
         if isinstance(datum, Refused):
-            findings.append(
-                problem(subject, f"field {debug_quoted(name)}: {datum.reason}")
-            )
+            findings.append(problem(subject, f'field "{name}": {datum.reason}'))
         else:
             found.append((name, datum))
     return FrozenOrderedDict(found), FrozenList(findings)
@@ -138,11 +112,11 @@ def _relation_entry(
             reached = targets(relation, value, reading.project, reading.ids)
             match reached:
                 case Refused(reason):
-                    return Refused(f"relation {debug_quoted(name)}: {reason}")
+                    return Refused(f'relation "{name}": {reason}')
                 case _:
                     return reached
         case _:
-            return Refused(f"no relation is called {debug_quoted(name)}")
+            return Refused(f'no relation is called "{name}"')
 
 
 def _relations_read(
@@ -270,7 +244,7 @@ def _related(
         **{name: value for name, value in held.items() if name != RELATIONS},
         **({RELATIONS: relations} if relations else {}),
     }
-    return _rendered(human.rstrip(RUST_WHITESPACE), document)
+    return _rendered(human.rstrip(), document)
 
 
 def relate(
@@ -317,7 +291,7 @@ def _named_project(
             return (
                 parsed
                 if parsed is not None
-                else Refused(f"{debug_quoted(text)} is no project ID")
+                else Refused(f'"{text}" is no project ID')
             )
         case _:
             return Refused("its project is no project ID")
@@ -338,7 +312,7 @@ def _named_target(
         iter(sorted(key for key in named if key not in {PROJECT, TARGET})), None
     )
     if extra is not None:
-        return Refused(f"{debug_quoted(extra)} is not a project or an id")
+        return Refused(f'"{extra}" is not a project or an id')
     return _read_in(project, text, ids)
 
 

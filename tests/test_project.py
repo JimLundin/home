@@ -1,7 +1,7 @@
 import pytest
 from ordered import FrozenList
 
-from home.core.backend.root import Backends, CredentialRef, Selection
+from home.core.backend.root import Backends, Selection
 from home.core.ids import ProjectId
 from home.core.project import Listing, Project, listed
 from tests.helpers import OTHER, REMOTE, ROOT, project_table
@@ -62,16 +62,6 @@ def test_projects_sharing_a_name_are_problems_and_not_listed() -> None:
     )
 
 
-def test_a_shared_name_is_quoted_as_rust_debug_quotes_it() -> None:
-    home = project_table("b00000", 'q\\"x', ROOT) + project_table(
-        "a00000", 'q\\"x', OTHER
-    )
-    assert listed(home).problems == FrozenList((
-        'home.toml [projects.a00000]: another project is also called "q\\"x"',
-        'home.toml [projects.b00000]: another project is also called "q\\"x"',
-    ))
-
-
 def test_a_home_file_that_is_not_toml_is_one_problem() -> None:
     assert listed("[projects\n") == Listing(
         problems=FrozenList(("home.toml: invalid TOML at line 1, column 10",))
@@ -121,10 +111,10 @@ def test_independent_backend_configuration_retains_only_host_credential_referenc
             "Alpha",
             ROOT,
             backends=Backends(
-                Selection(
-                    "remote-issues",
-                    "team/issues",
-                    CredentialRef("host/issue-token"),
+                tracker=Selection(
+                    adapter="remote-issues",
+                    resource="team/issues",
+                    credential="host/issue-token",
                 )
             ),
         ),
@@ -140,11 +130,11 @@ def test_independent_backend_configuration_retains_only_host_credential_referenc
         ),
         (
             ('adapter = "remote-issues"', 'adapter = ""'),
-            "InvalidConfiguration { backend: IssueTracker }",
+            'tracker.adapter: Value error, "" is not a valid name',
         ),
         (
             ('resource = "team/issues"', 'resource = "https://u:p@h/r"'),
-            "InvalidConfiguration { backend: IssueTracker }",
+            "tracker.resource: Value error, resource is empty or embeds credentials",
         ),
     ],
 )

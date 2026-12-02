@@ -9,7 +9,6 @@ lazy from collections.abc import Mapping
 
 from pydantic import BaseModel, Field
 
-from home.core.backend.root import CredentialRef, Selection
 from home.core.clock import U64_MAX
 from home.core.decoding import Invalid, TomlValue, decode_toml, validate
 from home.core.github.access import (
@@ -22,6 +21,7 @@ from home.core.github.access import (
 from home.core.github.number import ADAPTER
 from home.core.refusal import Refused
 from home.shell.github.client import AUTHORITY, Client, token_transport
+lazy from home.core.backend.root import Selection
 
 STORE_FILE = "project-credentials.toml"
 
@@ -52,8 +52,8 @@ class HostCredentials:
     endpoint: str = AUTHORITY
 
 
-def board_credential(repository: Repository) -> CredentialRef:
-    return CredentialRef(f"fleet/github-boards-{repository.owner.lower()}")
+def board_credential(repository: Repository) -> str:
+    return f"fleet/github-boards-{repository.owner.lower()}"
 
 
 def _private_file(status: os.stat_result) -> bool:
@@ -149,13 +149,11 @@ def _current(host: HostCredentials, key: str) -> Entry | AccessError:
 
 
 def _resolve(
-    host: HostCredentials,
-    repository: Repository,
-    reference: CredentialRef | None,
+    host: HostCredentials, repository: Repository, reference: str | None
 ) -> Entry | AccessError:
     if reference is None:
         return AccessError.CREDENTIAL_MISSING
-    entry = _current(host, reference.value)
+    entry = _current(host, reference)
     match entry:
         case Entry(repository=str() as bound) if repository.matches(bound):
             return entry
@@ -166,9 +164,7 @@ def _resolve(
 
 
 def _connected(
-    host: HostCredentials,
-    repository: Repository,
-    reference: CredentialRef | None,
+    host: HostCredentials, repository: Repository, reference: str | None
 ) -> Client | AccessError:
     entry = _resolve(host, repository, reference)
     match entry:
@@ -197,7 +193,7 @@ def connect(host: HostCredentials, selected: Selection) -> Client | AccessError:
 def _board_entry(
     host: HostCredentials, repository: Repository
 ) -> Entry | AccessError:
-    entry = _current(host, board_credential(repository).value)
+    entry = _current(host, board_credential(repository))
     match entry:
         case Entry(account=str() as name) if repository.owned_by(name):
             return entry

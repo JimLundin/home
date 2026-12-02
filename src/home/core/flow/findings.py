@@ -4,7 +4,6 @@ lazy from collections.abc import Sequence
 
 from ordered import FrozenList
 
-from home.core.backend.root import debug_quoted
 from home.core.flow.eval import Failure, Move, holds
 from home.core.flow.vocabulary import (
     LiteralBool,
@@ -87,11 +86,11 @@ def _word_of(predicate: Predicate) -> str:
 def _leaf(predicate: _Leaf) -> str:
     match predicate:
         case PredicateKind(name) | PredicateStage(name) | PredicateHas(name):
-            return f"{{ {_word_of(predicate)} = {debug_quoted(name)} }}"
+            return f'{{ {_word_of(predicate)} = "{name}" }}'
         case PredicateStatusRole(role):
-            return f"{{ status_role = {debug_quoted(role.word())} }}"
+            return f'{{ status_role = "{role.word()}" }}'
         case PredicateHasSection(heading):
-            return f"{{ has_section = {debug_quoted(heading)} }}"
+            return f'{{ has_section = "{heading}" }}'
 
 
 def _wrapped(predicate: _Wrapper) -> str:
@@ -106,7 +105,7 @@ def _listed(predicate: _Listing) -> str:
 def _described_field(predicate: PredicateField) -> str:
     match predicate.value:
         case LiteralText(text):
-            shown = debug_quoted(text)
+            shown = f'"{text}"'
         case LiteralBool(flag):
             shown = "true" if flag else "false"
     return f"{{ field = {{ {predicate.name} = {shown} }} }}"
@@ -114,7 +113,7 @@ def _described_field(predicate: PredicateField) -> str:
 
 def _described_across(predicate: PredicateAcross) -> str:
     word = predicate.quantifier.value.lower()
-    via = debug_quoted(predicate.via)
+    via = f'"{predicate.via}"'
     condition = describe(predicate.condition)
     return f"{{ {word} = {{ via = {via}, where = {condition} }} }}"
 
@@ -161,9 +160,7 @@ def of_issue(
     kind = flow.kind(issue.kind)
     expected = kind.sections if kind is not None else FrozenList[str]()
     lacking = (
-        Finding(
-            Severity.WARN, subject, f"lacks the section {debug_quoted(section)}"
-        )
+        Finding(Severity.WARN, subject, f'lacks the section "{section}"')
         for section in expected
         if holds(flow, issues, issue, moving, PredicateHasSection(section))
         is not None

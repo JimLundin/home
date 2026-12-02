@@ -4,7 +4,6 @@ from dataclasses import dataclass, replace
 import tomlkit
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core.backend.root import debug_quoted
 from home.core.decoding import Invalid, TomlValue, decode_toml
 from home.core.flow.change import (
     Change,
@@ -19,6 +18,7 @@ from home.core.flow.change import (
 )
 from home.core.flow.vocabulary import Flow, Role
 from home.core.github import board
+from home.core.github.access import ascii_lower
 from home.core.github.configuration import Configuration, FieldSource
 from home.core.github.mapping.footer import FOOTER, SCHEMA, FooterTable
 from home.core.github.mapping.milestone import (
@@ -169,16 +169,14 @@ def _on_board(plan: _Plan, field: str, value: str) -> _Plan | Refused:
     if name is None:
         return Refused(f"{field} has no board field")
     if value not in board.values(plan.flow, name):
-        return Refused(
-            f"the board's {name} has no option {debug_quoted(value)}"
-        )
+        return Refused(f'the board\'s {name} has no option "{value}"')
     return replace(plan, board=_sorted_board(plan.board, name, value))
 
 
 def _status(plan: _Plan, to: str) -> _Plan | Refused:
     declared = plan.flow.status(plan.config.project, to)
     if declared is None:
-        return Refused(f"no status is called {debug_quoted(to)}")
+        return Refused(f'no status is called "{to}"')
     ends = declared.role in {Role.TERMINAL, Role.DROPPED}
     return replace(
         plan,
@@ -190,7 +188,7 @@ def _status(plan: _Plan, to: str) -> _Plan | Refused:
 
 def _kind(plan: _Plan, value: str) -> _Plan | Refused:
     if not any(kind.name == value for kind in plan.flow.kinds):
-        return Refused(f"no kind is called {debug_quoted(value)}")
+        return Refused(f'no kind is called "{value}"')
     return replace(plan, issue_type=value)
 
 
@@ -366,7 +364,7 @@ def _retyped(plan: _Plan) -> FrozenList[IssueWrite]:
     held = (
         before is not None
         and to is not None
-        and before.translate(board.ASCII_FOLD) == to.translate(board.ASCII_FOLD)
+        and ascii_lower(before) == ascii_lower(to)
     )
     if to is None or held:
         return FrozenList()

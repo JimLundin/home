@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core.backend.root import debug_quoted
 from home.core.flow.findings import Finding
 from home.core.github.mapping.read import Reading, problem, warning
 from home.core.github.native import Native, Record, native_key
@@ -52,7 +51,7 @@ def _resolved(
             findings.append(
                 warning(
                     subject,
-                    f"relation {debug_quoted(name)} names {edge}, in a repository no project tracks",
+                    f'relation "{name}" names {edge}, in a repository no project tracks',
                 )
             )
     return FrozenList(targets), FrozenList(findings)
@@ -70,7 +69,7 @@ def _cardinality(
     return FrozenList((
         problem(
             subject,
-            f"relation {debug_quoted(relation.name)} names more than one issue: {said}",
+            f'relation "{relation.name}" names more than one issue: {said}',
         ),
     ))
 

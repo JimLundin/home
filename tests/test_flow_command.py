@@ -166,7 +166,7 @@ def test_the_words_name_a_command() -> None:
 
 
 def test_an_item_number_is_a_plain_count_from_one() -> None:
-    assert parsed(f"issue checklist home {TASK} check +2") == changing(
+    assert parsed(f"issue checklist home {TASK} check 2") == changing(
         Checklist(Check(Item(1, None), done=True))
     )
     for bad in ("x", "-1", "1_0", "", "18446744073709551616"):

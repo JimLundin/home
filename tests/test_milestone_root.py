@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -12,7 +13,6 @@ from home.core.milestone.root import (
     AskedList,
     AskedNew,
     AskedShow,
-    Due,
     Milestone,
     Record,
     State,
@@ -30,13 +30,13 @@ from home.core.milestone.root import (
 )
 from home.core.refusal import Refused
 
-DUE = Due(2026, 12, 1)
+DUE = date(2026, 12, 1)
 
 BETA = Milestone("Beta", None, State.OPEN, "")
 
-ALPHA = Milestone("Alpha", Due(2026, 1, 5), State.OPEN, "First.")
+ALPHA = Milestone("Alpha", date(2026, 1, 5), State.OPEN, "First.")
 
-GAMMA = Milestone("Gamma", Due(2026, 1, 5), State.CLOSED, "")
+GAMMA = Milestone("Gamma", date(2026, 1, 5), State.CLOSED, "")
 
 
 def test_a_due_date_is_a_day_of_the_calendar_written_yyyy_mm_dd() -> None:
@@ -55,7 +55,7 @@ def test_a_due_date_is_a_day_of_the_calendar_written_yyyy_mm_dd() -> None:
         "\uff12026-12-01",
     ):
         assert due_parse(wrong) is None, wrong
-    assert due_parse("2024-02-29") == Due(2024, 2, 29)
+    assert due_parse("2024-02-29") == date(2024, 2, 29)
     assert due_parse("2025-02-29") is None
     assert due_parse("0000-01-01") is None
 
@@ -173,7 +173,7 @@ def test_closing_changes_the_state_once() -> None:
     record = Record("a", ALPHA)
     shut = closed(record)
     assert shut == Record(
-        "a", Milestone("Alpha", Due(2026, 1, 5), State.CLOSED, "First.")
+        "a", Milestone("Alpha", date(2026, 1, 5), State.CLOSED, "First.")
     )
     assert isinstance(shut, Record)
     assert closed(shut) == Refused('milestone "Alpha" is already closed')

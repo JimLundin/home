@@ -21,7 +21,7 @@ BEARER_CHARACTERS = ascii_letters + digits + "-._~+/"
 
 PART_CHARACTERS = ascii_letters + digits + ".-_"
 
-ASCII_FOLD = str.maketrans(ascii_uppercase, ascii_lowercase)
+_ASCII_FOLD = str.maketrans(ascii_uppercase, ascii_lowercase)
 
 NO_SERVICE_SELECTED = "no GitHub tracker selected\n"
 
@@ -79,8 +79,8 @@ def _is_part(part: str) -> bool:
     )
 
 
-def _fold(text: str) -> str:
-    return text.translate(ASCII_FOLD)
+def ascii_lower(text: str) -> str:
+    return text.translate(_ASCII_FOLD)
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,12 +92,12 @@ class Repository:
         owner, separator, name = full_name.partition("/")
         return (
             bool(separator)
-            and _fold(self.owner) == _fold(owner)
-            and _fold(self.name) == _fold(name)
+            and ascii_lower(self.owner) == ascii_lower(owner)
+            and ascii_lower(self.name) == ascii_lower(name)
         )
 
     def owned_by(self, account_name: str) -> bool:
-        return _fold(self.owner) == _fold(account_name)
+        return ascii_lower(self.owner) == ascii_lower(account_name)
 
     def is_same(self, other: Repository) -> bool:
         return self.matches(str(other))

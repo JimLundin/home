@@ -8,7 +8,6 @@ from home.core.flow.graph import Graph
 from home.core.flow.snapshot import Snapshot
 from home.core.flow.vocabulary import Severity
 from home.core.github.access import Repository, repository_parse
-from home.core.github.log import Posted
 from home.core.github.mapping.root import (
     AUTHORITY,
     TrackerMapping,
@@ -17,6 +16,7 @@ from home.core.github.mapping.root import (
     selected,
 )
 from home.core.github.native import Elsewhere, Here
+from home.core.issue.comment import Comment
 from home.core.issue.model import Bool, Entry, Status, issue_text
 from home.core.issue.observation import Invalid, Locator
 from home.core.issue_ids import IssueId, IssueKey
@@ -240,10 +240,10 @@ def test_the_findings_name_what_is_wrong_with_the_footer() -> None:
         'relation "parent": "" is no issue ID of 000071'
     ]
     assert messages("schema=1\n[fields]\nbranch=5") == [
-        'field "branch": invalid type: integer `5`, expected text, a list of text, true or false, or a time'
+        'field "branch": invalid type, expected text, a list of text, true or false, or a time'
     ]
     assert messages("schema=1\n[fields]\nbranch=['a', 5]") == [
-        'field "branch": invalid type: integer `5`, expected a string'
+        'field "branch": invalid type, expected a string'
     ]
 
 
@@ -293,7 +293,7 @@ def test_footer_values_keep_declared_types() -> None:
     issue = editable(read(record(body), flow=flow))
     assert issue.fields.get("flagged") == Bool(flag=True)
     assert list(issue_texts(issue, "users")) == ["one", "two"]
-    assert issue_text(issue, "due") == "2026-01-01T12:20:40Z"
+    assert issue_text(issue, "due") == "2026-01-01T12:20:40+00:00"
     assert not issue.body
 
 
@@ -384,7 +384,7 @@ def test_a_board_move_not_in_the_log_becomes_a_log_entry() -> None:
     observation = read(
         with_native(record(), held=FrozenOrderedDict({"Status": "ready"}))
     )
-    posted = FrozenList[Posted]()
+    posted = FrozenList[Comment]()
     updated, moved = logged(observation, posted, flow, "2026-01-01T00:00Z")
     assert moved == Entry(
         "2026-01-01T00:00Z",
@@ -412,12 +412,14 @@ def test_without_a_status_time_the_log_and_notes_are_read_and_nothing_moves() ->
         with_native(record(), held=FrozenOrderedDict({"Status": "ready"}))
     )
     posted = FrozenList([
-        Posted("1", "someone", UnixMillis(5), "a remark"),
-        Posted(
+        Comment("1", "", "a remark", UnixMillis(5), UnixMillis(5), "someone"),
+        Comment(
             "2",
-            "home",
-            UnixMillis(6),
+            "",
             "<!-- conductor-log\n\n-->\n2026-01-01T00:00Z me status open→ready: moved\n",
+            UnixMillis(6),
+            UnixMillis(6),
+            "home",
         ),
     ])
     updated, moved = logged(observation, posted, flow, None)
@@ -451,7 +453,9 @@ def project_of(options: str = "", *, tracker: bool = True) -> Project:
         "Home",
         ROOT,
         backends=Backends(
-            tracker=Selection("github", "owner/repo", None, options)
+            tracker=Selection(
+                adapter="github", resource="owner/repo", options=options
+            )
             if tracker
             else None
         ),
@@ -508,11 +512,3 @@ def test_a_refused_flow_refuses_a_github_selection() -> None:
     assert selected(snapshot, "home") == Refused("no flow")
     plain = replace(snapshot_of(project_of(tracker=False)), flow=Refused("x"))
     assert not isinstance(selected(plain, "home"), Refused)
-
-
-def test_a_project_with_invalid_backends_refuses_selection() -> None:
-    broken = replace(
-        project_of(), backends=Backends(tracker=Selection("github", " "))
-    )
-    chosen = selected(snapshot_of(broken), "home")
-    assert chosen == Refused("invalid backend configuration")

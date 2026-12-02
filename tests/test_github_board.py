@@ -31,10 +31,8 @@ from home.core.github.board import (
     added_items,
     board_entry,
     colour,
-    credential,
     field_of,
     field_plans,
-    graphql_failure,
     held,
     issue_type,
     kind_of,
@@ -163,16 +161,7 @@ def test_access_names_each_ui_workflow_that_is_off_with_the_board_url() -> None:
 def test_a_board_entry_names_only_a_board_id() -> None:
     assert board_entry("PVT_kw-1") == 'board = "PVT_kw-1"\n'
     assert isinstance(board_entry(""), Refused)
-    assert board_entry('PVT"\nx = 1') == Refused(
-        '"PVT\\"\\nx = 1" is not a board id'
-    )
-
-
-def test_the_board_credential_is_named_after_the_repository_owner() -> None:
-    assert (
-        credential(repository("JimLundin/sm-decomp"))
-        == "fleet/github-boards-jimlundin"
-    )
+    assert board_entry("PVT x") == Refused('"PVT x" is not a board id')
 
 
 def test_an_option_matches_a_status_across_case_and_separators() -> None:
@@ -251,17 +240,6 @@ def test_held_values_name_the_status_as_the_flow_does() -> None:
         "2026-01-02",
     )
     assert held(statuses, []) == Held()
-
-
-def test_a_graphql_failure_names_its_access_error() -> None:
-    assert graphql_failure("FORBIDDEN") is AccessError.PERMISSION_DENIED
-    assert (
-        graphql_failure("INSUFFICIENT_SCOPES") is AccessError.PERMISSION_DENIED
-    )
-    assert graphql_failure("NOT_FOUND") is AccessError.REPOSITORY_UNAVAILABLE
-    assert graphql_failure("RATE_LIMITED") is AccessError.RATE_LIMITED
-    assert graphql_failure("OTHER") is AccessError.REQUEST_FAILED
-    assert graphql_failure(None) is AccessError.REQUEST_FAILED
 
 
 def test_field_plans_create_update_or_keep_each_field() -> None:

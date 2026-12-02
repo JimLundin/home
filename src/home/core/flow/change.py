@@ -1,10 +1,9 @@
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from ordered import FrozenList
 
-from home.core.backend.root import RUST_WHITESPACE
-from home.core.calendar import civil
 from home.core.issue.model import (
     Bool,
     ChecklistChange,
@@ -25,12 +24,6 @@ lazy from home.core.issue.observation import Observation
 if TYPE_CHECKING:
     from home.core.canvas.root import CanvasFile, CanvasKey
     from home.core.clock import UnixMillis, UnixSecs
-
-SECONDS_PER_DAY = 86_400
-
-SECONDS_PER_HOUR = 3600
-
-SECONDS_PER_MINUTE = 60
 
 DRAFT = IssueId("new")
 
@@ -158,21 +151,13 @@ def said(value: Datum) -> str:
 def normalized(value: Datum) -> Datum:
     match value:
         case Text(text):
-            return Text(text.strip(RUST_WHITESPACE))
+            return Text(text.strip())
         case Texts(texts):
-            trimmed = (text.strip(RUST_WHITESPACE) for text in texts)
+            trimmed = (text.strip() for text in texts)
             return Texts(FrozenList(text for text in trimmed if text))
         case Bool():
             return value
 
 
 def stamp(at: UnixSecs) -> str:
-    seconds = at.value
-    year, month, day = civil(seconds // SECONDS_PER_DAY)
-    of_day = seconds % SECONDS_PER_DAY
-    hours = of_day // SECONDS_PER_HOUR
-    minutes = of_day % SECONDS_PER_HOUR // SECONDS_PER_MINUTE
-    return (
-        f"{year:04}-{month:02}-{day:02}T{hours:02}:{minutes:02}:"
-        f"{of_day % SECONDS_PER_MINUTE:02}Z"
-    )
+    return datetime.fromtimestamp(at.value, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")

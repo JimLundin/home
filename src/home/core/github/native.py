@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING, override
 
 lazy from ordered import FrozenList
 
-from home.core.clock import U64_MAX
 from home.core.github.number import IssueNumber, issue_number
 from home.core.issue_ids import IssueId, IssueKey
 lazy from home.core.clock import UnixMillis
@@ -45,17 +44,6 @@ class Record:
     native: NativeIssue
     parent: Native | None
     blocked_by: FrozenList[Native] | None
-
-
-def u64_read(text: str) -> int | None:
-    figures = text.removeprefix("+")
-    if not (figures.isascii() and figures.isdigit()):
-        return None
-    significant = figures.lstrip("0")
-    if len(significant) > len(str(U64_MAX)):
-        return None
-    value = int(significant or "0")
-    return value if value <= U64_MAX else None
 
 
 def _located(

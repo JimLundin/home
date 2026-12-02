@@ -8,8 +8,6 @@ from pydantic import AwareDatetime, BaseModel, TypeAdapter
 from home.core.clock import ONE_MILLISECOND, UnixMillis
 from home.core.github.access import AccessError
 from home.core.github.canvas import canvas_marked
-from home.core.github.log import Posted
-from home.core.github.native import u64_read
 from home.core.github.number import issue_number_read
 from home.core.github.routes import address_of, issues_route
 from home.core.issue.comment import (
@@ -97,21 +95,10 @@ def _comment(wire: Wire) -> Comment | ReadFailure:
                 wire.body if wire.body is not None else "",
                 created,
                 updated,
+                wire.user.login,
             )
         case (ReadFailure() as failure, _) | (_, ReadFailure() as failure):
             return failure
-
-
-def _posted(wire: Wire) -> Posted | ReadFailure:
-    created = millis_of(wire.created_at)
-    if isinstance(created, ReadFailure):
-        return created
-    return Posted(
-        str(wire.id),
-        wire.user.login,
-        created,
-        wire.body if wire.body is not None else "",
-    )
 
 
 def _commented(wire: Wire) -> IssueId | ReadFailure:
@@ -153,13 +140,6 @@ def issue_comments(
     return collected(_comment(wire) for wire in listed)
 
 
-def posted(client: Client, issue: IssueId) -> FrozenList[Posted] | ReadFailure:
-    listed = _listed(client, issue)
-    if isinstance(listed, ReadFailure):
-        return listed
-    return collected(_posted(wire) for wire in listed)
-
-
 def marked_comments(client: Client) -> FrozenList[IssueComment] | ReadFailure:
     route = f"{issues_route(client.repository)}/comments"
     listed = pages(client, route, NO_PARAMETERS, COMMENTS)
@@ -177,7 +157,11 @@ def _request(
         case CommentCreate(body=body):
             return Request("POST", f"{issues}/{number}/comments", body)
         case CommentEdit(comment=comment, body=body):
-            identifier = u64_read(comment)
+            identifier = (
+                int(comment)
+                if comment.isascii() and comment.isdecimal()
+                else None
+            )
             return (
                 Request("PATCH", f"{issues}/comments/{identifier}", body)
                 if identifier is not None

@@ -1,14 +1,12 @@
-import calendar
+import re
 from dataclasses import dataclass, replace
-from datetime import MINYEAR
+from datetime import date
 from enum import Enum
-from typing import override
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 from pydantic import BaseModel
 
-from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.issue.model import issue_text
 from home.core.refusal import Refused
 lazy from home.core.canvas.wire import Listed
@@ -30,56 +28,25 @@ DUE_PREFIX = "due="
 
 FILE_OPTION = "--file"
 
-YEAR_DIGITS = 4
-
-PART_DIGITS = 2
-
-MONTHS = 12
-
 
 class State(Enum):
     OPEN = "open"
     CLOSED = "closed"
 
 
-@dataclass(frozen=True, order=True, slots=True)
-class Due:
-    year: int
-    month: int
-    day: int
-
-    @override
-    def __str__(self) -> str:
-        return f"{self.year:04d}-{self.month:02d}-{self.day:02d}"
-
-
-def _digits(part: str, length: int) -> bool:
-    return len(part) == length and part.isascii() and part.isdigit()
-
-
-def _due_of(year: int, month: int, day: int) -> Due | None:
-    if year < MINYEAR or not 1 <= month <= MONTHS:
+def due_parse(text: str) -> date | None:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text, re.ASCII):
         return None
-    _, last = calendar.monthrange(year, month)
-    return Due(year, month, day) if 1 <= day <= last else None
-
-
-def due_parse(text: str) -> Due | None:
-    match text.split("-"):
-        case [year, month, day] if (
-            _digits(year, YEAR_DIGITS)
-            and _digits(month, PART_DIGITS)
-            and _digits(day, PART_DIGITS)
-        ):
-            return _due_of(int(year), int(month), int(day))
-        case _:
-            return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
 
 
 @dataclass(frozen=True, slots=True)
 class Milestone:
     title: str
-    due: Due | None
+    due: date | None
     state: State
     description: str
 
@@ -127,11 +94,10 @@ class ListingWire(BaseModel, frozen=True):
     milestones: Listed[EntryWire]
 
 
-def _place(record: Record) -> tuple[int, int, int, int, str]:
+def _place(record: Record) -> tuple[int, int, str]:
     due = record.milestone.due
-    if due is None:
-        return 1, 0, 0, 0, record.milestone.title
-    return 0, due.year, due.month, due.day, record.milestone.title
+    title = record.milestone.title
+    return (0, due.toordinal(), title) if due is not None else (1, 0, title)
 
 
 def ordered(records: Sequence[Record]) -> FrozenList[Record]:
@@ -187,7 +153,7 @@ class AskedList:
 class AskedNew:
     project: str
     title: str
-    due: Due | None
+    due: date | None
     file: str | None
 
 
@@ -207,7 +173,7 @@ type Asked = AskedList | AskedNew | AskedShow | AskedClose
 
 
 def _opening(project: str, title: str, options: Sequence[str]) -> Asked | None:
-    due: Due | None = None
+    due: date | None = None
     file: str | None = None
     rest = list(options)
     while rest:
@@ -256,17 +222,13 @@ def opened(
     project: str,
     held: Sequence[Record],
     title: str,
-    due: Due | None,
+    due: date | None,
     description: str,
 ) -> Milestone | Refused:
-    trimmed = title.strip(RUST_WHITESPACE)
+    trimmed = title.strip()
     if any(record.milestone.title == trimmed for record in held):
-        return Refused(
-            f"{project} already has a milestone {debug_quoted(trimmed)}"
-        )
-    return Milestone(
-        trimmed, due, State.OPEN, description.rstrip(RUST_WHITESPACE)
-    )
+        return Refused(f'{project} already has a milestone "{trimmed}"')
+    return Milestone(trimmed, due, State.OPEN, description.rstrip())
 
 
 def named(project: str, held: Sequence[Record], title: str) -> Record | Refused:
@@ -275,20 +237,18 @@ def named(project: str, held: Sequence[Record], title: str) -> Record | Refused:
     )
     if found is not None:
         return found
-    known = [debug_quoted(record.milestone.title) for record in ordered(held)]
+    known = [f'"{record.milestone.title}"' for record in ordered(held)]
     if not known:
-        return Refused(
-            f"{project} has no milestones, so none is {debug_quoted(title)}"
-        )
+        return Refused(f'{project} has no milestones, so none is "{title}"')
     return Refused(
-        f"{project} has no milestone {debug_quoted(title)}; its milestones are {', '.join(known)}"
+        f'{project} has no milestone "{title}"; its milestones are {", ".join(known)}'
     )
 
 
 def closed(record: Record) -> Record | Refused:
     if record.milestone.state is State.CLOSED:
         return Refused(
-            f"milestone {debug_quoted(record.milestone.title)} is already closed"
+            f'milestone "{record.milestone.title}" is already closed'
         )
     return replace(
         record, milestone=replace(record.milestone, state=State.CLOSED)
@@ -297,5 +257,5 @@ def closed(record: Record) -> Record | Refused:
 
 def own(issue: Issue) -> str | None:
     title = issue_text(issue, FIELD)
-    trimmed = title.strip(RUST_WHITESPACE) if title is not None else ""
+    trimmed = title.strip() if title is not None else ""
     return trimmed or None

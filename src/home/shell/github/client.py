@@ -225,7 +225,7 @@ def decoded[T](response: Response, schema: TypeAdapter[T]) -> T | AccessError:
         return AccessError.REQUEST_FAILED
 
 
-def _has_next(response: Response) -> bool:
+def has_next(response: Response) -> bool:
     links = response.headers.get("link", "").split(",")
     parameters = (";".join(link.split(";")[1:]) for link in links)
     return any(NEXT_PAGE in text.replace(" ", "") for text in parameters)
@@ -248,7 +248,7 @@ def pages[T](
         if isinstance(items, AccessError):
             return ReadFailure.INVALID_RESPONSE
         found = FrozenList((*found, *items))
-        if not _has_next(reply):
+        if not has_next(reply):
             return found
         page += 1
 

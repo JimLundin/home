@@ -1,17 +1,18 @@
 from dataclasses import dataclass
 from typing import Annotated
 lazy from collections.abc import Sequence
+lazy from datetime import date
 
 from pydantic import BaseModel, Field
 
-from home.core.backend.root import RUST_WHITESPACE, debug_quoted
-from home.core.milestone.root import Due, Milestone, Record, State, due_parse
+from home.core.clock import U64_MAX
+from home.core.milestone.root import Milestone, Record, State, due_parse
 from home.core.refusal import Refused
 lazy from home.core.github.access import Repository
 
 DATE_LENGTH = 10
 
-U64 = Annotated[int, Field(strict=True, ge=0, le=2**64 - 1)]
+U64 = Annotated[int, Field(strict=True, ge=0, le=U64_MAX)]
 
 OPEN = "open"
 
@@ -42,12 +43,12 @@ class _Stamp:
     title: str
     text: str
 
-    def due(self) -> Due | Refused:
+    def due(self) -> date | Refused:
         found = due_parse(self.text[:DATE_LENGTH])
         if found is not None:
             return found
         return Refused(
-            f"milestone {debug_quoted(self.title)} is due on {debug_quoted(self.text)}, which isn't a date"
+            f'milestone "{self.title}" is due on "{self.text}", which isn\'t a date'
         )
 
 
@@ -63,11 +64,11 @@ def _state(native: Native) -> State | Refused:
             return State.CLOSED
         case other:
             return Refused(
-                f"milestone {debug_quoted(native.title)} has the unknown state {debug_quoted(other)}"
+                f'milestone "{native.title}" has the unknown state "{other}"'
             )
 
 
-def _due(native: Native) -> Due | Refused | None:
+def _due(native: Native) -> date | Refused | None:
     return (
         _Stamp(native.title, native.due_on).due()
         if native.due_on is not None
@@ -84,12 +85,7 @@ def record(native: Native) -> Record | Refused:
         return due
     return Record(
         str(native.number),
-        Milestone(
-            native.title,
-            due,
-            state,
-            (native.description or "").strip(RUST_WHITESPACE),
-        ),
+        Milestone(native.title, due, state, (native.description or "").strip()),
     )
 
 

@@ -14,8 +14,6 @@ NOT_NAMES = (".", "..")
 
 SEPARATORS = ("/", "\\")
 
-RUST_WHITESPACE = "\t\n\x0b\x0c\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
-
 
 @dataclass(frozen=True, slots=True)
 class Plan:
@@ -41,9 +39,7 @@ def plan(
 ) -> Plan:
     remove = FrozenList(
         name
-        for name in (
-            line.strip(RUST_WHITESPACE) for line in (listing or "").split("\n")
-        )
+        for name in (line.strip() for line in (listing or "").split("\n"))
         if _is_name(name)
     )
     skills = [name for name, skill in sorted(offered) if skill]

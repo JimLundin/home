@@ -6,12 +6,7 @@ from ordered import FrozenList
 from pydantic import BaseModel, Field
 
 from home.core import layout
-from home.core.backend.root import (
-    Backends,
-    backends_read,
-    backends_validate,
-    debug_quoted,
-)
+from home.core.backend.root import Backends, backends_read
 from home.core.decoding import Invalid, TomlValue, decode_toml, validate
 from home.core.flow.root import project_board
 from home.core.flow.vocabulary import Board
@@ -64,21 +59,9 @@ def _is_commit(root: str) -> bool:
     )
 
 
-def _invalid_backends(backends: Backends) -> str | None:
-    refusal = backends_validate(backends)
-    return (
-        f"InvalidConfiguration {{ backend: {refusal.backend.value} }}"
-        if refusal is not None
-        else None
-    )
-
-
 def _project(
     identity: ProjectId, file: ProjectTable, backends: Backends
 ) -> Project | str:
-    problem = _invalid_backends(backends)
-    if problem is not None:
-        return problem
     if not _is_commit(file.root):
         return "root is not a commit id"
     return Project(
@@ -139,7 +122,7 @@ def _unique(read: FrozenList[Project], problems: FrozenList[str]) -> Listing:
     projects = sorted(read, key=lambda project: project.key)
     named = Counter(project.name for project in projects)
     shared = FrozenList(
-        f"{layout.project(str(project.key))}: another project is also called {debug_quoted(project.name)}"
+        f'{layout.project(str(project.key))}: another project is also called "{project.name}"'
         for project in projects
         if named.get(project.name) != 1
     )

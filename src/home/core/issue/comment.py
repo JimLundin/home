@@ -12,6 +12,7 @@ class Comment:
     body: str
     created: UnixMillis
     updated: UnixMillis
+    author: str
 
 
 @dataclass(frozen=True, slots=True)

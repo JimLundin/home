@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING
 
 lazy from ordered import FrozenList
 
-from home.core.backend.root import debug_quoted
 from home.core.milestone.membership import tallied
 from home.core.milestone.root import (
     AskedClose,
@@ -32,9 +31,7 @@ if TYPE_CHECKING:
 
 def unknown(home: Snapshot, name: str) -> Refused:
     first = next(iter(home.listing.problems), None)
-    return Refused(
-        first if first is not None else f"unknown project {debug_quoted(name)}"
-    )
+    return Refused(first if first is not None else f'unknown project "{name}"')
 
 
 def _description(file: str | None) -> str | Refused:
@@ -83,7 +80,7 @@ def _new(
     made = milestones.open_milestone(tracker.issues, milestone)
     if isinstance(made, Refused):
         return made
-    return f"wrote {project.name} milestone {debug_quoted(milestone.title)}\n"
+    return f'wrote {project.name} milestone "{milestone.title}"\n'
 
 
 def _close(
@@ -101,7 +98,7 @@ def _close(
     saved = milestones.save(tracker.issues, closing)
     if saved is not None:
         return saved
-    return f"closed {project.name} milestone {debug_quoted(closing.milestone.title)}\n"
+    return f'closed {project.name} milestone "{closing.milestone.title}"\n'
 
 
 def _dispatched(

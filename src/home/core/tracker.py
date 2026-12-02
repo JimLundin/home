@@ -3,7 +3,6 @@ from enum import Enum
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from home.core.backend.root import debug_quoted
 from home.core.clock import U64_MAX
 from home.core.issue_ids import IssueId
 lazy from home.core.ids import ProjectId
@@ -28,7 +27,7 @@ class Unread(Enum):
             case Unread.UNTRACKED:
                 return f"{project} has no GitHub tracker"
             case Unread.UNKNOWN:
-                return f"{debug_quoted(text)} is no issue ID of {project}"
+                return f'"{text}" is no issue ID of {project}'
 
 
 @dataclass(frozen=True, slots=True)

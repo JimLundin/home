@@ -14,7 +14,7 @@ THERE = ProjectId("000002")
 
 def tracked(key: ProjectId, adapter: str | None) -> Project:
     backends = (
-        Backends(tracker=Selection(adapter, "team/issues"))
+        Backends(tracker=Selection(adapter=adapter, resource="team/issues"))
         if adapter is not None
         else Backends()
     )
@@ -64,6 +64,4 @@ def test_the_tracked_projects_are_those_with_a_github_tracker_in_order() -> (
 
 def test_an_unread_id_says_why() -> None:
     assert Unread.UNTRACKED.said(HERE, "x") == "000001 has no GitHub tracker"
-    assert Unread.UNKNOWN.said(HERE, 'a"b') == (
-        '"a\\"b" is no issue ID of 000001'
-    )
+    assert Unread.UNKNOWN.said(HERE, "ab") == ('"ab" is no issue ID of 000001')

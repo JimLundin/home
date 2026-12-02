@@ -225,7 +225,7 @@ def test_explaining_a_failure_names_its_path_only_when_it_has_one() -> None:
 
 def test_describing_a_predicate_uses_the_flow_syntax() -> None:
     kind = PredicateKind("spec")
-    assert describe(PredicateStage('a"b')) == '{ stage = "a\\"b" }'
+    assert describe(PredicateStage("ab")) == '{ stage = "ab" }'
     assert describe(PredicateHas("x")) == '{ has = "x" }'
     assert describe(PredicateHasSection("Why")) == '{ has_section = "Why" }'
     assert describe(PredicateFrom(kind)) == '{ from = { kind = "spec" } }'

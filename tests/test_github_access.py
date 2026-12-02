@@ -33,7 +33,9 @@ def tracked(key: ProjectId, adapter: str, resource: str) -> Project:
         "project",
         "Project",
         ROOT,
-        backends=Backends(tracker=Selection(adapter, resource)),
+        backends=Backends(
+            tracker=Selection(adapter=adapter, resource=resource)
+        ),
     )
 
 

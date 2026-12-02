@@ -3,12 +3,10 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 from itertools import groupby
 from typing import override
-from unicodedata import category
 lazy from collections.abc import Iterator, Mapping
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from home.core.backend.root import ESCAPES, UNPRINTABLE
 from home.core.flow.root import admitted
 from home.core.issue.model import ARROW, STAGE, Issue
 from home.core.issue_ids import IssueKey, said_from
@@ -51,27 +49,12 @@ class Graph:
 type Record = Issue | Problem
 
 
-def _escaped(character: str) -> str:
-    named = ESCAPES.get(character)
-    if named is not None:
-        return named
-    if character != " " and category(character) in UNPRINTABLE:
-        return f"\\u{{{ord(character):x}}}"
-    return character
-
-
-def _debug(text: str) -> str:
-    return '"' + "".join(_escaped(character) for character in text) + '"'
-
-
 def _fail(issue: Issue, name: str, message: str) -> Problem:
     return Problem(issue.project, str(issue.id), name, message)
 
 
 def _not_declared(issue: Issue, name: str) -> Problem:
-    return _fail(
-        issue, name, f"is not a field or relation of {_debug(issue.kind)}"
-    )
+    return _fail(issue, name, f'is not a field or relation of "{issue.kind}"')
 
 
 def _field_problem(
@@ -104,13 +87,11 @@ def _link_problem(
 
 def _declaration_problem(flow: Flow, issue: Issue) -> Problem | None:
     if flow.kind(issue.kind) is None:
-        return _fail(issue, _KIND, f"no kind is called {_debug(issue.kind)}")
+        return _fail(issue, _KIND, f'no kind is called "{issue.kind}"')
     if flow.status(issue.project, issue.status) is None:
-        return _fail(
-            issue, _STATUS, f"no status is called {_debug(issue.status)}"
-        )
+        return _fail(issue, _STATUS, f'no status is called "{issue.status}"')
     if issue.stage is not None and flow.stage(issue.stage) is None:
-        return _fail(issue, STAGE, f"no stage is called {_debug(issue.stage)}")
+        return _fail(issue, STAGE, f'no stage is called "{issue.stage}"')
     return None
 
 

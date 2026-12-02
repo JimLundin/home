@@ -4,7 +4,6 @@ lazy from collections.abc import Mapping
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.clock import secs
 from home.core.flow.change import (
     DRAFT,
@@ -29,9 +28,8 @@ from home.core.flow.change import (
 from home.core.flow.eval import Move as Moving
 from home.core.flow.findings import of_issue
 from home.core.flow.graph import branch_of
-from home.core.flow.role import opening
 from home.core.flow.snapshot import Snapshot, issue_id_named, named, subject
-from home.core.flow.vocabulary import FieldRole, Flow, Relation, Severity
+from home.core.flow.vocabulary import FieldRole, Flow, Relation, Role, Severity
 from home.core.issue.body import Body, body_new
 from home.core.issue.model import (
     ID,
@@ -72,7 +70,7 @@ from home.core.refusal import Refused
 lazy from home.core.clock import UnixMillis
 lazy from home.core.ids import ProjectId
 
-WORDS = re.compile(f"[^{re.escape(RUST_WHITESPACE)}]+")
+WORDS = re.compile(r"\S+")
 
 NO_STAGE = "none"
 
@@ -110,7 +108,7 @@ def _with_field(issue: Issue, key: str, value: Datum) -> Issue:
 
 
 def _needs(text: str, missing: str) -> str | Refused:
-    kept = text.strip(RUST_WHITESPACE)
+    kept = text.strip()
     return kept or Refused(missing)
 
 
@@ -130,9 +128,7 @@ def _related(
                 read if isinstance(read, Refused) else IssueKey(known.key, read)
             )
         case _:
-            return Refused(
-                f"{debug_quoted(name)} is not <id> or <project> <id>"
-            )
+            return Refused(f'"{name}" is not <id> or <project> <id>')
 
 
 def _relation_of(flow: Flow, issue: Issue, key: str) -> Relation | None:
@@ -219,7 +215,7 @@ def _branched(flow: Flow, issue: Issue) -> Issue:
 def _blank(
     identity: IssueId, flow: Flow, new: NewIssue, sign: _Signer
 ) -> Issue:
-    status = opening(flow, new.project)
+    status = flow.holding(new.project, Role.IDLE)
     return Issue(
         identity,
         new.project,
@@ -245,7 +241,7 @@ def _entered(
     if field != STAGE:
         return _assigned(home, flow, issue, field, value)
     text = datum_text(value)
-    stage = text.strip(RUST_WHITESPACE) if text is not None else None
+    stage = text.strip() if text is not None else None
     return replace(issue, stage=stage)
 
 
@@ -467,7 +463,7 @@ def _retitled(work: _Working, text: str) -> _Working | Refused:
 
 
 def _described(work: _Working, text: str) -> _Working:
-    trimmed = text.strip(RUST_WHITESPACE)
+    trimmed = text.strip()
     return _with_mutation(
         replace(work, body=work.body.body(trimmed)), MutationBody(trimmed)
     )

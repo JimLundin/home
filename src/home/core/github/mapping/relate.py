@@ -3,7 +3,6 @@ lazy from collections.abc import Mapping
 
 from ordered import FrozenList
 
-from home.core.backend.root import debug_quoted
 from home.core.github.mapping import footer
 from home.core.github.mapping.relations import BLOCKED_BY, PARENT
 from home.core.github.native import Elsewhere, Here, Native, Record, native_key
@@ -224,13 +223,11 @@ def _checked(reading: Reading, change: RelationChange) -> Relation | Unheld:
         case (relation, False):
             if not relation.many and len(change.targets) > 1:
                 return Unheld(
-                    f"relation {debug_quoted(change.relation)} points to one issue, not a list"
+                    f'relation "{change.relation}" points to one issue, not a list'
                 )
             return relation
         case _:
-            return Unheld(
-                f"no relation is called {debug_quoted(change.relation)}"
-            )
+            return Unheld(f'no relation is called "{change.relation}"')
 
 
 def plan(

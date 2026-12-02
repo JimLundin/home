@@ -1,17 +1,15 @@
 import re
 from dataclasses import dataclass, field
-from string import ascii_letters, ascii_lowercase, ascii_uppercase, digits
+from string import ascii_letters, digits
 lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
 from home.core import layout
-from home.core.backend.root import debug_quoted
 from home.core.flow.vocabulary import Colour, FieldTypeEnum, Flow, Status
-from home.core.github.access import AccessError
+from home.core.github.access import AccessError, ascii_lower
 from home.core.issue.model import STAGE as STAGE_NAME
 from home.core.refusal import Refused
-lazy from home.core.github.access import Repository
 
 STATUS = "Status"
 
@@ -30,8 +28,6 @@ PRIORITY_FIELD = "priority"
 BOARD_FIELDS = FrozenOrderedDict({STAGE_NAME: STAGE, PRIORITY_FIELD: PRIORITY})
 
 TURNED_ON_IN_THE_UI = FrozenList((AUTO_ADD, ITEM_REOPENED))
-
-ASCII_FOLD = str.maketrans(ascii_uppercase, ascii_lowercase)
 
 OPTION_SEPARATORS = re.compile(r"[ _-]+")
 
@@ -149,10 +145,6 @@ class SetUp:
     added: int
 
 
-def _ascii_lower(text: str) -> str:
-    return text.translate(ASCII_FOLD)
-
-
 def field_of(name: str) -> str | None:
     return BOARD_FIELDS.get(name)
 
@@ -181,8 +173,7 @@ def values(flow: Flow, field_name: str) -> FrozenList[str]:
 
 def issue_type(kind: str, types: Sequence[str]) -> str | None:
     return next(
-        (name for name in types if _ascii_lower(name) == _ascii_lower(kind)),
-        None,
+        (name for name in types if ascii_lower(name) == ascii_lower(kind)), None
     )
 
 
@@ -191,7 +182,7 @@ def kind_of(flow: Flow, issue_type_name: str) -> str | None:
         (
             kind.name
             for kind in flow.kinds
-            if _ascii_lower(kind.name) == _ascii_lower(issue_type_name)
+            if ascii_lower(kind.name) == ascii_lower(issue_type_name)
         ),
         None,
     )
@@ -206,13 +197,9 @@ def types_report(flow: Flow, types: Sequence[str]) -> str:
     return ISSUE_TYPES_MISSING.format(kinds=", ".join(missing))
 
 
-def credential(repository: Repository) -> str:
-    return f"fleet/github-boards-{_ascii_lower(repository.owner)}"
-
-
 def _words(name: str) -> FrozenList[str]:
     return FrozenList(
-        _ascii_lower(word) for word in OPTION_SEPARATORS.split(name) if word
+        ascii_lower(word) for word in OPTION_SEPARATORS.split(name) if word
     )
 
 
@@ -343,18 +330,6 @@ def held(statuses: Sequence[Status], read: Sequence[FieldValue]) -> Held:
     return Held(FrozenOrderedDict(sorted(values_read.items())), status_set)
 
 
-def graphql_failure(kind: str | None) -> AccessError:
-    match kind:
-        case "FORBIDDEN" | "INSUFFICIENT_SCOPES":
-            return AccessError.PERMISSION_DENIED
-        case "NOT_FOUND":
-            return AccessError.REPOSITORY_UNAVAILABLE
-        case "RATE_LIMITED":
-            return AccessError.RATE_LIMITED
-        case _:
-            return AccessError.REQUEST_FAILED
-
-
 def _write_for(existing: StatusField | None, sync: Sync) -> FieldWrite:
     if existing is None:
         return FieldCreate()
@@ -442,4 +417,4 @@ def access_report(
 def board_entry(board: str) -> str | Refused:
     if board and all(character in BOARD_ID_CHARACTERS for character in board):
         return f'board = "{board}"\n'
-    return Refused(f"{debug_quoted(board)} is not a board id")
+    return Refused(f'"{board}" is not a board id')

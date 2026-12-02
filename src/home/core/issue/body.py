@@ -3,7 +3,6 @@ from enum import Enum
 
 from ordered import FrozenList
 
-from home.core.backend.root import RUST_WHITESPACE
 from home.core.issue.model import ChecklistItem, Entry, Section, entry_of
 from home.core.refusal import Refused
 
@@ -63,7 +62,7 @@ type _Line = _Prose | _Opening | _Fenced | _Closing
 
 
 def _trimmed(text: str) -> str:
-    return text.strip(RUST_WHITESPACE)
+    return text.strip()
 
 
 def _lines(text: str) -> FrozenList[str]:

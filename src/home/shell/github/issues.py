@@ -39,6 +39,7 @@ from home.shell.github.client import (
     classify,
     decoded,
     fetch,
+    has_next,
 )
 lazy from home.core.github.board import Held
 lazy from home.core.github.mapping.read import Reading
@@ -127,14 +128,6 @@ class _Gone:
     observation: Observation
 
 
-def next_url(reply: Response) -> str | None:
-    for link in reply.headers.get("link", "").split(","):
-        target, _, parameters = link.partition(";")
-        if 'rel="next"' in parameters.replace(" ", ""):
-            return target.strip().removeprefix("<").removesuffix(">")
-    return None
-
-
 def _page_of(
     tracker: Tracker, page: int
 ) -> tuple[Sequence[Returned], bool] | ReadFailure:
@@ -147,7 +140,7 @@ def _page_of(
     if isinstance(items, AccessError):
         return ReadFailure.INVALID_RESPONSE
     kept = FrozenList(item for item in items if item.pull_request is None)
-    return kept, next_url(reply) is not None
+    return kept, has_next(reply)
 
 
 def _blockers(
@@ -160,7 +153,7 @@ def _blockers(
     if isinstance(reply, AccessError):
         return read_failure(reply)
     found = decoded(reply, BLOCKERS)
-    if isinstance(found, AccessError) or next_url(reply) is not None:
+    if isinstance(found, AccessError) or has_next(reply):
         return ReadFailure.INVALID_RESPONSE
     return comments.collected(
         issue_native(client.repository, tracker.endpoint, blocker.url)
@@ -379,7 +372,7 @@ def _with_log(
     issue: IssueId,
     status_set: str | None,
 ) -> tuple[Observation, Entry | None]:
-    posted = comments.posted(tracker.issues, issue)
+    posted = comments.issue_comments(tracker.issues, issue)
     if isinstance(posted, ReadFailure):
         return observed, None
     return logged(observed, posted, tracker.reading.flow, status_set)

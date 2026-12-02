@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core.backend.root import CredentialRef, Selection
+from home.core.backend.root import Selection
 from home.core.flow.root import load
 from home.core.flow.vocabulary import Flow
 from home.core.github.access import AccessError, Repository
@@ -472,7 +472,10 @@ NOW = 1_800_000_000
 
 def _selection(board_id: str | None, resource: str = "owner/work") -> Selection:
     return Selection(
-        "github", resource, CredentialRef("host/work"), "", board_id
+        adapter="github",
+        resource=resource,
+        credential="host/work",
+        board=board_id,
     )
 
 

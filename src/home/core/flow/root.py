@@ -1,15 +1,13 @@
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from typing import Literal as OneOf
 from typing import override
-from unicodedata import category
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 from pydantic import BaseModel
 from pydantic import Field as SchemaField
 
-from home.core.backend.root import ESCAPES, UNPRINTABLE
 from home.core.decoding import Invalid, TomlValue, decode_toml, validate
 from home.core.flow.vocabulary import (
     Colour,
@@ -70,19 +68,6 @@ type ShapeWord = OneOf["hierarchy", "dependency"]
 type Table = Mapping[str, TomlValue]
 
 type _Named = Status | Field | Kind | Relation | Stage
-
-
-def _escaped(character: str) -> str:
-    named = ESCAPES.get(character)
-    if named is not None:
-        return named
-    if character != " " and category(character) in UNPRINTABLE:
-        return f"\\u{{{ord(character):x}}}"
-    return character
-
-
-def _debug(text: str) -> str:
-    return '"' + "".join(_escaped(character) for character in text) + '"'
 
 
 _TOP_PREFIX = "flow"
@@ -201,9 +186,7 @@ def _duplicate(
     at: _At, key: str, name: str | None, others: Sequence[str | None]
 ) -> Refused | None:
     if name is not None and name in others:
-        return at.key("name").fail(
-            f"another {key} is also called {_debug(name)}"
-        )
+        return at.key("name").fail(f'another {key} is also called "{name}"')
     return None
 
 
@@ -285,7 +268,7 @@ def _board(
         None,
     )
     if missing is not None:
-        return whole.fail(f"no status has the role {_debug(missing.word())}")
+        return whole.fail(f'no status has the role "{missing.word()}"')
     return statuses
 
 
@@ -293,33 +276,6 @@ def project_board(
     statuses: Sequence[TomlValue],
 ) -> FrozenList[Status] | Refused:
     return _board(_TOP, _TOP.key("status"), statuses)
-
-
-def _clock(value: time) -> str:
-    whole = value.replace(microsecond=0, tzinfo=None).isoformat()
-    fraction = f"{value.microsecond:06d}".rstrip("0")
-    return f"{whole}.{fraction}" if fraction else whole
-
-
-def _offset(moment: datetime) -> str:
-    offset = moment.utcoffset()
-    if offset is None:
-        return ""
-    minutes = offset // timedelta(minutes=1)
-    if minutes == 0:
-        return "Z"
-    hours, rest = divmod(abs(minutes), 60)
-    return f"{'+' if minutes > 0 else '-'}{hours:02d}:{rest:02d}"
-
-
-def toml_time(value: datetime | date | time) -> str:
-    match value:
-        case datetime():
-            return f"{value.date().isoformat()}T{_clock(value.timetz())}{_offset(value)}"
-        case date():
-            return value.isoformat()
-        case time():
-            return _clock(value)
 
 
 def _default(at: _At, given: TomlValue | None) -> Datum | Refused | None:
@@ -331,7 +287,7 @@ def _default(at: _At, given: TomlValue | None) -> Datum | Refused | None:
         case str():
             return Text(given)
         case datetime() | date() | time():
-            return Text(toml_time(given))
+            return Text(given.isoformat())
         case [*items]:
             texts = FrozenList(item for item in items if isinstance(item, str))
             return (
@@ -378,7 +334,7 @@ def _mismatch(value: FieldType) -> Refused:
 def admitted(value: FieldType, datum: Datum) -> Refused | None:
     match (value, datum):
         case (FieldTypeEnum(words), Text(word)) if word not in words:
-            return Refused(f"{_debug(word)} is not one of {', '.join(words)}")
+            return Refused(f'"{word}" is not one of {", ".join(words)}')
         case (
             (FieldTypeEnum() | FieldTypeText() | FieldTypeTime(), Text())
             | (FieldTypeTexts(), Texts())
@@ -410,7 +366,7 @@ def _role_problem(
 ) -> Refused | None:
     if role is not None and value != role.takes():
         return at.key("role").fail(
-            f"a field with the role {_debug(role.word())} has type {_type_word(role.takes())}"
+            f'a field with the role "{role.word()}" has type {_type_word(role.takes())}'
         )
     return None
 
@@ -448,7 +404,7 @@ _KINDS = _Reading(KindEntry, _kind, _name)
 def _kinds_exist(flow: Flow, at: _At, kinds: Sequence[str]) -> Refused | None:
     return next(
         (
-            at.index(index).fail(f"no kind is called {_debug(name)}")
+            at.index(index).fail(f'no kind is called "{name}"')
             for index, name in enumerate(kinds)
             if flow.kind(name) is None
         ),
@@ -479,7 +435,7 @@ def _relation_problem(
         return to_problem
     if _reverse_taken(flow.relations, index, relation):
         return at.key("reverse").fail(
-            f"{_debug(relation.reverse)} is already a relation's name or reverse"
+            f'"{relation.reverse}" is already a relation\'s name or reverse'
         )
     return None
 
@@ -506,7 +462,7 @@ def _role_once(
     first = seen.get(field.role)
     if first is not None:
         return at.key("role").fail(
-            f"{first} also has the role {_debug(field.role.word())}"
+            f'{first} also has the role "{field.role.word()}"'
         )
     return FrozenOrderedDict([*seen.items(), (field.role, at)])
 
@@ -550,7 +506,7 @@ def _next_problem(flow: Flow, index: int, stage: Stage) -> Refused | None:
     at = _TOP.key(STAGE).index(index).key("next")
     return next(
         (
-            at.index(place).fail(f"no stage is called {_debug(following)}")
+            at.index(place).fail(f'no stage is called "{following}"')
             for place, following in enumerate(stage.next)
             if flow.stage(following) is None
         ),
@@ -572,7 +528,7 @@ def _stages_problem(flow: Flow) -> Refused | None:
 def _declarations(flow: Flow) -> Refused | None:
     if flow.kind(flow.default_kind) is None:
         return _TOP.key("default_kind").fail(
-            f"no kind is called {_debug(flow.default_kind)}"
+            f'no kind is called "{flow.default_kind}"'
         )
     relations = _relations_problem(flow)
     if relations is not None:
@@ -618,7 +574,7 @@ def _declared(
     name = _word_of(at, value)
     if isinstance(name, Refused) or exists(name):
         return name
-    return at.fail(f"no {what} is called {_debug(name)}")
+    return at.fail(f'no {what} is called "{name}"')
 
 
 def _some_field(flow: Flow, name: str) -> Field | None:
@@ -647,13 +603,13 @@ def _literal(
         case (FieldTypeBool(), bool()):
             return LiteralBool(literal)
         case (FieldTypeEnum(words), str()) if literal not in words:
-            return at.fail(f"{_debug(literal)} is not one of its values")
+            return at.fail(f'"{literal}" is not one of its values')
         case (FieldTypeBool(), _):
             return at.fail("is not true or false")
         case (_, str()):
             return LiteralText(literal)
         case (FieldTypeTime(), datetime() | date() | time()):
-            return LiteralText(toml_time(literal))
+            return LiteralText(literal.isoformat())
         case _:
             return at.fail("is not text")
 
@@ -825,7 +781,7 @@ class _Reader:
             return across
         if self.flow.relation(across.via) is None:
             return at.key("via").fail(
-                f"no relation or reverse is called {_debug(across.via)}"
+                f'no relation or reverse is called "{across.via}"'
             )
         condition = self.read(at.key("where"), across.condition)
         if isinstance(condition, Refused):

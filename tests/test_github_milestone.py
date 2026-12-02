@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from pydantic import ValidationError
 
@@ -11,7 +13,7 @@ from home.core.github.milestone import (
     route,
     write,
 )
-from home.core.milestone.root import Due, Milestone, Record, State
+from home.core.milestone.root import Milestone, Record, State
 from home.core.refusal import Refused
 
 
@@ -38,7 +40,7 @@ def test_the_milestones_route_names_the_repository() -> None:
 def test_a_native_milestone_reads_as_a_record_keyed_by_its_number() -> None:
     assert record(
         _native("closed", "  Words \n", "2030-01-02T00:00:00Z")
-    ) == Record("7", Milestone("Beta", Due(2030, 1, 2), State.CLOSED, "Words"))
+    ) == Record("7", Milestone("Beta", date(2030, 1, 2), State.CLOSED, "Words"))
 
 
 def test_a_native_milestone_without_a_description_or_due_date_reads_empty() -> (
@@ -66,7 +68,7 @@ def test_a_due_date_that_isnt_a_date_is_refused_naming_it() -> None:
 
 def test_a_milestone_is_written_with_its_state_and_midnight_due_date() -> None:
     assert write(
-        Milestone("Beta", Due(2030, 1, 2), State.CLOSED, "Words")
+        Milestone("Beta", date(2030, 1, 2), State.CLOSED, "Words")
     ) == Write(
         title="Beta",
         state="closed",

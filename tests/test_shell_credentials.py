@@ -4,7 +4,7 @@ from pathlib import Path
 
 lazy import pytest
 
-from home.core.backend.root import CredentialRef, Selection
+from home.core.backend.root import Selection
 from home.core.github.access import AccessError, Repository
 from home.core.refusal import Refused
 from home.shell import credentials
@@ -32,7 +32,9 @@ token = "board-token"
 
 
 def _selection(resource: str) -> Selection:
-    return Selection("github", resource, CredentialRef("host/work"))
+    return Selection(
+        adapter="github", resource=resource, credential="host/work"
+    )
 
 
 def _store(data: Path, text: str, mode: int = 0o600) -> Path:
@@ -84,11 +86,15 @@ def test_a_selection_of_another_adapter_or_without_a_credential_is_refused(
     _ = _store(tmp_path, WORK)
     host = HostCredentials(tmp_path, NOW)
     assert (
-        credentials.connect(host, Selection("markdown", "owner/work"))
+        credentials.connect(
+            host, Selection(adapter="markdown", resource="owner/work")
+        )
         is AccessError.INVALID_CONFIGURATION
     )
     assert (
-        credentials.connect(host, Selection("github", "owner/work"))
+        credentials.connect(
+            host, Selection(adapter="github", resource="owner/work")
+        )
         is AccessError.CREDENTIAL_MISSING
     )
 
@@ -238,8 +244,9 @@ def test_a_board_connection_needs_an_account_credential_of_the_owner(
 
 
 def test_a_board_credential_is_named_after_the_lowercased_owner() -> None:
-    assert credentials.board_credential(Repository("OwNer", "work")) == (
-        CredentialRef("fleet/github-boards-owner")
+    assert (
+        credentials.board_credential(Repository("OwNer", "work"))
+        == "fleet/github-boards-owner"
     )
 
 

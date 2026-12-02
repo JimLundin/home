@@ -10,12 +10,15 @@ from home.core.canvas.root import (
 )
 from home.core.clock import UnixMillis
 from home.core.github.canvas import canvas_comment
-from home.core.github.log import Log, Posted, log_comment, log_read
+from home.core.github.log import Log, log_comment, log_read
+from home.core.issue.comment import Comment
 from home.core.issue.model import Entry, Note, Stage
 
 
-def posted(identity: str, body: str) -> Posted:
-    return Posted(identity, "reader", UnixMillis(5000), body)
+def posted(identity: str, body: str) -> Comment:
+    return Comment(
+        identity, "", body, UnixMillis(5000), UnixMillis(5000), "reader"
+    )
 
 
 def moved() -> Entry:

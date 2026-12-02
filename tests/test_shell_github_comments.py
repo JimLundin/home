@@ -14,7 +14,6 @@ from home.core.canvas.root import (
 from home.core.clock import UnixMillis
 from home.core.github.access import AccessError, Repository
 from home.core.github.canvas import canvas_comment
-from home.core.github.log import Posted
 from home.core.issue.comment import (
     Comment,
     CommentCreate,
@@ -93,6 +92,7 @@ def test_issue_comments_read_every_page() -> None:
             "A person's note",
             UnixMillis(1_793_527_200_000),
             UnixMillis(1_793_527_200_000),
+            "reader",
         ),
         Comment(
             "2",
@@ -100,6 +100,7 @@ def test_issue_comments_read_every_page() -> None:
             "Second",
             UnixMillis(1_793_527_200_000),
             UnixMillis(1_793_613_600_000),
+            "reader",
         ),
     ))
 
@@ -117,14 +118,8 @@ def test_a_comment_without_a_body_or_update_reads_as_empty_and_unchanged() -> (
             "",
             UnixMillis(1_793_527_200_000),
             UnixMillis(1_793_527_200_000),
+            "reader",
         ),
-    ))
-
-
-def test_posted_comments_carry_their_author() -> None:
-    client, _ = _client({LISTED: [_listed(_human())]})
-    assert comments.posted(client, ISSUE) == FrozenList((
-        Posted("1", "reader", UnixMillis(1_793_527_200_000), "A person's note"),
     ))
 
 
@@ -142,7 +137,6 @@ def test_comments_that_do_not_decode_or_cannot_be_read_fail() -> None:
     assert (
         comments.issue_comments(client, ISSUE) is ReadFailure.INVALID_RESPONSE
     )
-    assert comments.posted(client, ISSUE) is ReadFailure.PERMISSION_DENIED
 
 
 def test_a_comment_before_the_epoch_is_an_invalid_response() -> None:
@@ -151,7 +145,6 @@ def test_a_comment_before_the_epoch_is_an_invalid_response() -> None:
     assert (
         comments.issue_comments(client, ISSUE) is ReadFailure.INVALID_RESPONSE
     )
-    assert comments.posted(client, ISSUE) is ReadFailure.INVALID_RESPONSE
 
 
 def test_marked_comments_keep_only_canvases_with_their_issue() -> None:

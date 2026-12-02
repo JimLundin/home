@@ -1,15 +1,10 @@
 import json
+from datetime import date
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
 from home.core.flow.snapshot import Inputs, Snapshot, snapshot_of
-from home.core.milestone.root import (
-    AskedClose,
-    AskedList,
-    AskedNew,
-    AskedShow,
-    Due,
-)
+from home.core.milestone.root import AskedClose, AskedList, AskedNew, AskedShow
 from home.core.project import Project, listed
 from home.core.refusal import Refused
 from home.shell import milestones
@@ -160,7 +155,7 @@ def test_milestone_show_names_the_milestones_it_has_when_the_title_is_unknown() 
 def test_milestone_new_opens_a_milestone_and_says_so() -> None:
     script = {LISTING: [reply(200, TABLES)], CREATE: [reply(201, MADE)]}
     said = _answer(
-        AskedNew("conductor", "3. Sound", Due(2026, 12, 1), None), script
+        AskedNew("conductor", "3. Sound", date(2026, 12, 1), None), script
     )
     assert said == ('wrote conductor milestone "3. Sound"\n', 0)
 

@@ -467,7 +467,9 @@ def test_access_without_a_tracker_says_no_service_is_selected(
         selected,
         project=replace(
             selected.project,
-            backends=replace(selected.project.backends, tracker=None),
+            backends=selected.project.backends.model_copy(
+                update={"tracker": None}
+            ),
         ),
         tracker=None,
     )

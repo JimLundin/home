@@ -5,7 +5,6 @@ lazy from collections.abc import Sequence
 
 from ordered import FrozenList
 
-from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.canvas.root import CanvasKey, CanvasName, canvas_name, issue_key
 from home.core.clock import U64_MAX
 from home.core.flow.change import (
@@ -302,7 +301,7 @@ def _slashed_naming(home: Snapshot, words: Sequence[str]) -> Command | None:
                 return None
             project, identity = pair
             return CommandWrong(
-                f'{debug_quoted(named)} names no issue: name an issue as <project> <id>, like "{project} {identity}"'
+                f'"{named}" names no issue: name an issue as <project> <id>, like "{project} {identity}"'
             )
         case _:
             return None
@@ -361,7 +360,7 @@ def _takes_many(flow: Flow, kind: str, field: str) -> bool:
 
 
 def _typed(flow: Flow, kind: str, field: str, given: str) -> Datum | Refused:
-    raw = given.strip(RUST_WHITESPACE)
+    raw = given.strip()
     match flow.field(kind, field):
         case Field(value=FieldTypeBool()):
             return _boolean(field, raw)
@@ -369,14 +368,14 @@ def _typed(flow: Flow, kind: str, field: str, given: str) -> Datum | Refused:
             pass
     if not _takes_many(flow, kind, field):
         return Text(raw)
-    parts = (item.strip(RUST_WHITESPACE) for item in raw.split(","))
+    parts = (item.strip() for item in raw.split(","))
     return Texts(FrozenList(item for item in parts if item))
 
 
 def _setting(flow: Flow, kind: str, pair: str) -> tuple[str, Datum] | Refused:
     field, separator, raw = pair.partition("=")
     if not separator:
-        return Refused(f"{debug_quoted(pair)} is not <field>=<value>")
+        return Refused(f'"{pair}" is not <field>=<value>')
     typed = _typed(flow, kind, field, raw)
     if isinstance(typed, Refused):
         return typed
@@ -491,10 +490,9 @@ def _set_command(
 
 
 def _place(number: str) -> int | None:
-    digits = number.removeprefix("+")
-    if not (digits.isascii() and digits.isdigit()):
+    if not (number.isascii() and number.isdigit()):
         return None
-    from_one = int(digits)
+    from_one = int(number)
     return from_one - 1 if 1 <= from_one <= U64_MAX else None
 
 

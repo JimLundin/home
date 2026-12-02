@@ -3,22 +3,13 @@ lazy from collections.abc import Sequence
 
 from ordered import FrozenList
 
-from home.core.backend.root import RUST_WHITESPACE
 from home.core.github.canvas import canvas_read
 from home.core.issue.model import Entry, Note, entry_of
-lazy from home.core.clock import UnixMillis
+lazy from home.core.issue.comment import Comment
 
 OPEN = "<!-- conductor-log\n"
 
 CLOSE = "\n-->\n"
-
-
-@dataclass(frozen=True, slots=True)
-class Posted:
-    id: str
-    author: str
-    created: UnixMillis
-    body: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +29,7 @@ def _said(body: str) -> str | None:
     return said if closed else None
 
 
-def log_read(posted: Sequence[Posted]) -> Log:
+def log_read(posted: Sequence[Comment]) -> Log:
     entries: FrozenList[Entry] = FrozenList()
     notes: FrozenList[Note] = FrozenList()
     for comment in posted:
@@ -47,10 +38,7 @@ def log_read(posted: Sequence[Posted]) -> Log:
             continue
         said = _said(body)
         if said is not None:
-            entries = FrozenList((
-                *entries,
-                entry_of(said.strip(RUST_WHITESPACE)),
-            ))
+            entries = FrozenList((*entries, entry_of(said.strip())))
         else:
             notes = FrozenList((
                 *notes,

@@ -3,7 +3,6 @@ lazy from collections.abc import Sequence
 
 from ordered import FrozenList
 
-from home.core.backend.root import RUST_WHITESPACE
 from home.core.github.access import Repositories, Repository
 from home.core.github.mapping.read import Reading
 from home.core.github.mapping.relate import (
@@ -115,7 +114,7 @@ def test_a_footer_relation_write_keeps_the_prose_the_fields_and_the_other_relati
         in request.text
     )
     observed = read(with_native(record(), body=request.text))
-    assert body_text(observed).strip(RUST_WHITESPACE) == "Read me"
+    assert body_text(observed).strip() == "Read me"
     issue = editable(observed)
     assert issue.branch == "kept"
     assert issue.links.get("parent") == FrozenList([key(REMOTE, "42")])

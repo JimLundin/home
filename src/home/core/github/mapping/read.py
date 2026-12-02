@@ -1,10 +1,9 @@
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core.backend.root import debug_quoted
-from home.core.clock import UnixMillis, secs, subsec_millis
-from home.core.flow.change import stamp
+from home.core.clock import MILLIS_PER_SEC, UnixMillis, subsec_millis
 from home.core.flow.findings import Finding
 from home.core.flow.vocabulary import Field, Flow, Role, Severity
 from home.core.github import board
@@ -15,8 +14,6 @@ lazy from home.core.github.native import Record
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue.native import NativeIssue
 lazy from home.core.tracker import Ids
-
-CREATION_TIME_PRECISION = 3
 
 GITHUB_CLOSED_COMPLETED = "completed"
 
@@ -63,13 +60,9 @@ def stage(native: NativeIssue) -> str | None:
 
 
 def creation_time(created: UnixMillis) -> str:
-    to_second = stamp(secs(created))
-    fraction = subsec_millis(created)
-    if fraction == 0:
-        return to_second
-    return (
-        f"{to_second.removesuffix('Z')}.{fraction:0{CREATION_TIME_PRECISION}}Z"
-    )
+    moment = datetime.fromtimestamp(created.value / MILLIS_PER_SEC, UTC)
+    precision = "milliseconds" if subsec_millis(created) else "seconds"
+    return moment.isoformat(timespec=precision).replace("+00:00", "Z")
 
 
 def _mapped(
@@ -138,7 +131,7 @@ def _advisory(
         return _with(
             warning(
                 subject,
-                f"native state reason {debug_quoted(record.reason)} differs from board Status {debug_quoted(name)}",
+                f'native state reason "{record.reason}" differs from board Status "{name}"',
             ),
             name,
         )
@@ -162,7 +155,7 @@ def _on_board(
         return _with(
             problem(
                 reading.subject,
-                f"board Status {debug_quoted(name)} conflicts with native {state} state",
+                f'board Status "{name}" conflicts with native {state} state',
             ),
             name,
         )
@@ -184,7 +177,7 @@ def _by_default(record: NativeIssue, reading: Reading) -> StatusRead:
             return _with(
                 problem(
                     reading.subject,
-                    f"unsupported native state reason {debug_quoted(other)} without a board Status",
+                    f'unsupported native state reason "{other}" without a board Status',
                 ),
                 "",
             )
@@ -204,7 +197,7 @@ def _declared(record: NativeIssue, reading: Reading, held: str) -> StatusRead:
         return _with(
             problem(
                 reading.subject,
-                f"board Status {debug_quoted(held)} is not on the project's board",
+                f'board Status "{held}" is not on the project\'s board',
             ),
             held,
         )

@@ -2,7 +2,6 @@ from dataclasses import dataclass, replace
 
 from ordered import FrozenOrderedDict
 
-from home.core.backend.root import RUST_WHITESPACE
 from home.core.github.configuration import (
     Configuration,
     FieldMapping,
@@ -60,10 +59,10 @@ def overlay(
 
 def wanted_of(value: Datum) -> Wanted | None:
     match value:
-        case Text(title) if not title.strip(RUST_WHITESPACE):
+        case Text(title) if not title.strip():
             return WantedCleared()
         case Text(title):
-            return WantedSet(title.strip(RUST_WHITESPACE))
+            return WantedSet(title.strip())
         case _:
             return None
 

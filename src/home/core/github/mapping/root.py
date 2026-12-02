@@ -2,18 +2,12 @@ from dataclasses import dataclass, replace
 
 from ordered import FrozenList
 
-from home.core.backend.root import (
-    backends_validate,
-    debug_quoted,
-    refusal_label,
-)
 from home.core.flow.findings import Finding
 from home.core.flow.graph import branch_of, validate
-from home.core.flow.role import opening
-from home.core.flow.vocabulary import FieldRole, Flow, Severity
+from home.core.flow.vocabulary import FieldRole, Flow, Role, Severity
 from home.core.github.board import ACTOR
 from home.core.github.configuration import Configuration, load
-from home.core.github.log import Posted, log_read
+from home.core.github.log import log_read
 from home.core.github.mapping import read
 from home.core.github.mapping.footer import Footer, footer_read
 from home.core.github.mapping.milestone import overlay
@@ -34,6 +28,7 @@ lazy from home.core.backend.root import Selection
 lazy from home.core.flow.snapshot import Snapshot
 lazy from home.core.github.mapping.read import Reading
 lazy from home.core.github.native import Record
+lazy from home.core.issue.comment import Comment
 lazy from home.core.project import Project
 
 AUTHORITY = "https://api.github.com"
@@ -152,7 +147,9 @@ def _last_moved_to(issue: Issue) -> str | None:
 def moved_by_github(flow: Flow, issue: Issue, at: str) -> Entry | None:
     logged_to = _last_moved_to(issue)
     origin = (
-        logged_to if logged_to is not None else opening(flow, issue.project)
+        logged_to
+        if logged_to is not None
+        else flow.holding(issue.project, Role.IDLE)
     )
     if origin is None or origin == issue.status:
         return None
@@ -161,7 +158,7 @@ def moved_by_github(flow: Flow, issue: Issue, at: str) -> Entry | None:
 
 def logged(
     observation: Observation,
-    posted: FrozenList[Posted],
+    posted: FrozenList[Comment],
     flow: Flow,
     status_set: str | None,
 ) -> tuple[Observation, Entry | None]:
@@ -189,13 +186,8 @@ def selected(snapshot: Snapshot, name: str) -> Selected | Refused:
     if project is None:
         problem = next(iter(snapshot.listing.problems), None)
         return Refused(
-            problem
-            if problem is not None
-            else f"unknown project {debug_quoted(name)}"
+            problem if problem is not None else f'unknown project "{name}"'
         )
-    refusal = backends_validate(project.backends)
-    if refusal is not None:
-        return Refused(refusal_label(refusal))
     selection = project.backends.tracker
     if selection is None or selection.adapter != ADAPTER:
         return Selected(project, None)

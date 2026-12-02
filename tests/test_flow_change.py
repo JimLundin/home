@@ -12,9 +12,8 @@ from home.core.flow.change import (
     said,
     stamp,
 )
-from home.core.flow.role import opening
 from home.core.flow.root import load
-from home.core.flow.vocabulary import Flow
+from home.core.flow.vocabulary import Flow, Role
 from home.core.ids import ProjectId
 from home.core.issue.model import Bool, NewIssue, SetField, Text, Texts, Title
 from home.core.issue_ids import IssueId, IssueKey
@@ -63,7 +62,6 @@ def test_a_value_is_normalized_by_trimming_white_space_only() -> None:
         FrozenList(("a", "b"))
     )
     assert normalized(Bool(flag=True)) == Bool(flag=True)
-    assert normalized(Text("\x1fkept\x1f")) == Text("\x1fkept\x1f")
 
 
 def test_an_edit_names_its_issue() -> None:
@@ -72,4 +70,4 @@ def test_an_edit_names_its_issue() -> None:
 
 
 def test_a_project_opens_in_its_idle_status() -> None:
-    assert opening(flow(), PROJECT) == "open"
+    assert flow().holding(PROJECT, Role.IDLE) == "open"

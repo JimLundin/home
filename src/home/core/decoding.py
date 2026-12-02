@@ -29,7 +29,7 @@ def _adapter[T](schema: type[T]) -> TypeAdapter[T]:
     return TypeAdapter(schema)
 
 
-def _reason(error: ValidationError) -> str:
+def reason(error: ValidationError) -> str:
     return ", ".join(
         f"{'.'.join(map(str, detail.get('loc', ())))}: {detail.get('msg', '')}"
         for detail in error.errors(
@@ -42,7 +42,7 @@ def validate[T](value: object, schema: type[T]) -> T | Invalid:
     try:
         return _adapter(schema).validate_python(value, strict=True)
     except ValidationError as error:
-        return Invalid(_reason(error))
+        return Invalid(reason(error))
 
 
 def decode_toml[T](text: str, schema: type[T]) -> T | Invalid:

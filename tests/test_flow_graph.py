@@ -308,12 +308,6 @@ def test_an_unknown_kind_status_or_stage_is_a_problem() -> None:
     ]
 
 
-def test_a_name_is_quoted_the_way_rust_debug_quotes_it() -> None:
-    assert problems(graph_of(issue(HOME, TASK, 'a"b\n\u0007'))) == [
-        found(HOME, TASK, "kind", 'no kind is called "a\\"b\\n\\u{7}"')
-    ]
-
-
 def test_validate_names_the_first_problem_of_an_issue() -> None:
     declared = flow()
     assert validate(declared, issue(HOME, TASK)) is None

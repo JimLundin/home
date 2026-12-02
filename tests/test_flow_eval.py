@@ -209,7 +209,7 @@ def test_a_bool_time_or_text_default_matches_on_its_typed_value() -> None:
     cases: list[tuple[str, Literal, bool]] = [
         ("flagged", LiteralBool(value=True), True),
         ("flagged", LiteralBool(value=False), False),
-        ("due", LiteralText("2026-11-22T00:00:00Z"), True),
+        ("due", LiteralText("2026-11-22T00:00:00+00:00"), True),
         ("due", LiteralText("2026-11-23T00:00:00Z"), False),
         ("note", LiteralText("none"), True),
         ("note", LiteralText("true"), False),
