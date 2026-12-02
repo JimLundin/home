@@ -187,3 +187,19 @@ def test_a_role_names_the_first_status_holding_it() -> None:
     assert flow.holding(OTHER, Role.REVIEW) == "review"
     assert flow.holding(OWN, Role.ACTIVE) == "busy"
     assert flow.holding(OWN, Role.REVIEW) is None
+
+
+def test_a_role_is_spoken_as_its_word() -> None:
+    assert [role.word() for role in Role] == [
+        "idle",
+        "startable",
+        "active",
+        "review",
+        "terminal",
+        "dropped",
+    ]
+    assert [role.word() for role in FieldRole] == [
+        "labels",
+        "branch",
+        "created",
+    ]

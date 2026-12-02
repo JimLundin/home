@@ -26,6 +26,9 @@ class Role(Enum):
     TERMINAL = "terminal"
     DROPPED = "dropped"
 
+    def word(self) -> str:
+        return self.value
+
 
 @dataclass(frozen=True, slots=True)
 class Status:
@@ -78,6 +81,9 @@ class FieldRole(Enum):
     LABELS = "labels"
     BRANCH = "branch"
     CREATED = "created"
+
+    def word(self) -> str:
+        return self.value
 
     def takes(self) -> FieldType:
         match self:

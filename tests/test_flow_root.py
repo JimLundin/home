@@ -1,17 +1,9 @@
-from datetime import UTC, date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 import pytest
 from ordered import FrozenList
 
-from home.core.flow.root import (
-    admitted,
-    decoded,
-    load,
-    project_board,
-    toml_time,
-    type_word,
-)
+from home.core.flow.root import admitted, decoded, load, project_board
 from home.core.flow.vocabulary import (
     Flow,
     LiteralBool,
@@ -571,13 +563,6 @@ def test_a_datum_is_admitted_by_a_field_type_that_takes_it() -> None:
     assert admitted(created.value, Text("2026")) is None
     assert admitted(created.value, Bool(flag=True)) == Refused("is not a time")
     assert admitted(branch.value, Texts(FrozenList())) == Refused("is not text")
-    assert [type_word(field.value) for field in flow.fields_of("task")] == [
-        "enum",
-        "texts",
-        "text",
-        "time",
-        "text",
-    ]
 
 
 def test_a_bool_type_takes_only_a_bool() -> None:
@@ -585,47 +570,39 @@ def test_a_bool_type_takes_only_a_bool() -> None:
     assert isinstance(flow, Flow)
     flag = flow.field("task", "flag")
     assert flag is not None
-    assert type_word(flag.value) == "bool"
     assert admitted(flag.value, Bool(flag=False)) is None
     assert admitted(flag.value, Text("x")) == Refused("is not true or false")
 
 
 @pytest.mark.parametrize(
-    ("moment", "text"),
+    ("written", "expected"),
     [
-        (datetime(2026, 11, 22, tzinfo=UTC), "2026-11-22T00:00:00Z"),
-        (
-            datetime(2026, 11, 22, 1, 2, 3, 500000, tzinfo=UTC),
-            "2026-11-22T01:02:03.5Z",
-        ),
-        (datetime.fromisoformat("2026-11-22T01:02:03"), "2026-11-22T01:02:03"),
-        (
-            datetime(
-                2026, 11, 22, 1, 2, 3, tzinfo=timezone(timedelta(hours=2))
-            ),
-            "2026-11-22T01:02:03+02:00",
-        ),
-        (
-            datetime(
-                2026,
-                11,
-                22,
-                1,
-                2,
-                3,
-                tzinfo=timezone(-timedelta(hours=5, minutes=30)),
-            ),
-            "2026-11-22T01:02:03-05:30",
-        ),
-        (date(2026, 11, 22), "2026-11-22"),
-        (time(10, 12), "10:12:00"),
-        (time(10, 12, 0, 120000), "10:12:00.12"),
+        ("2026-11-22T00:00:00Z", "2026-11-22T00:00:00Z"),
+        ("2026-11-22T01:02:03.5Z", "2026-11-22T01:02:03.5Z"),
+        ("2026-11-22T01:02:03", "2026-11-22T01:02:03"),
+        ("2026-11-22T01:02:03+02:00", "2026-11-22T01:02:03+02:00"),
+        ("2026-11-22T01:02:03-05:30", "2026-11-22T01:02:03-05:30"),
+        ("2026-11-22", "2026-11-22"),
+        ("10:12:00", "10:12:00"),
+        ("10:12:00.12", "10:12:00.12"),
+        ("2026-11-22T00:00:00+00:00", "2026-11-22T00:00:00Z"),
+        ("2026-11-22T00:00:00.000Z", "2026-11-22T00:00:00Z"),
+        ("10:12", "10:12:00"),
+        ("2026-11-22T10:12Z", "2026-11-22T10:12:00Z"),
+        ("2026-11-22T00:00:00.1234567Z", "2026-11-22T00:00:00.123456Z"),
     ],
 )
-def test_a_time_is_written_as_toml_writes_it(
-    moment: datetime | date | time, text: str
+def test_a_time_default_is_written_from_the_parsed_moment(
+    written: str, expected: str
 ) -> None:
-    assert toml_time(moment) == text
+    flow = edited(
+        'name = "created"\ntype = "time"\n',
+        f'name = "created"\ntype = "time"\ndefault = {written}\n',
+    )
+    assert isinstance(flow, Flow)
+    created = flow.field("task", "created")
+    assert created is not None
+    assert created.default == Text(expected)
 
 
 def test_a_name_in_a_problem_is_written_with_rust_debug_escapes() -> None:

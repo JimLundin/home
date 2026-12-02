@@ -1,6 +1,7 @@
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
-from typing import Literal, override
+from typing import Literal as OneOf
+from typing import override
 from unicodedata import category
 lazy from collections.abc import Callable, Mapping, Sequence
 
@@ -50,25 +51,25 @@ from home.core.refusal import Refused
 lazy from home.core.flow.vocabulary import Literal as FieldLiteral
 lazy from home.core.flow.vocabulary import Predicate
 
-type RoleWord = Literal[
+type RoleWord = OneOf[
     "idle", "startable", "active", "review", "terminal", "dropped"
 ]
 
-type ColourWord = Literal[
+type ColourWord = OneOf[
     "gray", "blue", "green", "yellow", "orange", "red", "pink", "purple"
 ]
 
-type TypeWord = Literal["enum", "text", "texts", "time", "bool"]
+type TypeWord = OneOf["enum", "text", "texts", "time", "bool"]
 
-type FieldRoleWord = Literal["labels", "branch", "created"]
+type FieldRoleWord = OneOf["labels", "branch", "created"]
 
-type SeverityWord = Literal["warn", "error"]
+type SeverityWord = OneOf["warn", "error"]
 
-type ShapeWord = Literal["hierarchy", "dependency"]
+type ShapeWord = OneOf["hierarchy", "dependency"]
 
 type Table = Mapping[str, TomlValue]
 
-type Named = Status | Field | Kind | Relation | Stage
+type _Named = Status | Field | Kind | Relation | Stage
 
 
 def _escaped(character: str) -> str:
@@ -84,9 +85,9 @@ def _debug(text: str) -> str:
     return '"' + "".join(_escaped(character) for character in text) + '"'
 
 
-TOP_PREFIX = "flow"
+_TOP_PREFIX = "flow"
 
-STAGE_KEY = "stage"
+_STAGE_KEY = "stage"
 
 
 class File(BaseModel, frozen=True, extra="forbid"):
@@ -152,36 +153,36 @@ class AcrossEntry(BaseModel, frozen=True, extra="forbid"):
     condition: TomlValue = SchemaField(alias="where")
 
 
-class RoleHolder(BaseModel, frozen=True):
+class _RoleHolder(BaseModel, frozen=True):
     role: RoleWord
 
 
 @dataclass(frozen=True, slots=True)
-class At:
+class _At:
     text: str
 
     @override
     def __str__(self) -> str:
         return self.text
 
-    def key(self, key: str) -> At:
-        return At(f"{self.text}.{key}" if self.text else key)
+    def key(self, key: str) -> _At:
+        return _At(f"{self.text}.{key}" if self.text else key)
 
-    def index(self, index: int) -> At:
-        return At(f"{self.text}[{index}]")
+    def index(self, index: int) -> _At:
+        return _At(f"{self.text}[{index}]")
 
     def fail(self, problem: str) -> Refused:
         return Refused(
             f"{self.text}: {problem}"
             if self.text
-            else f"{TOP_PREFIX}: {problem}"
+            else f"{_TOP_PREFIX}: {problem}"
         )
 
 
-TOP = At("")
+_TOP = _At("")
 
 
-def _decode_at_path[T](at: At, value: object, schema: type[T]) -> T | Refused:
+def _decode_at_path[T](at: _At, value: object, schema: type[T]) -> T | Refused:
     decoded = validate(value, schema)
     if isinstance(decoded, Invalid):
         return at.fail(
@@ -190,7 +191,7 @@ def _decode_at_path[T](at: At, value: object, schema: type[T]) -> T | Refused:
     return decoded
 
 
-def _name(item: Named) -> str:
+def _name(item: _Named) -> str:
     return item.name
 
 
@@ -199,7 +200,7 @@ def _no_name(_item: Rule) -> None:
 
 
 def _duplicate(
-    at: At, key: str, name: str | None, others: Sequence[str | None]
+    at: _At, key: str, name: str | None, others: Sequence[str | None]
 ) -> Refused | None:
     if name is not None and name in others:
         return at.key("name").fail(
@@ -211,12 +212,12 @@ def _duplicate(
 @dataclass(frozen=True, slots=True)
 class _Reading[E: BaseModel, T]:
     schema: type[E]
-    read: Callable[[At, E], T | Refused]
+    read: Callable[[_At, E], T | Refused]
     name_of: Callable[[T], str | None]
 
 
 def _listed[E: BaseModel, T](
-    at: At, key: str, entries: Sequence[TomlValue], reading: _Reading[E, T]
+    at: _At, key: str, entries: Sequence[TomlValue], reading: _Reading[E, T]
 ) -> FrozenList[T] | Refused:
     here = at.key(key)
     read_all: FrozenList[T] = FrozenList()
@@ -240,7 +241,7 @@ def _listed[E: BaseModel, T](
     return read_all
 
 
-def _status(_at: At, entry: StatusEntry) -> Status:
+def _status(_at: _At, entry: StatusEntry) -> Status:
     return Status(
         entry.name,
         Role(entry.role),
@@ -248,7 +249,7 @@ def _status(_at: At, entry: StatusEntry) -> Status:
     )
 
 
-def _relation(_at: At, entry: RelationEntry) -> Relation:
+def _relation(_at: _At, entry: RelationEntry) -> Relation:
     return Relation(
         entry.name,
         FrozenList(entry.from_),
@@ -260,7 +261,7 @@ def _relation(_at: At, entry: RelationEntry) -> Relation:
     )
 
 
-def _stage(_at: At, entry: StageEntry) -> Stage:
+def _stage(_at: _At, entry: StageEntry) -> Stage:
     return Stage(
         entry.name,
         FrozenList(entry.skills),
@@ -277,7 +278,7 @@ _STAGES = _Reading(StageEntry, _stage, _name)
 
 
 def _board(
-    at: At, whole: At, entries: Sequence[TomlValue]
+    at: _At, whole: _At, entries: Sequence[TomlValue]
 ) -> FrozenList[Status] | Refused:
     statuses = _listed(at, "status", entries, _STATUSES)
     if isinstance(statuses, Refused):
@@ -291,14 +292,14 @@ def _board(
         None,
     )
     if missing is not None:
-        return whole.fail(f"no status has the role {_debug(missing.value)}")
+        return whole.fail(f"no status has the role {_debug(missing.word())}")
     return statuses
 
 
 def project_board(
     statuses: Sequence[TomlValue],
 ) -> FrozenList[Status] | Refused:
-    return _board(TOP, TOP.key("status"), statuses)
+    return _board(_TOP, _TOP.key("status"), statuses)
 
 
 def _clock(value: time) -> str:
@@ -318,7 +319,7 @@ def _offset(moment: datetime) -> str:
     return f"{'+' if minutes > 0 else '-'}{hours:02d}:{rest:02d}"
 
 
-def toml_time(value: datetime | date | time) -> str:
+def _toml_time(value: datetime | date | time) -> str:
     match value:
         case datetime():
             return f"{value.date().isoformat()}T{_clock(value.timetz())}{_offset(value)}"
@@ -328,7 +329,7 @@ def toml_time(value: datetime | date | time) -> str:
             return _clock(value)
 
 
-def _default(at: At, given: TomlValue | None) -> Datum | Refused | None:
+def _default(at: _At, given: TomlValue | None) -> Datum | Refused | None:
     match given:
         case None:
             return None
@@ -337,7 +338,7 @@ def _default(at: At, given: TomlValue | None) -> Datum | Refused | None:
         case str():
             return Text(given)
         case datetime() | date() | time():
-            return Text(toml_time(given))
+            return Text(_toml_time(given))
         case [*items]:
             texts = FrozenList(item for item in items if isinstance(item, str))
             return (
@@ -347,13 +348,13 @@ def _default(at: At, given: TomlValue | None) -> Datum | Refused | None:
             return _bad_default(at)
 
 
-def _bad_default(at: At) -> Refused:
+def _bad_default(at: _At) -> Refused:
     return at.fail(
         "default: invalid type, expected text, a list of text, true or false, or a time"
     )
 
 
-def type_word(value: FieldType) -> str:
+def _type_word(value: FieldType) -> str:
     match value:
         case FieldTypeEnum():
             return "enum"
@@ -395,7 +396,7 @@ def admitted(value: FieldType, datum: Datum) -> Refused | None:
             return _mismatch(value)
 
 
-def _field_type(at: At, entry: FieldEntry) -> FieldType | Refused:
+def _field_type(at: _At, entry: FieldEntry) -> FieldType | Refused:
     match entry.of:
         case "enum" if not entry.values:
             return at.key("values").fail("an enum needs at least one value")
@@ -412,16 +413,16 @@ def _field_type(at: At, entry: FieldEntry) -> FieldType | Refused:
 
 
 def _role_problem(
-    at: At, value: FieldType, role: FieldRole | None
+    at: _At, value: FieldType, role: FieldRole | None
 ) -> Refused | None:
     if role is not None and value != role.takes():
         return at.key("role").fail(
-            f"a field with the role {_debug(role.value)} has type {type_word(role.takes())}"
+            f"a field with the role {_debug(role.word())} has type {_type_word(role.takes())}"
         )
     return None
 
 
-def _field(at: At, entry: FieldEntry) -> Field | Refused:
+def _field(at: _At, entry: FieldEntry) -> Field | Refused:
     default = _default(at, entry.default)
     if isinstance(default, Refused):
         return default
@@ -441,7 +442,7 @@ def _field(at: At, entry: FieldEntry) -> Field | Refused:
 _FIELDS = _Reading(FieldEntry, _field, _name)
 
 
-def _kind(at: At, entry: KindEntry) -> Kind | Refused:
+def _kind(at: _At, entry: KindEntry) -> Kind | Refused:
     fields = _listed(at, "fields", entry.fields, _FIELDS)
     if isinstance(fields, Refused):
         return fields
@@ -459,7 +460,7 @@ def _kind(at: At, entry: KindEntry) -> Kind | Refused:
 _KINDS = _Reading(KindEntry, _kind, _name)
 
 
-def _kinds_exist(flow: Flow, at: At, kinds: Sequence[str]) -> Refused | None:
+def _kinds_exist(flow: Flow, at: _At, kinds: Sequence[str]) -> Refused | None:
     return next(
         (
             at.index(index).fail(f"no kind is called {_debug(name)}")
@@ -484,7 +485,7 @@ def _reverse_taken(
 def _relation_problem(
     flow: Flow, index: int, relation: Relation
 ) -> Refused | None:
-    at = TOP.key("relation").index(index)
+    at = _TOP.key("relation").index(index)
     from_problem = _kinds_exist(flow, at.key("from"), relation.from_)
     if from_problem is not None:
         return from_problem
@@ -509,24 +510,24 @@ def _relations_problem(flow: Flow) -> Refused | None:
     )
 
 
-type RoleHolders = FrozenOrderedDict[FieldRole, At]
+type RoleHolders = FrozenOrderedDict[FieldRole, _At]
 
 
 def _role_once(
-    seen: RoleHolders, at: At, field: Field
+    seen: RoleHolders, at: _At, field: Field
 ) -> RoleHolders | Refused:
     if field.role is None:
         return seen
     first = seen.get(field.role)
     if first is not None:
         return at.key("role").fail(
-            f"{first} also has the role {_debug(field.role.value)}"
+            f"{first} also has the role {_debug(field.role.word())}"
         )
     return FrozenOrderedDict([*seen.items(), (field.role, at)])
 
 
 def _roles_seen(
-    seen: RoleHolders, places: Sequence[tuple[At, Field]]
+    seen: RoleHolders, places: Sequence[tuple[_At, Field]]
 ) -> RoleHolders | Refused:
     held = seen
     for at, field in places:
@@ -539,7 +540,7 @@ def _roles_seen(
 
 def _shown(flow: Flow, kind: Kind, name: str) -> bool:
     return (
-        name in {"status", STAGE_KEY}
+        name in {"status", _STAGE_KEY}
         or flow.field(kind.name, name) is not None
         or any(
             relation.name == name and relation.starts_from(kind.name)
@@ -548,7 +549,7 @@ def _shown(flow: Flow, kind: Kind, name: str) -> bool:
     )
 
 
-def _order_problem(flow: Flow, at: At, kind: Kind) -> Refused | None:
+def _order_problem(flow: Flow, at: _At, kind: Kind) -> Refused | None:
     return next(
         (
             at
@@ -567,7 +568,7 @@ def _order_problem(flow: Flow, at: At, kind: Kind) -> Refused | None:
 def _kind_step(
     flow: Flow, seen: RoleHolders, index: int, kind: Kind
 ) -> RoleHolders | Refused:
-    at = TOP.key("kind").index(index)
+    at = _TOP.key("kind").index(index)
     held = _roles_seen(
         seen,
         [
@@ -592,7 +593,7 @@ def _kinds_step(flow: Flow, seen: RoleHolders) -> Refused | None:
 
 
 def _next_problem(flow: Flow, index: int, stage: Stage) -> Refused | None:
-    at = TOP.key(STAGE_KEY).index(index).key("next")
+    at = _TOP.key(_STAGE_KEY).index(index).key("next")
     return next(
         (
             at.index(place).fail(f"no stage is called {_debug(following)}")
@@ -616,7 +617,7 @@ def _stages_problem(flow: Flow) -> Refused | None:
 
 def _declarations(flow: Flow) -> Refused | None:
     if flow.kind(flow.default_kind) is None:
-        return TOP.key("default_kind").fail(
+        return _TOP.key("default_kind").fail(
             f"no kind is called {_debug(flow.default_kind)}"
         )
     relations = _relations_problem(flow)
@@ -625,7 +626,7 @@ def _declarations(flow: Flow) -> Refused | None:
     seen = _roles_seen(
         FrozenOrderedDict(),
         [
-            (TOP.key("field").index(index), field)
+            (_TOP.key("field").index(index), field)
             for index, field in enumerate(flow.fields)
         ],
     )
@@ -649,7 +650,7 @@ def _weighs_a_move(predicate: Predicate) -> bool:
             return False
 
 
-def _word_of(at: At, value: TomlValue) -> str | Refused:
+def _word_of(at: _At, value: TomlValue) -> str | Refused:
     match value:
         case str():
             return value
@@ -658,7 +659,7 @@ def _word_of(at: At, value: TomlValue) -> str | Refused:
 
 
 def _declared(
-    at: At, value: TomlValue, what: str, exists: Callable[[str], bool]
+    at: _At, value: TomlValue, what: str, exists: Callable[[str], bool]
 ) -> str | Refused:
     name = _word_of(at, value)
     if isinstance(name, Refused) or exists(name):
@@ -679,14 +680,14 @@ def _some_field(flow: Flow, name: str) -> Field | None:
 
 def _has_target(flow: Flow, name: str) -> bool:
     return (
-        name == STAGE_KEY
+        name == _STAGE_KEY
         or _some_field(flow, name) is not None
         or any(relation.name == name for relation in flow.relations)
     )
 
 
 def _literal(
-    at: At, field_type: FieldType, literal: TomlValue
+    at: _At, field_type: FieldType, literal: TomlValue
 ) -> FieldLiteral | Refused:
     match (field_type, literal):
         case (FieldTypeBool(), bool()):
@@ -698,13 +699,13 @@ def _literal(
         case (_, str()):
             return LiteralText(literal)
         case (FieldTypeTime(), datetime() | date() | time()):
-            return LiteralText(toml_time(literal))
+            return LiteralText(_toml_time(literal))
         case _:
             return at.fail("is not text")
 
 
 def _field_literal(
-    flow: Flow, at: At, name: str, literal: TomlValue
+    flow: Flow, at: _At, name: str, literal: TomlValue
 ) -> PredicateField | Refused:
     here = at.key(name)
     field = _some_field(flow, name)
@@ -715,7 +716,7 @@ def _field_literal(
 
 
 def _field_atom(
-    flow: Flow, at: At, value: TomlValue
+    flow: Flow, at: _At, value: TomlValue
 ) -> PredicateField | Refused:
     match value:
         case Mapping():
@@ -735,18 +736,18 @@ def _wrapped[T](result: str | Refused, make: Callable[[str], T]) -> T | Refused:
     return result if isinstance(result, Refused) else make(result)
 
 
-def _status_role(at: At, inner: TomlValue) -> PredicateStatusRole | Refused:
-    holder = validate({"role": inner}, RoleHolder)
+def _status_role(at: _At, inner: TomlValue) -> PredicateStatusRole | Refused:
+    holder = validate({"role": inner}, _RoleHolder)
     if isinstance(holder, Invalid):
         return at.fail(holder.reason.removeprefix("role: "))
     return PredicateStatusRole(Role(holder.role))
 
 
-NOT_AN_ATOM = "is not an atom (kind, stage, status_role, field, has, has_section, from, to), a connective (all, any, not) or a quantifier (any, all, none)"
+_NOT_AN_ATOM = "is not an atom (kind, stage, status_role, field, has, has_section, from, to), a connective (all, any, not) or a quantifier (any, all, none)"
 
-MOVE_REFUSED = "a rule's require weighs a move only where its when does"
+_MOVE_REFUSED = "a rule's require weighs a move only where its when does"
 
-ACROSS_REFUSED = (
+_ACROSS_REFUSED = (
     "takes a list of predicates, or { via = <relation>, where = <predicate> }"
 )
 
@@ -756,7 +757,7 @@ class _Reader:
     flow: Flow
     allows_move_predicates: bool
 
-    def read(self, at: At, value: TomlValue) -> Predicate | Refused:
+    def read(self, at: _At, value: TomlValue) -> Predicate | Refused:
         match value:
             case Mapping():
                 pass
@@ -769,7 +770,7 @@ class _Reader:
                 return at.fail("a predicate has exactly one key")
 
     def _atom(
-        self, here: At, key: str, inner: TomlValue
+        self, here: _At, key: str, inner: TomlValue
     ) -> Predicate | Refused:
         match key:
             case "kind" | "stage" | "has":
@@ -784,7 +785,7 @@ class _Reader:
                 return self._connective(here, key, inner)
 
     def _named(
-        self, here: At, key: str, inner: TomlValue
+        self, here: _At, key: str, inner: TomlValue
     ) -> Predicate | Refused:
         flow = self.flow
         match key:
@@ -820,11 +821,11 @@ class _Reader:
                 )
 
     def _connective(
-        self, here: At, key: str, inner: TomlValue
+        self, here: _At, key: str, inner: TomlValue
     ) -> Predicate | Refused:
         match key:
             case "from" | "to" if not self.allows_move_predicates:
-                return here.fail(MOVE_REFUSED)
+                return here.fail(_MOVE_REFUSED)
             case "from":
                 return self._nested(here, inner, PredicateFrom)
             case "to":
@@ -834,16 +835,19 @@ class _Reader:
             case "all" | "any" | "none":
                 return self._combined(here, key, inner)
             case _:
-                return here.fail(NOT_AN_ATOM)
+                return here.fail(_NOT_AN_ATOM)
 
     def _nested(
-        self, here: At, inner: TomlValue, make: Callable[[Predicate], Predicate]
+        self,
+        here: _At,
+        inner: TomlValue,
+        make: Callable[[Predicate], Predicate],
     ) -> Predicate | Refused:
         read = self.read(here, inner)
         return read if isinstance(read, Refused) else make(read)
 
     def _each(
-        self, at: At, items: Sequence[TomlValue]
+        self, at: _At, items: Sequence[TomlValue]
     ) -> FrozenList[Predicate] | Refused:
         read = FrozenList(
             self.read(at.index(index), item) for index, item in enumerate(items)
@@ -860,7 +864,7 @@ class _Reader:
         )
 
     def _across(
-        self, at: At, key: str, value: TomlValue
+        self, at: _At, key: str, value: TomlValue
     ) -> PredicateAcross | Refused:
         across = _decode_at_path(at, value, AcrossEntry)
         if isinstance(across, Refused):
@@ -875,7 +879,7 @@ class _Reader:
         return PredicateAcross(Quantifier(key.title()), across.via, condition)
 
     def _combined(
-        self, at: At, key: str, value: TomlValue
+        self, at: _At, key: str, value: TomlValue
     ) -> Predicate | Refused:
         match value:
             case [*items] if key != "none":
@@ -892,10 +896,10 @@ class _Reader:
                     "takes { via = <relation>, where = <predicate> }"
                 )
             case _:
-                return at.fail(ACROSS_REFUSED)
+                return at.fail(_ACROSS_REFUSED)
 
 
-def _rule(flow: Flow, at: At, entry: RuleEntry) -> Rule | Refused:
+def _rule(flow: Flow, at: _At, entry: RuleEntry) -> Rule | Refused:
     when = _Reader(flow, allows_move_predicates=True).read(
         at.key("when"), entry.when
     )
@@ -916,23 +920,23 @@ def _rules(
     reading = _Reading(
         RuleEntry, lambda at, entry: _rule(flow, at, entry), _no_name
     )
-    return _listed(TOP, "rule", entries, reading)
+    return _listed(_TOP, "rule", entries, reading)
 
 
 def _declared_flow(file: File) -> Flow | Refused:
-    default_board = _board(TOP, TOP, file.status)
+    default_board = _board(_TOP, _TOP, file.status)
     if isinstance(default_board, Refused):
         return default_board
-    fields = _listed(TOP, "field", file.field, _FIELDS)
+    fields = _listed(_TOP, "field", file.field, _FIELDS)
     if isinstance(fields, Refused):
         return fields
-    kinds = _listed(TOP, "kind", file.kind, _KINDS)
+    kinds = _listed(_TOP, "kind", file.kind, _KINDS)
     if isinstance(kinds, Refused):
         return kinds
-    relations = _listed(TOP, "relation", file.relation, _RELATIONS)
+    relations = _listed(_TOP, "relation", file.relation, _RELATIONS)
     if isinstance(relations, Refused):
         return relations
-    stages = _listed(TOP, "stage", file.stage, _STAGES)
+    stages = _listed(_TOP, "stage", file.stage, _STAGES)
     if isinstance(stages, Refused):
         return stages
     return Flow(
@@ -959,12 +963,12 @@ def _assembled(file: File) -> Flow | Refused:
 
 
 def decoded(table: Table) -> Flow | Refused:
-    file = _decode_at_path(TOP, table, File)
+    file = _decode_at_path(_TOP, table, File)
     return file if isinstance(file, Refused) else _assembled(file)
 
 
 def load(text: str) -> Flow | Refused:
     file = decode_toml(text, File)
     if isinstance(file, Invalid):
-        return Refused(f"{TOP_PREFIX}: {file.reason}")
+        return Refused(f"{_TOP_PREFIX}: {file.reason}")
     return _assembled(file)
