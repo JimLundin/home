@@ -1,8 +1,9 @@
+from collections.abc import Mapping
 from string import ascii_letters, digits
-from typing import Annotated
-lazy from collections.abc import Mapping, Sequence
+from typing import Annotated, cast
+lazy from collections.abc import Sequence
 
-from pydantic import AfterValidator, BaseModel
+from pydantic import AfterValidator, BaseModel, BeforeValidator
 
 from home.core.decoding import Invalid, TomlValue, validate
 
@@ -37,7 +38,19 @@ def _resource(resource: str) -> str:
 type Name = Annotated[str, AfterValidator(_name)]
 
 
-class Selection(BaseModel, frozen=True, extra="ignore"):
+OLD_KEY = "credential"
+
+
+def _without_credential(table: object) -> object:
+    match table:
+        case Mapping():
+            pairs = cast("Mapping[str, object]", table).items()
+            return {key: value for key, value in pairs if key != OLD_KEY}
+        case _:
+            return table
+
+
+class Selection(BaseModel, frozen=True, extra="forbid"):
     adapter: Name
     resource: Annotated[str, AfterValidator(_resource)]
     options: str = ""
@@ -45,7 +58,9 @@ class Selection(BaseModel, frozen=True, extra="ignore"):
 
 
 class Backends(BaseModel, frozen=True, extra="forbid"):
-    tracker: Selection | None = None
+    tracker: Annotated[
+        Selection | None, BeforeValidator(_without_credential)
+    ] = None
 
 
 def backends_read(table: Mapping[str, TomlValue]) -> Backends | Invalid:

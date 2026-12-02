@@ -41,6 +41,9 @@ def test_an_old_credential_key_is_ignored() -> None:
     )
     assert isinstance(backends_read(_tracker(adapter="")), Invalid)
     assert isinstance(backends_read({"other": {}}), Invalid)
+    assert isinstance(
+        backends_read(_tracker(resource="team/issues", bord="x")), Invalid
+    )
     assert backends_read({}) == Backends()
 
 
