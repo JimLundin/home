@@ -113,7 +113,6 @@ def test_selected_picks_the_matching_selection() -> None:
     selection = selected()
     backends = Backends(tracker=selection)
     assert backends_selected(backends, Backend.ISSUE_TRACKER) == selection
-    assert backends_selected(backends, Backend.REPOSITORY_HOSTING) is None
 
 
 def test_project_board_takes_a_project_and_an_optional_host_data_dir() -> None:

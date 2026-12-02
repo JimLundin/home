@@ -12,9 +12,7 @@ from home.core.decoding import Invalid, TomlValue, validate
 
 
 class Backend(Enum):
-    VERSION_CONTROL = "VersionControl"
     ISSUE_TRACKER = "IssueTracker"
-    REPOSITORY_HOSTING = "RepositoryHosting"
 
 
 @dataclass(frozen=True, slots=True)

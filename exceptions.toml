@@ -202,14 +202,8 @@ reason = "the stdin that canvas put and issue body read comes from the process, 
 [[exception]]
 path = "src/home/core/flow/vocabulary.py"
 rule = "unused"
-names = ["Colour.BLUE", "Colour.GREEN", "Colour.YELLOW", "Colour.ORANGE", "Colour.RED", "Colour.PINK", "Colour.PURPLE", "Role.STARTABLE", "Role.ACTIVE", "Role.REVIEW", "Shape.DEPENDENCY"]
+names = ["Colour.BLUE", "Colour.GREEN", "Colour.YELLOW", "Colour.ORANGE", "Colour.RED", "Colour.PINK", "Colour.PURPLE", "Role.STARTABLE", "Role.ACTIVE", "Role.REVIEW", "Shape.DEPENDENCY", "Shape.HIERARCHY"]
 reason = "enum members are chosen by the word a flow file names, through the enum's value lookup"
-
-[[exception]]
-path = "src/home/core/github/mapping/footer.py"
-rule = "unused"
-names = ["FooterDocument.operation"]
-reason = "footers written before the operation journal was dropped still carry the key, and the model forbids unknown keys"
 
 [[exception]]
 path = "src/home/shell/github/client.py"
@@ -222,12 +216,6 @@ path = "src/home/shell/github/relations.py"
 rule = "unused"
 names = ["SubIssue.sub_issue_id", "SubIssue.replace_parent", "Blocker.issue_id"]
 reason = "the fields are serialised into the request body GitHub reads"
-
-[[exception]]
-path = "src/home/shell/credentials.py"
-rule = "unused"
-names = ["SshAgent.host_key"]
-reason = "the field is read from project-credentials.toml, whose models forbid unknown keys"
 
 [[exception]]
 path = "src/home/core/flow/root.py"
