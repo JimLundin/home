@@ -72,20 +72,6 @@ def test_projects_that_are_not_a_table_are_one_problem() -> None:
     )
 
 
-def test_retired_files_are_warned_after_the_project_problems() -> None:
-    done = read(
-        Configuration(
-            FLOW + project_table("bad", "x", ROOT),
-            FrozenList(("docs/agents/flow.toml", "projects/")),
-        )
-    )
-    assert done.projects.problems == FrozenList((
-        "home.toml [projects.bad]: the table's key is not a project id of 6 base 32 digits",
-        "docs/agents/flow.toml: retired by home.toml; move what it holds into home.toml, then delete it",
-        "projects/: retired by home.toml; move what it holds into home.toml, then delete it",
-    ))
-
-
 def partition_problem(problem: str) -> tuple[str, str, str]:
     return problem.partition(": ")
 

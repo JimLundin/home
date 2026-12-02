@@ -5,7 +5,6 @@ from itertools import starmap
 from ordered import FrozenList
 from pydantic import BaseModel
 
-from home.core.backend.root import debug_quoted
 from home.core.decoding import Invalid, decode_toml
 from home.core.flow.vocabulary import (
     Field,
@@ -49,15 +48,8 @@ class Configuration:
     fields: FrozenList[FieldMapping]
 
 
-class DefaultsTable(BaseModel, frozen=True, extra="forbid"):
-    open: str
-    completed: str
-    not_planned: str
-    closed: str
-
-
 class ConfigurationFile(BaseModel, frozen=True, extra="forbid"):
-    defaults: DefaultsTable | None = None
+    pass
 
 
 def _status(flow: Flow, project: ProjectId, role: Role) -> str | Refused:
@@ -80,48 +72,6 @@ def _derived(flow: Flow, project: ProjectId) -> Defaults | Refused:
         not_planned=str(not_planned),
         closed=str(completed),
     )
-
-
-def _allowed(name: str, role: Role) -> bool:
-    match name:
-        case "open":
-            return role not in {Role.TERMINAL, Role.DROPPED}
-        case "completed":
-            return role is Role.TERMINAL
-        case "not_planned":
-            return role is Role.DROPPED
-        case _:
-            return role in {Role.TERMINAL, Role.DROPPED}
-
-
-def _default_problem(
-    flow: Flow, project: ProjectId, name: str, value: str
-) -> Refused | None:
-    status = flow.status(project, value)
-    if status is None:
-        return Refused(
-            f"default {name}: no status is called {debug_quoted(value)}"
-        )
-    if not _allowed(name, status.role):
-        return Refused(
-            f"default {name}: status {debug_quoted(value)} has an incompatible role"
-        )
-    return None
-
-
-def _check_defaults(
-    defaults: Defaults, flow: Flow, project: ProjectId
-) -> Refused | None:
-    declared = (
-        ("open", defaults.open),
-        ("completed", defaults.completed),
-        ("not_planned", defaults.not_planned),
-        ("closed", defaults.closed),
-    )
-    problems = (
-        _default_problem(flow, project, name, value) for name, value in declared
-    )
-    return next((problem for problem in problems if problem is not None), None)
 
 
 def _source(declared: Field) -> FieldSource:
@@ -147,27 +97,11 @@ def _fields(flow: Flow) -> FrozenList[FieldMapping]:
     return FrozenList(starmap(FieldMapping, sorted(sources.items())))
 
 
-def _defaults(
-    file: ConfigurationFile, flow: Flow, project: ProjectId
-) -> Defaults | Refused:
-    if file.defaults is None:
-        return _derived(flow, project)
-    return Defaults(
-        file.defaults.open,
-        file.defaults.completed,
-        file.defaults.not_planned,
-        file.defaults.closed,
-    )
-
-
 def load(text: str, flow: Flow, project: ProjectId) -> Configuration | Refused:
     file = decode_toml(text, ConfigurationFile)
     if isinstance(file, Invalid):
         return Refused(file.reason)
-    defaults = _defaults(file, flow, project)
+    defaults = _derived(flow, project)
     if isinstance(defaults, Refused):
         return defaults
-    problem = _check_defaults(defaults, flow, project)
-    if problem is not None:
-        return problem
     return Configuration(project, defaults, _fields(flow))

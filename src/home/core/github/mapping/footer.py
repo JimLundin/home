@@ -41,7 +41,6 @@ class FooterDocument(
     BaseModel, frozen=True, extra="forbid", populate_by_name=True
 ):
     schema_: int = Field(alias=SCHEMA)
-    operation: str | None = None
     fields: Mapping[str, TomlValue] = Field(default_factory=dict)
     relations: Mapping[str, TomlValue] = Field(default_factory=dict)
 

@@ -102,14 +102,14 @@ def test_a_board_status_off_the_project_s_board_leaves_the_issue_visible() -> (
     assert any("someday" in message for message in errors(observed))
 
 
-def test_native_close_and_reopen_use_only_declared_defaults() -> None:
-    options = "[defaults]\nopen='ready'\ncompleted='done'\nnot_planned='dropped'\nclosed='dropped'"
+def test_native_close_and_reopen_use_the_status_roles() -> None:
+    options = ""
     for is_open, reason, expected in (
-        (True, None, "ready"),
-        (False, None, "dropped"),
+        (True, None, "open"),
+        (False, None, "done"),
         (False, "completed", "done"),
         (False, "not_planned", "dropped"),
-        (True, "reopened", "ready"),
+        (True, "reopened", "open"),
     ):
         changed = with_native(record(), open=is_open, reason=reason)
         assert editable(read(changed, options)).status == expected
@@ -289,7 +289,7 @@ def test_footer_values_keep_declared_types() -> None:
     flow = flow_of(
         "[[field]]\nname='flagged'\ntype='bool'\n[[field]]\nname='users'\ntype='texts'\n[[field]]\nname='due'\ntype='time'\n"
     )
-    body = "```project-data\nschema=1\noperation='anything'\n[fields]\nflagged=true\nusers=['one','two']\ndue=2026-01-01T12:20:40Z\n```"
+    body = "```project-data\nschema=1\n[fields]\nflagged=true\nusers=['one','two']\ndue=2026-01-01T12:20:40Z\n```"
     issue = editable(read(record(body), flow=flow))
     assert issue.fields.get("flagged") == Bool(flag=True)
     assert list(issue_texts(issue, "users")) == ["one", "two"]
@@ -497,14 +497,10 @@ def test_selecting_an_unknown_project_names_it_or_the_listing_problem() -> None:
 
 
 def test_a_tracker_with_bad_options_refuses_selection() -> None:
-    snapshot = snapshot_of(
-        project_of(
-            "[defaults]\nopen='nowhere'\ncompleted='done'\nnot_planned='dropped'\nclosed='done'"
-        )
-    )
+    snapshot = snapshot_of(project_of("[defaults]\nopen='open'"))
     chosen = selected(snapshot, "home")
     assert isinstance(chosen, Refused)
-    assert chosen.reason == 'default open: no status is called "nowhere"'
+    assert chosen.reason == "defaults: Extra inputs are not permitted"
 
 
 def test_a_refused_flow_refuses_a_github_selection() -> None:

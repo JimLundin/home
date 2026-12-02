@@ -234,11 +234,6 @@ rule = "unused"
 names = ["ChangeKind.CORE", "ChangeKind.WIRING", "ChangeKind.MECHANICAL", "Tag.SUBTLE", "Tag.BREAKING", "Tag.RACE", "Tag.PERF"]
 reason = "enum members are chosen by the word a canvas file names, through the enum's value lookup"
 [[exception]]
-path = "src/home/core/github/mapping/footer.py"
-rule = "unused"
-names = ["FooterDocument.operation"]
-reason = "footers written before the operation journal was dropped still carry the key, and the model forbids unknown keys"
-[[exception]]
 path = "src/home/shell/credentials.py"
 rule = "unused"
 names = ["SshAgent.host_key"]

@@ -129,11 +129,11 @@ def test_a_rule_reads_as_composed_predicates() -> None:
     )
 
 
-def test_a_kind_without_a_label_is_labelled_by_its_name() -> None:
-    flow = edited('label = "Spec"\n', "")
+def test_retired_display_keys_of_kinds_and_stages_are_ignored() -> None:
+    flow = edited(
+        'name = "intake"\n', 'name = "intake"\nskills = ["x"]\nicon = "i"\n'
+    )
     assert isinstance(flow, Flow)
-    assert next(iter(flow.kinds)).label == "spec"
-    assert next(iter(loaded().kinds)).label == "Spec"
 
 
 def test_every_role_needs_a_status() -> None:
@@ -424,8 +424,8 @@ def test_a_field_predicate_reports_each_malformed_shape() -> None:
 
 def test_unknown_keys_and_duplicate_names_are_refused() -> None:
     assert (
-        failure('name = "intake"\n', 'name = "intake"\nskill = "x"\n')
-        == "stage[0]: skill: Extra inputs are not permitted"
+        failure('reverse = "blocks"', 'reverse = "blocks"\nmany2 = true')
+        == "relation[1]: many2: Extra inputs are not permitted"
     )
     assert (
         failure('name = "slice"', 'name = "shape"')
@@ -453,13 +453,6 @@ def test_references_between_parts_must_resolve() -> None:
     assert (
         failure('next = ["slice"]', 'next = ["slicing"]')
         == 'stage[2].next[0]: no stage is called "slicing"'
-    )
-    assert (
-        failure(
-            'order = ["method", "status", "parent"]',
-            'order = ["method", "focus"]',
-        )
-        == 'kind[2].order[1]: "focus" is not a field or relation of "decision"'
     )
     assert (
         failure('default = "normal"', 'default = "meh"')

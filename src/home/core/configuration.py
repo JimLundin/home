@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 from ordered import FrozenList
 
@@ -14,7 +14,6 @@ lazy from home.core.flow.vocabulary import Flow
 @dataclass(frozen=True, slots=True)
 class Configuration:
     home_file: str | Refused
-    retired: FrozenList[str] = field(default_factory=FrozenList[str])
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,11 +64,4 @@ def read(configuration: Configuration) -> Configured:
         if isinstance(configured.flow, Refused)
         else configured.flow
     )
-    projects = replace(
-        configured.projects,
-        problems=FrozenList((
-            *configured.projects.problems,
-            *(layout.retired(path) for path in configuration.retired),
-        )),
-    )
-    return Configured(flow, projects)
+    return Configured(flow, configured.projects)

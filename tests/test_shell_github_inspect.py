@@ -146,9 +146,7 @@ def test_observations_cover_only_selected_github_backends(
     selected = Selection("github", "owner/work", CredentialRef("host/work"))
     other = Selection("elsewhere", "owner/work")
     assert not inspect.observations(credentials, Backends())
-    assert not inspect.observations(
-        credentials, Backends(tracker=other, hosting=other)
-    )
+    assert not inspect.observations(credentials, Backends(tracker=other))
     assert inspect.observations(credentials, Backends(tracker=selected)) == (
         FrozenList((Observation(Read.ISSUES, AccessError.CREDENTIAL_MISSING),))
     )

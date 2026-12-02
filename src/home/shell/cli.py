@@ -68,11 +68,9 @@ def _sync(root: Path, listing: Listing) -> int:
     return int(bool(failures))
 
 
-def _new(root: Path, probe: Probe, chance: random.Random) -> scan.New:
+def _new(probe: Probe, chance: random.Random) -> scan.New:
     return scan.New(
-        probe,
-        files.names(root / probe.path),
-        FrozenList(chance.getrandbits(64) for _ in range(DRAWS)),
+        probe, FrozenList(chance.getrandbits(64) for _ in range(DRAWS))
     )
 
 
@@ -83,7 +81,7 @@ def _scan(root: Path, listing: Listing) -> int:
             root.name,
             listing.projects,
             FrozenList(
-                _new(root, probe, chance)
+                _new(probe, chance)
                 for probe in scan.unmatched(listing.projects, _probes(root))
             ),
             listing.problems,

@@ -59,31 +59,9 @@ def test_the_fields_are_listed_by_name() -> None:
     assert len(names) == len(dict.fromkeys(names))
 
 
-def test_a_home_file_may_name_its_own_defaults() -> None:
-    text = "[defaults]\nopen='ready'\ncompleted='done'\nnot_planned='dropped'\nclosed='dropped'"
-    assert configured(text).defaults == Defaults(
-        "ready", "done", "dropped", "dropped"
-    )
-
-
-def test_default_statuses_must_be_declared_with_a_fitting_role() -> None:
-    for options in [
-        "[defaults]\nopen='unknown'\ncompleted='done'\nnot_planned='dropped'\nclosed='done'",
-        "[defaults]\nopen='done'\ncompleted='done'\nnot_planned='dropped'\nclosed='done'",
-        "[defaults]\nopen='open'\ncompleted='open'\nnot_planned='dropped'\nclosed='done'",
-        "[defaults]\nopen='open'\ncompleted='done'\nnot_planned='done'\nclosed='done'",
-        "[defaults]\nopen='open'\ncompleted='done'\nnot_planned='dropped'\nclosed='open'",
-    ]:
-        assert isinstance(load(options, flow(), PROJECT), Refused), options
-
-
-def test_an_unknown_default_status_is_named() -> None:
-    refused = load(
-        "[defaults]\nopen='unknown'\ncompleted='done'\nnot_planned='dropped'\nclosed='done'",
-        flow(),
-        PROJECT,
-    )
-    assert refused == Refused('default open: no status is called "unknown"')
+def test_a_defaults_table_is_an_unknown_field() -> None:
+    refused = load("[defaults]\nopen='ready'", flow(), PROJECT)
+    assert refused == Refused("defaults: Extra inputs are not permitted")
 
 
 def test_tracker_options_naming_label_mappings_fail_as_an_unknown_field() -> (

@@ -1,5 +1,5 @@
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 
 from home.core.backend.root import Backends, CredentialRef, Selection
 from home.core.ids import ProjectId
@@ -83,9 +83,7 @@ def test_a_home_file_that_is_not_toml_is_one_problem() -> None:
     )
 
 
-def test_profiles_profile_paths_and_provides_are_read_with_paths_in_name_order() -> (
-    None
-):
+def test_retired_profile_keys_are_ignored() -> None:
     home = f"""
 [projects.a1fa00]
 name = "alpha"
@@ -95,81 +93,19 @@ profiles = ["python", "rust"]
 provides = ["rust"]
 [projects.a1fa00.profile_paths]
 rust = ["z", "a"]
-python = ["checks"]
 """
     listing = listed(home)
     assert listing.problems == FrozenList()
     assert listing.projects == FrozenList((
-        Project(
-            ProjectId("a1fa00"),
-            "alpha",
-            "Alpha",
-            ROOT,
-            None,
-            FrozenList(("python", "rust")),
-            FrozenOrderedDict((
-                ("python", FrozenList(("checks",))),
-                ("rust", FrozenList(("z", "a"))),
-            )),
-            FrozenList(("rust",)),
-        ),
-    ))
-
-
-@pytest.mark.parametrize(
-    ("entry", "problem"),
-    [
-        ('python = ["checks"]', 'lists undeclared profile "python"'),
-        ("rust = []", 'for "rust" must list a directory'),
-        ('rust = [""]', 'for "rust" must be relative to the checkout: ""'),
-        (
-            'rust = ["/outside"]',
-            'for "rust" must be relative to the checkout: "/outside"',
-        ),
-        (
-            'rust = ["C:/outside"]',
-            'for "rust" must be relative to the checkout: "C:/outside"',
-        ),
-        (
-            "rust = ['a\\\\b']",
-            'for "rust" must be relative to the checkout: "a\\\\\\\\b"',
-        ),
-        (
-            'rust = ["nested/../../outside"]',
-            'for "rust" must be relative to the checkout: "nested/../../outside"',
-        ),
-    ],
-)
-def test_profile_paths_require_a_declared_profile_and_relative_directories(
-    entry: str, problem: str
-) -> None:
-    home = f"""
-[projects.a1fa00]
-name = "alpha"
-title = "Alpha"
-root = "{ROOT}"
-profiles = ["rust"]
-[projects.a1fa00.profile_paths]
-{entry}
-"""
-    listing = listed(home)
-    assert listing.projects == FrozenList()
-    assert listing.problems == FrozenList((
-        f"home.toml [projects.a1fa00]: profile_paths {problem}",
+        Project(ProjectId("a1fa00"), "alpha", "Alpha", ROOT),
     ))
 
 
 BACKENDS = """
-[projects.a1fa00.backends.version_control]
-adapter = "local-vcs"
-resource = "/projects/local"
 [projects.a1fa00.backends.tracker]
 adapter = "remote-issues"
 resource = "team/issues"
 credential = "host/issue-token"
-[projects.a1fa00.backends.hosting]
-adapter = "build-host"
-resource = "team/builds"
 """
 
 
@@ -185,13 +121,11 @@ def test_independent_backend_configuration_retains_only_host_credential_referenc
             "Alpha",
             ROOT,
             backends=Backends(
-                Selection("local-vcs", "/projects/local"),
                 Selection(
                     "remote-issues",
                     "team/issues",
                     CredentialRef("host/issue-token"),
-                ),
-                Selection("build-host", "team/builds"),
+                )
             ),
         ),
     ))
@@ -209,8 +143,8 @@ def test_independent_backend_configuration_retains_only_host_credential_referenc
             "InvalidConfiguration { backend: IssueTracker }",
         ),
         (
-            ('resource = "team/builds"', 'resource = "https://u:p@h/r"'),
-            "InvalidConfiguration { backend: RepositoryHosting }",
+            ('resource = "team/issues"', 'resource = "https://u:p@h/r"'),
+            "InvalidConfiguration { backend: IssueTracker }",
         ),
     ],
 )

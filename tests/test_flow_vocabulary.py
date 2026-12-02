@@ -156,7 +156,7 @@ def test_kinds_and_stages_are_found_by_name() -> None:
     kind = flow.kind("bug")
     stage = flow.stage("land")
     assert kind is not None
-    assert kind.icon == "bug"
+    assert kind.name == "bug"
     assert stage is not None
     assert stage.sign_off is True
     assert flow.kind("epic") is None

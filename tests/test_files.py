@@ -42,15 +42,9 @@ def test_a_root_lists_its_folders_two_deep_without_entering_hidden_ones(
     )
 
 
-def test_configured_carries_the_home_file_and_the_retired_files_beside_it(
-    tmp_path: Path,
-) -> None:
+def test_configured_carries_the_home_file(tmp_path: Path) -> None:
     _home(tmp_path, "[projects.a1b2c3]\n")
-    (tmp_path / "docs" / "agents").mkdir(parents=True)
-    _ = (tmp_path / "docs" / "agents" / "flow.toml").write_text("")
-    assert files.configured(tmp_path) == Configuration(
-        "[projects.a1b2c3]\n", FrozenList(("docs/agents/flow.toml",))
-    )
+    assert files.configured(tmp_path) == Configuration("[projects.a1b2c3]\n")
 
 
 def test_configured_carries_a_missing_home_file_as_a_refusal(
