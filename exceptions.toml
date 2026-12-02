@@ -200,22 +200,12 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/github/canvas.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/github/log.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/github/native.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/github/routes.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
@@ -335,11 +325,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/shell/github/comments.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "tests/scripted_transport.py"
 rule = "IMM001"
 reason = "the scripted transport stands in for a server that answers each request once and records what it was sent"
@@ -376,31 +361,6 @@ reason = "http.server calls the handler methods do_GET and do_POST by name"
 
 [[exception]]
 path = "src/home/core/flow/run.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/canvas/root.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/flow/findings.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/flow/change.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/flow/given.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/flow/check.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
