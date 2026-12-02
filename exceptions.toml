@@ -383,3 +383,23 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "tests/memory_store.py"
 rule = "IMM002"
 reason = "the in-memory test double stands in for a store that changes what it holds"
+
+[[exception]]
+path = "src/home/shell/credentials.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/client.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "tests/local_github.py"
+rule = "banned-api"
+reason = "the loopback GitHub stand-in serves requests from a background thread so the real transport can be exercised over HTTP"
+
+[[exception]]
+path = "tests/local_github.py"
+rule = "unused"
+reason = "http.server calls the handler methods do_GET and do_POST by name"
