@@ -238,3 +238,13 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/core/tracker.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/record.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/files.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"

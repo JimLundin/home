@@ -1,12 +1,26 @@
+from dataclasses import dataclass
 from typing import cast
-lazy from collections.abc import MutableMapping
+lazy from collections.abc import MutableMapping, Sequence
 lazy from pathlib import Path
 
 import tomlkit
 from ordered import FrozenList
+from tomlkit.exceptions import TOMLKitError
+from tomlkit.items import InlineTable, Table
+from tomlkit.toml_document import TOMLDocument
 
 from home.core.checkout import Root
-from home.core.layout import HOME_FILE, PROJECTS, RETIRED
+from home.core.configuration import Configuration
+from home.core.ids import project_id
+from home.core.layout import (
+    HOME_FILE,
+    ISSUES,
+    PROJECTS,
+    RETIRED,
+    IssueLocation,
+    issue_files,
+    issues,
+)
 from home.core.refusal import Refused
 
 
@@ -79,16 +93,92 @@ def write(path: Path, content: str) -> None:
     _ = path.write_text(content, encoding="utf-8")
 
 
-def _tables(table: object) -> MutableMapping[str, object]:
+@dataclass(frozen=True, slots=True)
+class IssueText:
+    location: IssueLocation
+    text: str | Refused
+
+
+@dataclass(frozen=True, slots=True)
+class HomeFiles:
+    configuration: Configuration
+    issues: FrozenList[IssueText]
+
+
+def configured(root: Path) -> Configuration:
+    return Configuration(text(root / HOME_FILE), retired(root))
+
+
+def _issue_texts(root: Path, project: str) -> FrozenList[IssueText]:
+    of = project_id(project)
+    if of is None:
+        return FrozenList()
+    return FrozenList(
+        IssueText(location, text(root / location.path))
+        for location in issue_files(of, names(root / issues(of)))
+    )
+
+
+def home_files(root: Path) -> HomeFiles:
+    return HomeFiles(
+        configured(root),
+        FrozenList(
+            found
+            for project in _folders(root / ISSUES)
+            for found in _issue_texts(root, project)
+        ),
+    )
+
+
+def _members(table: _Container) -> MutableMapping[str, object]:
     return cast("MutableMapping[str, object]", table)
 
 
+type _Container = Table | InlineTable | TOMLDocument
+
+
+def _table_at(table: _Container, keys: Sequence[str]) -> _Container | None:
+    if not keys:
+        return table
+    key, *rest = keys
+    if key not in table:
+        made = (
+            tomlkit.inline_table()
+            if isinstance(table, InlineTable)
+            else tomlkit.table(is_super_table=bool(rest))
+        )
+        _members(table).update({key: made})
+    match _members(table).get(key):
+        case Table() | InlineTable() as inner:
+            return _table_at(inner, rest)
+        case _:
+            return None
+
+
+def record(root: Path, table: Sequence[str], entries: str) -> Refused | None:
+    path = root / HOME_FILE
+    match text(path):
+        case Refused(reason):
+            return Refused(f"{path}: {reason}")
+        case current:
+            pass
+    try:
+        document = tomlkit.parse(current)
+        added = tomlkit.parse(entries)
+    except TOMLKitError as error:
+        return Refused(f"{path}: {error}")
+    target = _table_at(document, table)
+    if target is None:
+        return Refused(f"{path}: {'.'.join(table)} is not a table")
+    _members(target).update(_members(added))
+    try:
+        _ = path.write_text(tomlkit.dumps(document), encoding="utf-8")
+    except OSError as error:
+        return Refused(f"{path}: {error}")
+    return None
+
+
 def record_project(root: Path, key: str, entries: str) -> None:
-    document = tomlkit.parse(home_file(root))
-    tables = _tables(document)
-    if PROJECTS not in tables:
-        tables.update({PROJECTS: tomlkit.table(is_super_table=True)})
-    added = tomlkit.table()
-    _tables(added).update(_tables(tomlkit.parse(entries)))
-    _tables(tables.get(PROJECTS)).update({key: added})
-    write(root / HOME_FILE, tomlkit.dumps(document))
+    done = record(root, (PROJECTS, key), entries)
+    if isinstance(done, Refused):
+        raise OSError(done.reason)
