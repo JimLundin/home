@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import override
 
 lazy from ordered import FrozenList
 
@@ -60,3 +61,12 @@ def is_level(state: Checkout, default: str) -> bool:
         and state.upstream.name == f"origin/{default}"
         and state.upstream.distance == Distance(0, 0)
     )
+
+
+@dataclass(frozen=True, order=True, slots=True)
+class Repository:
+    text: str
+
+    @override
+    def __str__(self) -> str:
+        return self.text

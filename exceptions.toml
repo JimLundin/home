@@ -138,3 +138,28 @@ reason = "the frozen schemas validate the backends table of home.toml at the TOM
 path = "src/home/core/backend/root.py"
 rule = "slop:dataclass-count-explosion"
 reason = "backend.rs defines the backend, capability and refusal data types in one module and siblings import them from there"
+
+[[exception]]
+path = "src/home/core/skills.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/edit_id.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/native.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/ownership.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/native.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each IssueWrite variant is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
