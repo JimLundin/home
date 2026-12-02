@@ -120,11 +120,6 @@ rule = "PUR001:pydantic"
 reason = "the frozen schemas validate the backends table of home.toml at the TOML input boundary"
 
 [[exception]]
-path = "src/home/core/skills.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/issue/native.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -238,3 +233,38 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/core/tracker.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/document.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/milestone/root.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/document.py"
+rule = "PUR001:tomlkit"
+reason = "tomlkit parses in-memory front matter text to find the span of each value, without file I/O"
+
+[[exception]]
+path = "src/home/core/issue/document.py"
+rule = "PUR001:tomlkit.exceptions"
+reason = "tomlkit.exceptions names the error a malformed in-memory front matter raises"
+
+[[exception]]
+path = "src/home/core/issue/document.py"
+rule = "PUR001:tomlkit.items"
+reason = "tomlkit.items names the node types told apart while walking the parsed in-memory front matter"
+
+[[exception]]
+path = "src/home/core/milestone/root.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models encode the milestone listing JSON that home prints"
+
+[[exception]]
+path = "src/home/core/milestone/root.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each variant of Asked is its own frozen dataclass, as the porting convention for data-carrying enums requires, and the Rust structs of the module (Milestone, Record, Tally, Entry, Listing, Kept, Due) cannot be fewer"
