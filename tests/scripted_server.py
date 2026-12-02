@@ -1,3 +1,4 @@
+from collections import deque
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -15,6 +16,7 @@ class Exchange:
     method: str
     path: str
     reply: str
+    auth: str
     needle: str = ""
     status: int = 200
 
@@ -22,7 +24,19 @@ class Exchange:
 def _handler(
     arrivals: SimpleQueue[Seen], exchanges: Sequence[Exchange]
 ) -> type[BaseHTTPRequestHandler]:
+    pending = deque(exchanges)
+
     class Handler(BaseHTTPRequestHandler):
+        def _matches(self, exchange: Exchange, body: str) -> bool:
+            return (
+                exchange.method == self.command
+                and exchange.path == self.path
+                and exchange.needle in body
+                and self.headers.get("Authorization", "").startswith(
+                    exchange.auth
+                )
+            )
+
         def _answer(self) -> None:
             length = int(self.headers.get("Content-Length", "0"))
             body = self.rfile.read(length).decode()
@@ -37,15 +51,11 @@ def _handler(
                     body,
                 )
             )
-            found = next(
-                (
-                    exchange
-                    for exchange in exchanges
-                    if exchange.method == self.command
-                    and exchange.path == self.path
-                    and exchange.needle in body
-                ),
-                Exchange(self.command, self.path, UNSCRIPTED, "", 404),
+            expected = next(iter(pending), None)
+            found = (
+                pending.popleft()
+                if expected is not None and self._matches(expected, body)
+                else Exchange(self.command, self.path, UNSCRIPTED, "", "", 404)
             )
             payload = found.reply.encode()
             self.send_response(found.status)

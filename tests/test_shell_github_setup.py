@@ -74,18 +74,21 @@ def _variables(arrived: Sequence[Seen]) -> Sequence[Mapping[str, JsonValue]]:
 
 
 def _graphql(needle: str, reply: str) -> Exchange:
-    return Exchange("POST", "/graphql", reply, needle)
+    return Exchange("POST", "/graphql", reply, "Bearer boards-fixture", needle)
 
 
 def _rest(path: str, reply: str) -> Exchange:
-    return Exchange("GET", path, reply)
+    return Exchange("GET", path, reply, "Bearer issues-fixture")
 
 
 def _types(*names: str) -> Exchange:
     nodes = ",".join(f'{{"name":"{name}"}}' for name in names)
-    return _graphql(
-        ISSUE_TYPES,
+    return Exchange(
+        "POST",
+        "/graphql",
         '{"data":{"repository":{"issueTypes":{"nodes":[' + nodes + "]}}}}",
+        "Bearer issues-fixture",
+        ISSUE_TYPES,
     )
 
 
@@ -175,6 +178,7 @@ def _fresh_board() -> FrozenList[Exchange]:
         ),
         _graphql("updateProjectV2Field", ACKNOWLEDGED),
         _graphql("createProjectV2Field(", CREATED_FIELD),
+        _graphql("createProjectV2Field(", CREATED_FIELD),
         _rest(OPEN, OPEN_ISSUES),
         _graphql("addProjectV2ItemById", ADDED),
     ))
@@ -207,7 +211,6 @@ def test_a_project_without_a_board_gets_one_named_after_its_title_with_its_statu
         )
         arrived = received(listening)
     sent = _variables(arrived)
-    authorizations = [seen.headers.get("authorization") for seen in arrived]
     assert isinstance(said, tuple)
     report, code = said
     assert code == 0
@@ -255,8 +258,6 @@ def test_a_project_without_a_board_gets_one_named_after_its_title_with_its_statu
     )
     assert "created board PVT_new and wrote its id to home.toml" in report
     assert _recorded_board(root) == "PVT_new"
-    assert "Bearer issues-fixture" in authorizations
-    assert "Bearer boards-fixture" in authorizations
 
 
 def test_after_a_status_is_added_the_sync_adds_its_option_and_sends_every_existing_option_back_with_its_id(
@@ -268,6 +269,7 @@ def test_after_a_status_is_added_the_sync_adds_its_option_and_sends_every_existi
     with serving([
         _graphql("workflows(first", _view(existing, "[]")),
         _graphql("updateProjectV2Field", ACKNOWLEDGED),
+        _graphql("createProjectV2Field(", CREATED_FIELD),
         _graphql("createProjectV2Field(", CREATED_FIELD),
         _rest(OPEN, "[]"),
     ]) as listening:
@@ -309,6 +311,7 @@ def test_a_project_whose_tracker_names_a_board_gets_no_new_board_and_keeps_its_o
     with serving([
         _graphql("workflows(first", _view(existing, workflows)),
         _graphql("updateProjectV2Field", ACKNOWLEDGED),
+        _graphql("createProjectV2Field(", CREATED_FIELD),
         _graphql("createProjectV2Field(", CREATED_FIELD),
         _rest(OPEN, "[]"),
     ]) as listening:
