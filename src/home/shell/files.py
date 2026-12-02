@@ -25,10 +25,6 @@ def root_from(at: Path) -> Path | None:
     )
 
 
-def home_file(root: Path) -> str:
-    return (root / HOME_FILE).read_text(encoding="utf-8")
-
-
 def retired(root: Path) -> FrozenList[str]:
     return FrozenList(path for path in RETIRED if (root / path).exists())
 

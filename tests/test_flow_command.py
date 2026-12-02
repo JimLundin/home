@@ -6,6 +6,7 @@ from home.core.canvas.root import CanvasKey, CanvasName
 from home.core.flow.change import EditChange, EditNew
 from home.core.flow.command import (
     USAGE,
+    VERIFY_UNPORTED,
     AskedFlow,
     AskedLocal,
     Command,
@@ -25,6 +26,7 @@ from home.core.flow.command import (
     homeless,
     issue,
     needs,
+    project_of,
 )
 from home.core.flow.given import (
     NeedCanvases,
@@ -357,6 +359,24 @@ def test_repos_and_skills_are_done_in_the_home_s_folder_and_the_rest_on_its_issu
     assert local("repos sync --verify") == AskedFlow(CommandUsage())
     assert local("check") == AskedFlow(CommandCheck())
     assert local("") == AskedFlow(CommandUsage())
+
+
+def test_the_project_a_command_is_aimed_at() -> None:
+    assert project_of(parsed("issue list home")) == FOLDER
+    assert project_of(parsed(f"issue show home {TASK}")) == FOLDER
+    assert project_of(parsed(f"issue set home {TASK} a=1")) == FOLDER
+    assert project_of(parsed("issue new home task T")) == FOLDER
+    assert project_of(parsed(f"canvas put home {TASK} tree")) == FOLDER
+    assert project_of(parsed("canvas schema")) is None
+    assert project_of(parsed("check")) is None
+    assert project_of(parsed("issue")) is None
+
+
+def test_repos_verify_names_the_build_that_has_it() -> None:
+    assert VERIFY_UNPORTED == (
+        "home: `home repos --verify` is not in the Python build yet; "
+        "run it with the Rust build under rust/\n"
+    )
 
 
 def test_a_folder_outside_any_home_is_refused() -> None:

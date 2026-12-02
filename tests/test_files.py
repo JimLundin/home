@@ -25,7 +25,6 @@ def test_the_home_is_the_nearest_folder_above_holding_home_toml(
     (tmp_path / "home" / "apps" / "home.toml").mkdir()
     assert files.root_from(inner) == tmp_path / "home"
     assert files.root_from(tmp_path / "home") == tmp_path / "home"
-    assert files.home_file(tmp_path / "home") == "title = 'é'\n"
 
 
 def test_a_root_lists_its_folders_two_deep_without_entering_hidden_ones(

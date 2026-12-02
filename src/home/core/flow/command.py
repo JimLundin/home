@@ -259,6 +259,22 @@ def issue(command: Command) -> IssueKey | None:
             return None
 
 
+def project_of(command: Command) -> ProjectId | None:
+    match command:
+        case CommandEdit(EditNew(issue=new)):
+            return new.project
+        case CommandEdit(EditChange(project=project)):
+            return project
+        case CommandIssueList(project):
+            return project
+        case _:
+            key = issue(command)
+            return key.project if key is not None else None
+
+
+VERIFY_UNPORTED = "home: `home repos --verify` is not in the Python build yet; run it with the Rust build under rust/\n"
+
+
 def homeless() -> tuple[str, int]:
     return (
         f"home: no home here: no folder above holds {HOME_FILE}\n",

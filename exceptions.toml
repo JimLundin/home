@@ -215,11 +215,6 @@ rule = "slop:dataclass-count-explosion"
 reason = "the module is one Rust module: its board view, field plan and report records, the field-write variants and the GraphQL reply shapes are each their own frozen dataclass, and they cannot be fewer than the Rust structs and variants"
 
 [[exception]]
-path = "src/home/core/flow/snapshot.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/flow/change.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each variant of Edit and Mutation is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
@@ -271,11 +266,6 @@ reason = "tomlkit serializes the in-memory project-data footer to TOML text with
 
 [[exception]]
 path = "src/home/core/flow/command.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/flow/command.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each variant of Command and Asked is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
 
@@ -315,11 +305,6 @@ rule = "PUR001:pydantic_core"
 reason = "pydantic_core prints the JSON text of the issue listing with serde-compatible pretty printing; it does no I/O"
 
 [[exception]]
-path = "src/home/shell/github/setup.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "tests/scripted_server.py"
 rule = "banned-api"
 reason = "the scripted GitHub stand-in serves requests from a background thread so the real transport can be exercised over HTTP"
@@ -330,21 +315,12 @@ rule = "unused"
 reason = "http.server calls the handler methods do_GET and do_POST by name"
 
 [[exception]]
-path = "src/home/core/flow/run.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/shell/github/relations.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
-[[exception]]
-path = "src/home/shell/github/canvases.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/shell/milestones.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
+path = "src/home/shell/commands.py"
+rule = "banned-api"
+reason = "the stdin that canvas put and issue body read comes from the process, which only the shell may touch"

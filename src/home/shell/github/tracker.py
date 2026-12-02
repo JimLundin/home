@@ -1,3 +1,6 @@
+from typing import TYPE_CHECKING
+lazy from collections.abc import Callable
+
 from ordered import FrozenList
 
 from home.core.flow.given import Listed
@@ -13,6 +16,9 @@ from home.shell.github import issues
 from home.shell.github.issues import Tracker
 lazy from home.core.issue.observation import Observation
 lazy from home.core.project import Project
+
+if TYPE_CHECKING:
+    type Connect = Callable[[Snapshot, Project], Tracker | Refused]
 
 
 def _refused(name: str, reason: object) -> Refused:
@@ -63,9 +69,9 @@ def connected(
 
 
 def _listing(
-    home: Snapshot, host: HostCredentials, project: Project
+    home: Snapshot, connecting: Connect, project: Project
 ) -> FrozenList[Observation] | Refused:
-    tracker = connected(home, host, project)
+    tracker = connecting(home, project)
     if isinstance(tracker, Refused):
         return tracker
     found = issues.listing(tracker)
@@ -75,13 +81,22 @@ def _listing(
 
 
 def cataloged(
-    home: Snapshot, host: HostCredentials
+    home: Snapshot, connecting: Connect
 ) -> tuple[Snapshot, FrozenList[Listed]]:
     held = home
     listed: list[Listed] = []
     for project in home.listing.projects:
         if project.key in home.ids.tracked:
-            found = _listing(home, host, project)
+            found = _listing(home, connecting, project)
             held = held.cataloged(project.key, found)
             listed.append(Listed(project.key, found))
     return held, FrozenList(listed)
+
+
+def connecting(host: HostCredentials | Refused) -> Connect:
+    def connect_project(home: Snapshot, project: Project) -> Tracker | Refused:
+        if isinstance(host, Refused):
+            return host
+        return connected(home, host, project)
+
+    return connect_project

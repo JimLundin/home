@@ -1,6 +1,5 @@
 from pathlib import Path
 from typing import TYPE_CHECKING
-lazy from collections.abc import Callable
 
 lazy from ordered import FrozenList
 
@@ -22,14 +21,13 @@ from home.core.milestone.root import (
 from home.core.refusal import Refused
 from home.shell import files
 from home.shell.github import milestones
-from home.shell.github.issues import Tracker
+lazy from home.shell.github.issues import Tracker
 
 if TYPE_CHECKING:
     from home.core.flow.snapshot import Snapshot
     from home.core.milestone.root import Asked
     from home.core.project import Project
-
-type Connect = Callable[[Snapshot, Project], Tracker | Refused]
+    from home.shell.github.tracker import Connect
 
 
 def _unknown(home: Snapshot, name: str) -> Refused:
