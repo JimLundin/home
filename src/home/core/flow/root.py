@@ -46,7 +46,7 @@ from home.core.flow.vocabulary import (
     Stage,
     Status,
 )
-from home.core.issue.model import Bool, Datum, Text, Texts
+from home.core.issue.model import STAGE, Bool, Datum, Text, Texts
 from home.core.refusal import Refused
 lazy from home.core.flow.vocabulary import Literal as FieldLiteral
 lazy from home.core.flow.vocabulary import Predicate
@@ -86,8 +86,6 @@ def _debug(text: str) -> str:
 
 
 _TOP_PREFIX = "flow"
-
-_STAGE_KEY = "stage"
 
 
 class File(BaseModel, frozen=True, extra="forbid"):
@@ -540,7 +538,7 @@ def _roles_seen(
 
 def _shown(flow: Flow, kind: Kind, name: str) -> bool:
     return (
-        name in {"status", _STAGE_KEY}
+        name in {"status", STAGE}
         or flow.field(kind.name, name) is not None
         or any(
             relation.name == name and relation.starts_from(kind.name)
@@ -593,7 +591,7 @@ def _kinds_step(flow: Flow, seen: RoleHolders) -> Refused | None:
 
 
 def _next_problem(flow: Flow, index: int, stage: Stage) -> Refused | None:
-    at = _TOP.key(_STAGE_KEY).index(index).key("next")
+    at = _TOP.key(STAGE).index(index).key("next")
     return next(
         (
             at.index(place).fail(f"no stage is called {_debug(following)}")
@@ -680,7 +678,7 @@ def _some_field(flow: Flow, name: str) -> Field | None:
 
 def _has_target(flow: Flow, name: str) -> bool:
     return (
-        name == _STAGE_KEY
+        name == STAGE
         or _some_field(flow, name) is not None
         or any(relation.name == name for relation in flow.relations)
     )

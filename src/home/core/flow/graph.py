@@ -9,8 +9,8 @@ lazy from collections.abc import Iterator, Mapping
 from ordered import FrozenList, FrozenOrderedSet
 
 from home.core.backend.root import ESCAPES, UNPRINTABLE
-from home.core.flow.root import STAGE_KEY, admitted
-from home.core.issue.model import ARROW, Issue
+from home.core.flow.root import admitted
+from home.core.issue.model import ARROW, STAGE, Issue
 from home.core.issue_ids import IssueKey, said_from
 lazy from home.core.flow.vocabulary import Flow
 lazy from home.core.ids import ProjectId
@@ -110,9 +110,7 @@ def _declaration_problem(flow: Flow, issue: Issue) -> Problem | None:
             issue, _STATUS, f"no status is called {_debug(issue.status)}"
         )
     if issue.stage is not None and flow.stage(issue.stage) is None:
-        return _fail(
-            issue, STAGE_KEY, f"no stage is called {_debug(issue.stage)}"
-        )
+        return _fail(issue, STAGE, f"no stage is called {_debug(issue.stage)}")
     return None
 
 

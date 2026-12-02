@@ -11,6 +11,8 @@ lazy from home.core.issue_ids import IssueId, IssueKey
 
 SIGNATURE = "·"
 
+STAGE = "stage"
+
 ARROW = "→"
 
 TIME_MARK = "T"

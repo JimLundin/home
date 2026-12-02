@@ -2,7 +2,6 @@ from dataclasses import dataclass
 
 from ordered import FrozenList
 
-from home.core.flow.root import STAGE_KEY
 from home.core.flow.vocabulary import (
     LiteralBool,
     LiteralText,
@@ -20,7 +19,7 @@ from home.core.flow.vocabulary import (
     PredicateTo,
     Quantifier,
 )
-from home.core.issue.model import Bool, Text, Texts
+from home.core.issue.model import STAGE, Bool, Text, Texts
 lazy from home.core.flow.vocabulary import Flow, Literal, Predicate
 lazy from home.core.issue.model import Issue
 lazy from home.core.issue_ids import IssueId, IssueKey
@@ -63,7 +62,7 @@ def _presence(issue: Issue, atom: Predicate) -> bool:
     match atom:
         case PredicateHas(name):
             return (
-                (name == STAGE_KEY and issue.stage is not None)
+                (name == STAGE and issue.stage is not None)
                 or name in issue.fields
                 or bool(issue.links.get(name))
             )
