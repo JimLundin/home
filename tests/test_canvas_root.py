@@ -127,6 +127,22 @@ def test_the_schema_is_json_that_names_the_canvas_fields() -> None:
     assert '"additionalProperties": false' in schema
 
 
+def test_the_schema_defines_each_block_kind_as_one_of_its_variants() -> None:
+    schema = canvas_schema()
+    kinds = ["ProseBlock", "DiagramBlock", "StatechartBlock"]
+    refs = ",\n".join(
+        f'        {{\n          "$ref": "#/$defs/{kind}"\n        }}'
+        for kind in kinds
+    )
+    assert f'"oneOf": [\n{refs}\n      ]' in schema
+    assert '"required": [\n    "title",\n    "blocks"\n  ]' in schema
+
+
+def test_a_block_of_a_cut_kind_is_refused() -> None:
+    text = '{"title": "t", "blocks": [{"code": {"text": "x"}}]}'
+    assert isinstance(canvas_parse(text), Json)
+
+
 def test_canvas_keys_order_by_project_then_issue_then_name() -> None:
     first = CanvasKey(ProjectId("a00000"), IssueId("2"), CanvasName("b"))
     second = CanvasKey(ProjectId("a00000"), IssueId("2"), CanvasName("c"))
