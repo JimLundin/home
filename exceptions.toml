@@ -433,3 +433,8 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/core/flow/command.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each variant of Command and Asked is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
+
+[[exception]]
+path = "src/home/shell/github/board.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
