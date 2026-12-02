@@ -125,7 +125,14 @@ def revision(issue: NativeIssue) -> str:
         _optional(b"", issue.reason),
         _optional(b"type", issue.issue_type),
         *(_field(label) for label in sorted(issue.labels, key=str.encode)),
-        *(_field(text) for pair in issue.board.items() for text in pair),
+        *(
+            _field(text)
+            for pair in sorted(
+                (name.encode(), name, value)
+                for name, value in issue.board.items()
+            )
+            for text in pair[1:]
+        ),
         _optional(b"milestone", issue.milestone),
     )
     return sha256(b"".join(parts)).hexdigest()

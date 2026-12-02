@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import override
 
 lazy from ordered import FrozenList
 
@@ -48,3 +49,12 @@ def described(state: Checkout) -> str:
     if state.upstream is None:
         return branch
     return f"{branch}...{state.upstream.name}{_apart(state.upstream.distance)}"
+
+
+@dataclass(frozen=True, order=True, slots=True)
+class Repository:
+    text: str
+
+    @override
+    def __str__(self) -> str:
+        return self.text

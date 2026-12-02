@@ -6,13 +6,13 @@ from home.core.issue.ownership import (
     OtherOwner,
     Owner,
     Record,
-    Repository,
     UnrecordedBranch,
     requested,
     reserve,
 )
 from home.core.issue_ids import IssueId
 from home.core.refusal import Refused
+from home.core.vcs import Repository
 
 
 def owner(repository: str, issue: str, branch: str) -> Owner:

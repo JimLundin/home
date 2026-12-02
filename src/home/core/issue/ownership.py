@@ -1,19 +1,10 @@
 from dataclasses import dataclass
-from typing import override
 
 lazy from ordered import FrozenList
 
 from home.core.refusal import Refused
 lazy from home.core.issue_ids import IssueId
-
-
-@dataclass(frozen=True, order=True, slots=True)
-class Repository:
-    text: str
-
-    @override
-    def __str__(self) -> str:
-        return self.text
+lazy from home.core.vcs import Repository
 
 
 @dataclass(frozen=True, slots=True)
