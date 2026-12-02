@@ -53,3 +53,46 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/core/scan.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+path = "src/home/core/canvas/root.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/canvas/stray.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/canvas/code.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+
+[[exception]]
+path = "src/home/core/canvas/options.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+
+[[exception]]
+path = "src/home/core/canvas/progress.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+
+[[exception]]
+path = "src/home/core/canvas/root.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+
+[[exception]]
+path = "src/home/core/canvas/wire.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+
+[[exception]]
+path = "src/home/core/canvas/root.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core builds the core schema of the ordered list and prints the JSON Schema; it does no I/O"
+
+[[exception]]
+path = "src/home/core/canvas/wire.py"
+rule = "PUR001:pydantic_core"
+reason = "pydantic_core builds the core schema of the ordered list and prints the JSON Schema; it does no I/O"
