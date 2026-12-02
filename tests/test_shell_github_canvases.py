@@ -10,6 +10,7 @@ from home.core.canvas.root import (
     CanvasName,
     ProseBlock,
     ProseText,
+    canvas_encode,
     canvas_new,
 )
 from home.core.canvas.stray import Held, Stray, StrayReason
@@ -19,7 +20,7 @@ from home.core.github.canvas import LIMIT, Found, canvas_comment
 from home.core.ids import ProjectId
 from home.core.issue_ids import IssueId
 from home.core.refusal import Refused
-from home.shell.github import canvases
+from home.shell.github import canvases, comments
 from home.shell.github.client import Client, Response
 from tests.fake_transport import reply
 from tests.scripted_transport import ScriptedTransport, scripted
@@ -42,7 +43,7 @@ DESIGN = CanvasName("design")
 
 KEY = CanvasKey(ProjectId("a1fa00"), ISSUE, DESIGN)
 
-SIGNER = "devbox-claude"
+SIGNER = "devbox·claude"
 
 
 def _drawn(text: str) -> Canvas:
@@ -109,7 +110,11 @@ def test_found_reads_the_canvases_of_one_issue() -> None:
         ]
     })
     held = _held(canvases.found(client, ISSUE))
-    assert len(held.canvases) == 1
+    (only,) = held.canvases
+    assert only.issue == ISSUE
+    assert only.name == DESIGN
+    assert only.by == SIGNER
+    assert only.canvas == _drawn("Fine.")
     assert held.strays == FrozenList()
 
 
@@ -128,14 +133,51 @@ def test_found_reports_a_comment_whose_name_does_not_parse_as_a_stray() -> None:
     ))
 
 
-def test_a_second_comment_holding_the_same_canvas_is_a_stray() -> None:
-    body = _body(DESIGN, "Fine.")
+def test_a_second_comment_holding_the_same_canvas_is_a_stray_and_the_first_is_the_canvas() -> (
+    None
+):
     client, _ = _client({
-        LISTED: [_listed(_comment(100, body), _comment(101, body))]
+        LISTED: [
+            _listed(
+                _comment(100, _body(DESIGN, "The first.")),
+                _comment(101, _body(DESIGN, "A copy.")),
+            )
+        ]
     })
     held = _held(canvases.found(client, ISSUE))
-    assert len(held.canvases) == 1
-    assert [each.reason for each in held.strays] == [StrayReason.REPEATED]
+    assert [each.canvas for each in held.canvases] == [_drawn("The first.")]
+    assert held.strays == FrozenList((
+        Stray(
+            "https://github.com/owner/work/issues/1#issuecomment-101",
+            StrayReason.REPEATED,
+        ),
+    ))
+
+
+def test_an_edit_on_github_to_the_markdown_is_replaced_on_the_next_put_and_leaves_get_as_it_was() -> (
+    None
+):
+    edited = (
+        _body(DESIGN, "As put.")
+        .replace("\nAs put.\n", "\nEdited by hand on GitHub.\n")
+        .replace("\n", "\r\n")
+    )
+    made = _comment(100, edited)
+    client, transport = _client({
+        LISTED: [_listed(made), _listed(made)],
+        EDITED: [reply(200, json.dumps(made))],
+    })
+    held = _held(canvases.found(client, ISSUE))
+    assert [each.canvas for each in held.canvases] == [_drawn("As put.")]
+    assert canvases.put(client, KEY, _file("As put.")) is None
+    assert _writes(transport) == [
+        ("PATCH", "/repos/owner/work/issues/comments/100")
+    ]
+    (sent,) = (each.body for each in transport.requests if each.method != "GET")
+    assert sent is not None
+    body = comments.Edit.model_validate_json(sent).body
+    assert "Edited by hand" not in body
+    assert "\n# Kept on GitHub\n\nAs put.\n" in body
 
 
 def test_found_refuses_when_the_comments_cannot_be_read() -> None:
@@ -157,13 +199,16 @@ def test_every_keeps_the_canvases_of_listed_issues_only() -> None:
         ]
     })
     held = _held(canvases.every(client, FrozenOrderedSet((ISSUE,))))
-    assert len(held.canvases) == 1
+    assert [(each.issue, each.name) for each in held.canvases] == [
+        (ISSUE, DESIGN)
+    ]
+    assert held.strays == FrozenList()
 
 
 def test_every_refuses_when_the_listing_fails() -> None:
     client, _ = _client({EVERY: [AccessError.RATE_LIMITED]})
-    assert isinstance(
-        canvases.every(client, FrozenOrderedSet((ISSUE,))), Refused
+    assert canvases.every(client, FrozenOrderedSet((ISSUE,))) == Refused(
+        "GitHub's canvases: tracker rate limited the request"
     )
 
 
@@ -184,9 +229,19 @@ def test_a_put_creates_a_comment_and_the_next_put_edits_it() -> None:
         sent.body for sent in transport.requests if sent.method != "GET"
     )
     assert first is not None
-    assert "# Kept on GitHub\\n\\nThe first draft." in first
+    first_body = comments.Edit.model_validate_json(first).body
+    assert first_body == _body(DESIGN, "The first draft.")
+    assert first_body.startswith(
+        '<!-- conductor-canvas\nname: design\nby: "devbox·claude"\n'
+    )
+    assert (
+        f"```json\n{canvas_encode(_drawn('The first draft.'))}\n```"
+        in first_body
+    )
     assert second is not None
-    assert "The second draft." in second
+    assert comments.Edit.model_validate_json(second).body == _body(
+        DESIGN, "The second draft."
+    )
 
 
 def test_a_put_of_a_broken_canvas_edits_its_comment_and_creates_none() -> None:
@@ -214,6 +269,9 @@ def test_a_canvas_over_github_s_comment_limit_is_refused_and_sends_nothing() -> 
     assert refused.reason.endswith(
         "over GitHub's limit of 65536: split the canvas"
     )
+    _, _, tail = refused.reason.partition("its comment would be ")
+    size, _, _ = tail.partition(" ")
+    assert int(size) > LIMIT
     assert transport.requests == []
 
 
