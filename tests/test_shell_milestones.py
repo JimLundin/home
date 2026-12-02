@@ -130,7 +130,9 @@ def test_milestone_list_prints_the_listing_with_tallies() -> None:
         home(issue("40", "task", "open", "1. Tables")),
     )
     assert code == 0
-    assert said == ""
+    assert said == (
+        '{\n  "milestones": [\n    {\n      "title": "2. Loading",\n      "due": "2026-12-01",\n      "state": "open",\n      "description": "Soon",\n      "open": 0,\n      "closed": 0\n    },\n    {\n      "title": "1. Tables",\n      "due": null,\n      "state": "open",\n      "description": "",\n      "open": 1,\n      "closed": 0\n    }\n  ]\n}\n'
+    )
 
 
 def test_milestone_list_without_a_flow_is_refused() -> None:
