@@ -40,11 +40,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/canvas/root.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/canvas/code.py"
 rule = "PUR001:pydantic"
 reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
@@ -185,11 +180,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/flow/findings.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/milestone/root.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -245,16 +235,6 @@ rule = "slop:dataclass-count-explosion"
 reason = "the module is one Rust module: its board view, field plan and report records, the field-write variants and the GraphQL reply shapes are each their own frozen dataclass, and they cannot be fewer than the Rust structs and variants"
 
 [[exception]]
-path = "src/home/core/flow/change.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/flow/given.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/flow/snapshot.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -296,11 +276,6 @@ reason = "http.server calls the handler methods do_GET and do_POST by name"
 
 [[exception]]
 path = "src/home/core/milestone/membership.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/flow/check.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
@@ -398,3 +373,8 @@ reason = "the scripted GitHub stand-in serves requests from a background thread 
 path = "tests/scripted_server.py"
 rule = "unused"
 reason = "http.server calls the handler methods do_GET and do_POST by name"
+
+[[exception]]
+path = "src/home/core/flow/run.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
