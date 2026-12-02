@@ -235,6 +235,31 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/tracker.py"
+path = "src/home/core/github/access.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/canvas.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/log.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/native.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/routes.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/canvas.py"
+rule = "PUR001:pydantic"
+reason = "the type adapter encodes and decodes the signer's JSON string in the comment marker at the input boundary"
