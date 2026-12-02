@@ -98,3 +98,24 @@ reason = "pydantic_core builds the core schema of the ordered list and prints th
 path = "src/home/core/scan.py"
 rule = "PUR001:tomlkit"
 reason = "tomlkit serializes an in-memory project table to TOML text without file I/O"
+[[exception]]
+path = "src/home/core/skills.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+[[exception]]
+path = "src/home/core/issue/edit_id.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+[[exception]]
+path = "src/home/core/issue/native.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+[[exception]]
+path = "src/home/core/issue/ownership.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/issue/native.py"
+rule = "slop:dataclass-count-explosion"
+reason = "each IssueWrite variant is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
