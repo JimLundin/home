@@ -211,9 +211,19 @@ def test_a_parent_in_an_untracked_project_goes_to_the_footer() -> None:
     assert result.footer is not None
 
 
-def test_a_blocker_in_another_repository_is_never_native() -> None:
+def test_a_blocker_in_another_repository_of_the_owner_is_native() -> None:
     result = planned(
         change("blocked_by", key(OTHER, "9")), reading(repositories(THEIRS))
+    )
+    assert result.changes == FrozenList([BlockChange(Elsewhere(THEIRS, 9))])
+    assert result.footer is None
+
+
+def test_a_blocker_in_a_repository_of_another_owner_goes_to_the_footer() -> (
+    None
+):
+    result = planned(
+        change("blocked_by", key(OTHER, "9")), reading(repositories(STRANGER))
     )
     assert result.changes == FrozenList()
     assert result.footer is not None
@@ -224,14 +234,13 @@ def test_blockers_are_added_and_removed_against_the_read_ones() -> None:
         change("blocked_by", key(HERE, "2"), key(HERE, "3")),
         None,
         [Here(3), Here(8)],
-    ) == FrozenList([BlockChange(2), UnblockChange(8)])
+    ) == FrozenList([BlockChange(Here(2)), UnblockChange(Here(8))])
 
 
-def test_blockers_elsewhere_are_not_removed() -> None:
-    assert (
-        changes_of(change("blocked_by"), None, [Elsewhere(THEIRS, 8)])
-        == FrozenList()
-    )
+def test_blockers_elsewhere_are_removed_when_no_longer_wanted() -> None:
+    assert changes_of(
+        change("blocked_by"), None, [Elsewhere(THEIRS, 8)]
+    ) == FrozenList([UnblockChange(Elsewhere(THEIRS, 8))])
 
 
 def test_unread_dependencies_hold_no_blocker_change() -> None:
@@ -255,8 +264,8 @@ def test_a_broken_footer_is_unheld() -> None:
 
 def test_steps_carry_typed_requests_and_the_footer_last() -> None:
     result = planned(change("blocked_by", key(HERE, "2"), key(REMOTE, "7")))
-    assert result.changes == FrozenList([BlockChange(2)])
-    built = steps(result, 42, {2: 902})
+    assert result.changes == FrozenList([BlockChange(Here(2))])
+    built = steps(result, 42, {Here(2): 902})
     assert built is not None
     assert [step.effect for step in built] == [
         "blocked by 2",
@@ -269,9 +278,11 @@ def test_steps_carry_typed_requests_and_the_footer_last() -> None:
 
 def test_steps_for_edges_carry_the_child() -> None:
     adopt = Plan(FrozenList([AdoptChange(Here(1), replace=True)]), None)
-    orphan = Plan(FrozenList([OrphanChange(Here(1)), UnblockChange(4)]), None)
+    orphan = Plan(
+        FrozenList([OrphanChange(Here(1)), UnblockChange(Here(4))]), None
+    )
     adopted = steps(adopt, 42, {})
-    orphaned = steps(orphan, 42, {4: 77})
+    orphaned = steps(orphan, 42, {Here(4): 77})
     assert adopted is not None
     assert orphaned is not None
     assert [step.request for step in adopted] == [
@@ -284,8 +295,10 @@ def test_steps_for_edges_carry_the_child() -> None:
 
 
 def test_steps_without_a_blocker_id_are_unavailable() -> None:
-    assert steps(Plan(FrozenList([BlockChange(2)]), None), 42, {}) is None
-    assert steps(Plan(FrozenList([UnblockChange(2)]), None), 42, {}) is None
+    assert steps(Plan(FrozenList([BlockChange(Here(2))]), None), 42, {}) is None
+    assert (
+        steps(Plan(FrozenList([UnblockChange(Here(2))]), None), 42, {}) is None
+    )
 
 
 def test_effects_and_blockers_of_changes() -> None:
@@ -293,5 +306,5 @@ def test_effects_and_blockers_of_changes() -> None:
     assert effect(OrphanChange(Elsewhere(THEIRS, 2))) == (
         "not a sub-issue of Owner/theirs#2"
     )
-    assert effect(BlockChange(3)) == "blocked by 3"
-    assert effect(UnblockChange(3)) == "not blocked by 3"
+    assert effect(BlockChange(Here(3))) == "blocked by 3"
+    assert effect(UnblockChange(Here(3))) == "not blocked by 3"

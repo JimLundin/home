@@ -265,9 +265,31 @@ def test_a_parent_kept_in_the_footer_moves_to_a_sub_issue_and_leaves_the_footer(
     ]
 
 
-def test_a_blocker_of_another_tracked_repository_stays_in_the_footer() -> None:
+def test_a_blocker_of_another_tracked_repository_is_a_native_dependency() -> (
+    None
+):
+    spec = "/repos/owner/standards/issues/146"
     subject, transport = tracker(
-        _script((f"GET {ISSUE}", _child()), (f"PATCH {ISSUE}", one({})))
+        _script(
+            (f"GET {ISSUE}", _child()),
+            (f"GET {spec}", _parent(number=146)),
+            (f"POST {ISSUE}/dependencies/blocked_by", one({}, 201)),
+        )
+    )
+    target = IssueKey(OTHER, SEEN)
+    found = relations.relating(subject, SEEN, _setting("blocked_by", target))
+    step = next(iter(_steps(found)))
+    assert step.request == Block(9146)
+    assert relations.relate(subject, SEEN, step) is None
+    assert writes(transport) == [
+        Write("POST", f"{ISSUE}/dependencies/blocked_by", '{"issue_id":9146}')
+    ]
+
+
+def test_a_blocker_of_an_untracked_project_stays_in_the_footer() -> None:
+    subject, transport = tracker(
+        _script((f"GET {ISSUE}", _child()), (f"PATCH {ISSUE}", one({}))),
+        tracked=False,
     )
     target = IssueKey(OTHER, SEEN)
     found = relations.relating(subject, SEEN, _setting("blocked_by", target))

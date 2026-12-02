@@ -22,7 +22,7 @@ from home.core.github.mapping.relate import (
     plan,
     steps,
 )
-from home.core.github.native import Here
+from home.core.github.native import Here, Native
 from home.core.github.routes import (
     address_of,
     blockers_route,
@@ -71,19 +71,16 @@ def _linked(tracker: Tracker, route: str) -> Linked | ReadFailure:
     return found
 
 
-def _issue(tracker: Tracker, number: int) -> Linked | ReadFailure:
-    route = native_route(tracker.issues.repository, Here(number))
-    return _linked(tracker, route)
-
-
-def _identity(tracker: Tracker, blocker: int) -> ReadFailure | tuple[int, int]:
-    target = _issue(tracker, blocker)
+def _identity(
+    tracker: Tracker, blocker: Native
+) -> ReadFailure | tuple[Native, int]:
+    target = _linked(tracker, native_route(tracker.issues.repository, blocker))
     return target if isinstance(target, ReadFailure) else (blocker, target.id)
 
 
 def _checked(
     tracker: Tracker, change: Change
-) -> Unrelatable | tuple[int, int] | None:
+) -> Unrelatable | tuple[Native, int] | None:
     match change:
         case AdoptChange() | OrphanChange():
             return None
@@ -93,8 +90,8 @@ def _checked(
 
 def _identities(
     tracker: Tracker, planned: Plan
-) -> Mapping[int, int] | Unrelatable:
-    identities: list[tuple[int, int]] = []
+) -> Mapping[Native, int] | Unrelatable:
+    identities: list[tuple[Native, int]] = []
     for change in planned.changes:
         checked = _checked(tracker, change)
         match checked:
