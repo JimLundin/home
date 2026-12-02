@@ -91,7 +91,7 @@ def _scan(root: Path, listing: Listing) -> int:
     return 0
 
 
-def _skills(root: Path, user: Path | None) -> int:
+def _skills(root: Path, user: str | None) -> int:
     done = (
         skills.install(root, user)
         if user is not None
@@ -105,7 +105,7 @@ def _skills(root: Path, user: Path | None) -> int:
 
 
 def main(
-    arguments: FrozenList[str], start: Path, user: Path | None = None
+    arguments: FrozenList[str], start: Path, user: str | None = None
 ) -> int:
     root = files.root_from(start.resolve())
     if root is None:
@@ -126,9 +126,8 @@ def main(
             return REFUSED
 
 
-def _user() -> Path | None:
-    folder = os.environ.get("HOME") or os.environ.get("USERPROFILE")
-    return Path(folder) if folder else None
+def _user() -> str | None:
+    return os.environ.get("HOME", os.environ.get("USERPROFILE"))
 
 
 def run() -> None:

@@ -135,6 +135,11 @@ rule = "slop:dataclass-count-explosion"
 reason = "backend.rs defines the backend, capability and refusal data types in one module and siblings import them from there"
 
 [[exception]]
+path = "src/home/core/skills.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
 path = "src/home/core/issue/edit_id.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -183,8 +188,3 @@ reason = "pydantic_core builds the custom validation error that carries the Rust
 path = "src/home/core/canvas/diagram.py"
 rule = "PUR001:pydantic_core"
 reason = "pydantic_core builds the custom validation error that carries the Rust wording; it does no I/O"
-
-[[exception]]
-path = "src/home/core/skills.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
