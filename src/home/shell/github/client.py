@@ -1,9 +1,10 @@
 from dataclasses import dataclass
-from http.client import HTTPConnection, HTTPException, HTTPSConnection
-from typing import Protocol
-from urllib.parse import SplitResult, urlencode, urlsplit
+from typing import Protocol, cast
 lazy from collections.abc import Mapping, Sequence
 
+from githubkit import AppInstallationAuthStrategy, GitHub
+from githubkit.exception import GitHubException, RequestFailed
+from httpx import Timeout
 from ordered import FrozenList, FrozenOrderedDict
 from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 
@@ -15,12 +16,22 @@ from home.core.github.access import (
     read_failure,
     send_failure,
 )
+from home.core.issue.tracking import ReadFailure
 lazy from home.core.issue.comment import SendFailure
-lazy from home.core.issue.tracking import ReadFailure
 
 AUTHORITY = "https://api.github.com"
 
-TIMEOUT_SECONDS = 15
+CONNECT_TIMEOUT_SECONDS = 10
+
+READ_TIMEOUT_SECONDS = 15
+
+API_VERSION: FrozenOrderedDict[str, str] = FrozenOrderedDict([
+    ("X-GitHub-Api-Version", "2022-11-28")
+])
+
+JSON_BODY: FrozenOrderedDict[str, str] = FrozenOrderedDict([
+    ("Content-Type", "application/json")
+])
 
 PAGE_SIZE = "100"
 
@@ -65,15 +76,32 @@ class Client:
     writes: bool = False
 
 
-def _connection(parts: SplitResult) -> HTTPConnection:
-    if parts.scheme == "https":
-        return HTTPSConnection(parts.netloc, timeout=TIMEOUT_SECONDS)
-    return HTTPConnection(parts.netloc, timeout=TIMEOUT_SECONDS)
+class Reply(Protocol):
+    @property
+    def status_code(self) -> int: ...
+
+    @property
+    def headers(self) -> Mapping[str, str]: ...
+
+    @property
+    def text(self) -> str: ...
+
+
+class Requester(Protocol):
+    def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: Mapping[str, str],
+        content: str | None,
+        headers: Mapping[str, str],
+    ) -> Reply: ...
 
 
 @dataclass(frozen=True, slots=True)
-class HttpTransport:
-    endpoint: str
+class GithubTransport:
+    requester: Requester
     headers: FrozenOrderedDict[str, str]
 
     def request(
@@ -83,37 +111,67 @@ class HttpTransport:
         query: Mapping[str, str],
         body: str | None,
     ) -> Response | AccessError:
-        parts = urlsplit(self.endpoint)
-        target = parts.path.rstrip("/") + route
-        if query:
-            target = f"{target}?{urlencode(query)}"
-        connection = _connection(parts)
+        headers = {
+            **API_VERSION,
+            **self.headers,
+            **(JSON_BODY if body is not None else NO_PARAMETERS),
+        }
         try:
-            connection.request(
-                method,
-                target,
-                body=body.encode() if body is not None else None,
-                headers=dict(self.headers),
+            reply = self.requester.request(
+                method, route, params=query, content=body, headers=headers
             )
-            reply = connection.getresponse()
-            return Response(
-                reply.status,
-                FrozenOrderedDict(
-                    (name.lower(), value) for name, value in reply.getheaders()
-                ),
-                reply.read().decode("utf-8"),
-            )
-        except OSError, HTTPException, UnicodeDecodeError:
+        except RequestFailed as failed:
+            reply = cast("Reply", failed.response)
+        except GitHubException:
             return AccessError.REQUEST_FAILED
-        finally:
-            connection.close()
+        return Response(
+            reply.status_code,
+            FrozenOrderedDict(
+                (name.lower(), value) for name, value in reply.headers.items()
+            ),
+            reply.text,
+        )
 
     def graphql(self, payload: str) -> Response | AccessError:
         return self.request("POST", "/graphql", NO_PARAMETERS, payload)
 
 
+def _github(
+    endpoint: str, auth: AppInstallationAuthStrategy | None
+) -> Requester:
+    return GitHub(
+        auth,
+        base_url=endpoint,
+        user_agent="home",
+        follow_redirects=False,
+        timeout=Timeout(READ_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
+        http_cache=False,
+        auto_retry=False,
+    )
+
+
+def token_transport(endpoint: str, token: str) -> GithubTransport:
+    return GithubTransport(
+        _github(endpoint, None),
+        FrozenOrderedDict([("Authorization", f"Bearer {token}")]),
+    )
+
+
+def installation_transport(
+    endpoint: str,
+    app_id: int,
+    installation_id: int,
+    private_key: str,
+    repository: Repository,
+) -> GithubTransport:
+    auth = AppInstallationAuthStrategy(
+        app_id, private_key, installation_id, repositories=[repository.name]
+    )
+    return GithubTransport(_github(endpoint, auth), NO_PARAMETERS)
+
+
 class Problem(BaseModel, frozen=True):
-    message: str = ""
+    message: str | None = None
     type: str | None = None
 
 
@@ -132,9 +190,10 @@ PROBLEM = TypeAdapter(Problem)
 
 def _message(response: Response) -> str:
     try:
-        return PROBLEM.validate_json(response.body).message
+        found = PROBLEM.validate_json(response.body).message
     except ValidationError:
-        return ""
+        return response.body.strip()
+    return found if found is not None else response.body.strip()
 
 
 def classify(response: Response) -> AccessError:
@@ -204,7 +263,7 @@ def pages[T](
             return read_failure(reply)
         items = decoded(reply, schema)
         if isinstance(items, AccessError):
-            return read_failure(items)
+            return ReadFailure.INVALID_RESPONSE
         found = FrozenList((*found, *items))
         if not _has_next(reply):
             return found

@@ -1,4 +1,8 @@
+import os
+import pwd
 from pathlib import Path
+
+lazy import pytest
 
 from home.core.backend.root import CredentialRef, Selection
 from home.core.github.access import AccessError, Repository, TokenKind
@@ -6,6 +10,7 @@ from home.core.refusal import Refused
 from home.shell import credentials
 from home.shell.credentials import HostCredentials
 from home.shell.github.client import Client
+from tests.local_github import listening, received, rsa_pem
 
 NOW = 1_800_000_000
 
@@ -126,6 +131,22 @@ def test_a_malformed_store_or_entry_is_an_invalid_configuration(
     assert _connected(tmp_path) is AccessError.INVALID_CONFIGURATION
 
 
+def test_an_ssh_agent_entry_is_checked_for_expiry_and_binding_first(
+    tmp_path: Path,
+) -> None:
+    agent = WORK.replace('kind = "fine_grained"', 'kind = "ssh_agent"').replace(
+        'token = "controlled-test-token"', 'host_key = "key"'
+    )
+    path = _store(tmp_path, agent)
+    assert _connected(tmp_path) is AccessError.INVALID_CONFIGURATION
+    _ = path.write_text(
+        agent.replace("repository =", "expires_unix = 1\nrepository ="), "utf-8"
+    )
+    assert _connected(tmp_path) is AccessError.EXPIRED
+    _ = path.write_text(agent.replace("owner/work", "other/repo"), "utf-8")
+    assert _connected(tmp_path) is AccessError.PERMISSION_DENIED
+
+
 def test_another_entry_being_unreadable_does_not_hide_the_selected_one(
     tmp_path: Path,
 ) -> None:
@@ -157,20 +178,64 @@ def test_a_token_with_forbidden_characters_is_refused(tmp_path: Path) -> None:
     assert _connected(tmp_path) is AccessError.INVALID_CONFIGURATION
 
 
-def test_installation_credentials_cannot_sign_requests_here(
-    tmp_path: Path,
-) -> None:
-    installation = """
+def _installation(private_key: str) -> str:
+    return f"""
 ["host/work"]
 repository = "owner/work"
+write_issues = true
 ["host/work".source]
 kind = "installation"
 app_id = 9
 installation_id = 42
-private_key = "pem"
+private_key = '''{private_key}'''
 """
-    _ = _store(tmp_path, installation)
+
+
+def test_installation_credentials_connect_with_a_valid_key(
+    tmp_path: Path,
+) -> None:
+    _ = _store(tmp_path, _installation(rsa_pem()))
+    client = _connected(tmp_path)
+    assert isinstance(client, Client)
+    assert client.kind is TokenKind.INSTALLATION
+    assert client.writes
+
+
+def test_installation_credentials_with_an_invalid_key_are_refused(
+    tmp_path: Path,
+) -> None:
+    _ = _store(tmp_path, _installation("not a key"))
     assert _connected(tmp_path) is AccessError.INVALID_CONFIGURATION
+
+
+def test_a_connection_sends_its_token_as_a_bearer_authorization(
+    tmp_path: Path,
+) -> None:
+    _ = _store(tmp_path, WORK)
+    with listening() as server:
+        client = credentials.connect(
+            HostCredentials(tmp_path, NOW, server.endpoint),
+            _selection("owner/work"),
+        )
+        assert isinstance(client, Client)
+        _ = client.transport.request("GET", "/x", {}, None)
+    (seen,) = received(server)
+    assert seen.headers.get("authorization") == "Bearer controlled-test-token"
+
+
+def test_an_oauth_connection_sends_its_token_as_a_bearer_authorization(
+    tmp_path: Path,
+) -> None:
+    _ = _store(tmp_path, BOARDS.format(kind="oauth"))
+    with listening() as server:
+        client = credentials.connect_board(
+            HostCredentials(tmp_path, NOW, server.endpoint),
+            Repository("owner", "work"),
+        )
+        assert isinstance(client, Client)
+        _ = client.transport.request("GET", "/x", {}, None)
+    (seen,) = received(server)
+    assert seen.headers.get("authorization") == "Bearer board-token"
 
 
 def test_a_board_connection_needs_an_account_credential_of_the_owner(
@@ -240,6 +305,23 @@ def test_the_data_dir_is_the_given_one_or_conductors_default() -> None:
     assert credentials.data_dir(None, {"HOME": "/h"}) == Path(
         "/h/.local/share/conductor"
     )
+
+
+def test_an_unset_or_empty_home_falls_back_to_the_password_entry() -> None:
+    passwd_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    expected = passwd_home / ".local" / "share" / "conductor"
+    assert credentials.data_dir(None, {}) == expected
+    assert credentials.data_dir(None, {"HOME": ""}) == expected
+    assert credentials.data_dir(None, {"XDG_DATA_HOME": "/share"}) == Path(
+        "/share/conductor"
+    )
+
+
+def test_no_home_at_all_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing(_user: int) -> pwd.struct_passwd:
+        raise KeyError
+
+    monkeypatch.setattr(pwd, "getpwuid", missing)
     assert credentials.data_dir(None, {}) == Refused(
         "no home directory to put the data dir in"
     )

@@ -1,4 +1,5 @@
 import os
+import pwd
 import stat
 import sys
 from dataclasses import dataclass
@@ -6,7 +7,9 @@ from pathlib import Path
 from typing import Annotated, Literal
 lazy from collections.abc import Mapping
 
-from ordered import FrozenOrderedDict
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from pydantic import BaseModel, Field
 
 from home.core.backend.root import CredentialRef, Selection
@@ -22,7 +25,12 @@ from home.core.github.access import (
 )
 from home.core.github.number import ADAPTER
 from home.core.refusal import Refused
-from home.shell.github.client import AUTHORITY, Client, HttpTransport
+from home.shell.github.client import (
+    AUTHORITY,
+    Client,
+    installation_transport,
+    token_transport,
+)
 
 STORE_FILE = "project-credentials.toml"
 
@@ -57,8 +65,14 @@ class Installation(BaseModel, frozen=True, extra="forbid"):
     private_key: str = Field(repr=False)
 
 
+class SshAgent(BaseModel, frozen=True, extra="forbid"):
+    kind: Literal["ssh_agent"]
+    host_key: str
+
+
 type Source = Annotated[
-    FineGrained | Classic | OAuth | Installation, Field(discriminator="kind")
+    FineGrained | Classic | OAuth | Installation | SshAgent,
+    Field(discriminator="kind"),
 ]
 
 
@@ -154,6 +168,29 @@ def validate_binding(entry: Entry, now: int) -> AccessError | None:
     return _bound_to(entry)
 
 
+def _rsa_key(pem: str) -> bool:
+    try:
+        key = load_pem_private_key(pem.encode(), None)
+    except ValueError, TypeError, UnsupportedAlgorithm:
+        return False
+    return isinstance(key, RSAPrivateKey)
+
+
+def _installation_client(
+    repository: Repository, source: Installation, endpoint: str, *, writes: bool
+) -> Client | AccessError:
+    if not _rsa_key(source.private_key):
+        return AccessError.INVALID_CONFIGURATION
+    transport = installation_transport(
+        endpoint,
+        source.app_id,
+        source.installation_id,
+        source.private_key,
+        repository,
+    )
+    return Client(repository, transport, TokenKind.INSTALLATION, writes)
+
+
 def _client(
     repository: Repository, source: Source, endpoint: str, *, writes: bool
 ) -> Client | AccessError:
@@ -165,18 +202,15 @@ def _client(
         case OAuth(token=token):
             kind = TokenKind.OAUTH
         case Installation():
+            return _installation_client(
+                repository, source, endpoint, writes=writes
+            )
+        case SshAgent():
             return AccessError.INVALID_CONFIGURATION
     invalid = validate_bearer(token)
     if invalid is not None:
         return invalid
-    headers: FrozenOrderedDict[str, str] = FrozenOrderedDict([
-        ("Authorization", f"Bearer {token}"),
-        ("Accept", "application/vnd.github+json"),
-        ("Content-Type", "application/json"),
-        ("User-Agent", "home"),
-        ("X-GitHub-Api-Version", "2022-11-28"),
-    ])
-    return Client(repository, HttpTransport(endpoint, headers), kind, writes)
+    return Client(repository, token_transport(endpoint, token), kind, writes)
 
 
 def _current(host: HostCredentials, key: str) -> Entry | AccessError:
@@ -263,17 +297,27 @@ def connect_board(
             return entry
 
 
+def _home(environment: Mapping[str, str]) -> Path | None:
+    configured = environment.get("HOME")
+    if configured:
+        return Path(configured)
+    try:
+        return Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except KeyError:
+        return None
+
+
 def data_dir(
     host: str | None, environment: Mapping[str, str]
 ) -> Path | Refused:
     if host is not None:
         return Path(host)
-    home = environment.get("HOME")
-    if sys.platform == "darwin" and home is not None:
-        return Path(home) / "Library" / "Application Support" / DATA_FOLDER
+    home = _home(environment)
+    if home is None:
+        return Refused("no home directory to put the data dir in")
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / DATA_FOLDER
     shared = environment.get("XDG_DATA_HOME")
     if shared is not None and Path(shared).is_absolute():
         return Path(shared) / DATA_FOLDER
-    if home is not None and Path(home).is_absolute():
-        return Path(home) / ".local" / "share" / DATA_FOLDER
-    return Refused("no home directory to put the data dir in")
+    return home / ".local" / "share" / DATA_FOLDER

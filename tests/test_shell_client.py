@@ -1,14 +1,21 @@
 from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 from pydantic import BaseModel, TypeAdapter
 
 from home.core.github.access import AccessError, Repository, TokenKind
 from home.core.issue.comment import SendInvalid, SendRejected, SendUnknown
 from home.core.issue.tracking import ReadFailure
 from home.shell.github import client as github_client
-from home.shell.github.client import Client, Envelope, HttpTransport, Response
+from home.shell.github.client import (
+    Client,
+    Envelope,
+    Response,
+    installation_transport,
+    token_transport,
+)
 from tests.fake_transport import FakeTransport, reply
+from tests.local_github import listening, received, rsa_pem
 
 WORK = Repository("owner", "work")
 
@@ -30,12 +37,75 @@ def _client(**replies: Response | AccessError) -> Client:
     return Client(WORK, FakeTransport(replies), TokenKind.CLASSIC)
 
 
-def test_the_http_transport_reports_an_unreachable_service() -> None:
-    transport = HttpTransport("http://127.0.0.1:9", FrozenOrderedDict())
+def test_the_transport_reports_an_unreachable_service() -> None:
+    transport = token_transport("http://127.0.0.1:9", "t")
     assert (
         transport.request("GET", "/x", {}, None) is AccessError.REQUEST_FAILED
     )
     assert transport.graphql("{}") is AccessError.REQUEST_FAILED
+
+
+def test_the_transport_sends_the_token_and_returns_status_headers_and_body() -> (
+    None
+):
+    with listening(200, '{"a":1}') as server:
+        transport = token_transport(server.endpoint, "abc")
+        got = transport.request("GET", "/x", {"page": "2"}, None)
+        posted = transport.request("POST", "/y", {}, '{"k":1}')
+        graphql = transport.graphql('{"query":"q"}')
+    assert isinstance(got, Response)
+    assert got.status == 200
+    assert got.body == '{"a":1}'
+    assert got.headers.get("content-type") == "application/json"
+    assert isinstance(posted, Response)
+    assert isinstance(graphql, Response)
+    get, post, query = received(server)
+    assert get.method == "GET"
+    assert get.path == "/x?page=2"
+    assert get.headers.get("authorization") == "Bearer abc"
+    assert get.headers.get("user-agent") == "home"
+    assert get.headers.get("accept") == "application/vnd.github+json"
+    assert get.headers.get("x-github-api-version") == "2022-11-28"
+    assert post.body == '{"k":1}'
+    assert post.headers.get("content-type") == "application/json"
+    assert query.path == "/graphql"
+    assert query.body == '{"query":"q"}'
+
+
+def test_the_transport_returns_error_statuses_as_responses() -> None:
+    with listening(403, '{"message":"no"}') as server:
+        got = token_transport(server.endpoint, "abc").request(
+            "GET", "/x", {}, None
+        )
+    assert isinstance(got, Response)
+    assert got.status == 403
+    assert got.body == '{"message":"no"}'
+
+
+def test_the_transport_does_not_follow_redirects() -> None:
+    with listening(301, "") as server:
+        got = token_transport(server.endpoint, "abc").request(
+            "GET", "/x", {}, None
+        )
+        assert isinstance(got, Response)
+        assert got.status == 301
+        assert len(received(server)) == 1
+
+
+def test_an_installation_transport_authenticates_as_the_app_installation() -> (
+    None
+):
+    with listening() as server:
+        transport = installation_transport(
+            server.endpoint, 9, 42, rsa_pem(), WORK
+        )
+        got = transport.request("GET", "/x", {}, None)
+    assert isinstance(got, Response)
+    mint, work = received(server)
+    assert mint.path == "/app/installations/42/access_tokens"
+    assert mint.headers.get("authorization", "").startswith("Bearer ")
+    assert '"work"' in mint.body
+    assert work.headers.get("authorization") == "token installed"
 
 
 def test_responses_are_classified_by_status_and_rate_limit_hints() -> None:
@@ -66,6 +136,18 @@ def test_responses_are_classified_by_status_and_rate_limit_hints() -> None:
             reply(403, '{"message":"You hit a secondary rate limit"}')
         )
         is AccessError.RATE_LIMITED
+    )
+    assert (
+        github_client.classify(reply(403, "You hit a secondary rate limit.\n"))
+        is AccessError.RATE_LIMITED
+    )
+    assert (
+        github_client.classify(reply(403, '{"errors":"secondary rate limit"}'))
+        is AccessError.RATE_LIMITED
+    )
+    assert (
+        github_client.classify(reply(403, "plain refusal"))
+        is AccessError.PERMISSION_DENIED
     )
     assert (
         github_client.classify(reply(500, "{}")) is AccessError.REQUEST_FAILED
@@ -143,7 +225,7 @@ def test_a_page_failure_is_the_read_failure_of_its_error() -> None:
     )
     assert (
         github_client.pages(client, "/bad", {}, NUMBERS)
-        is ReadFailure.UNAVAILABLE
+        is ReadFailure.INVALID_RESPONSE
     )
     assert (
         github_client.pages(client, "/gone", {}, NUMBERS)
