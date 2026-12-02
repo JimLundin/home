@@ -11,6 +11,14 @@ lazy from home.core.issue_ids import IssueId, IssueKey
 
 SIGNATURE = "·"
 
+ID = "id"
+
+TITLE = "title"
+
+KIND = "kind"
+
+STATUS = "status"
+
 STAGE = "stage"
 
 ARROW = "→"
