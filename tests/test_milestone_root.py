@@ -24,6 +24,7 @@ from home.core.milestone.root import (
     followed,
     listing_of,
     listing_wire,
+    milestone_wire,
     named,
     opened,
     ordered,
@@ -81,6 +82,12 @@ def test_a_listing_pairs_each_milestone_with_its_tally() -> None:
         '{"milestones":[{"title":"Alpha","due":"2026-01-05","state":"open",'
         '"description":"First.","open":2,"closed":1},{"title":"Beta","due":null,'
         '"state":"open","description":"","open":0,"closed":0}]}'
+    )
+
+
+def test_a_milestone_is_printed_without_its_tally() -> None:
+    assert milestone_wire(ALPHA).model_dump_json() == (
+        '{"title":"Alpha","due":"2026-01-05","state":"open","description":"First."}'
     )
 
 

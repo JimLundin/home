@@ -181,11 +181,6 @@ reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/milestone/root.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/milestone/root.py"
 rule = "PUR001:pydantic"
 reason = "the frozen models encode the milestone listing JSON that home prints"
 
@@ -340,11 +335,6 @@ rule = "PUR001:pydantic_core"
 reason = "pydantic_core prints the JSON text of the issue listing with serde-compatible pretty printing; it does no I/O"
 
 [[exception]]
-path = "src/home/shell/github/milestones.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/shell/github/setup.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -381,5 +371,10 @@ reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/shell/github/canvases.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/milestones.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
