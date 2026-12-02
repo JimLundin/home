@@ -463,3 +463,18 @@ reason = "pydantic_core prints the JSON text of the issue listing with serde-com
 path = "src/home/shell/github/milestones.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/setup.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "tests/scripted_server.py"
+rule = "banned-api"
+reason = "the scripted GitHub stand-in serves requests from a background thread so the real transport can be exercised over HTTP"
+
+[[exception]]
+path = "tests/scripted_server.py"
+rule = "unused"
+reason = "http.server calls the handler methods do_GET and do_POST by name"
