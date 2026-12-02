@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 lazy from collections.abc import Mapping
 
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedSet
 
 from home.core.github.mapping import footer
 from home.core.github.mapping.relations import BLOCKED_BY, PARENT
@@ -137,7 +137,9 @@ def _parent_changes(
 
 
 def _blocker_changes(
-    read: FrozenList[Native] | None, wanted: FrozenList[Native]
+    read: FrozenList[Native] | None,
+    wanted: FrozenList[tuple[IssueKey, Native]],
+    reading: Reading,
 ) -> FrozenList[Change] | Unheld:
     if read is None:
         return (
@@ -145,9 +147,19 @@ def _blocker_changes(
             if not wanted
             else Unheld("GitHub reported no dependencies for this issue")
         )
+    held = [
+        (native_key(edge, reading.project, reading.repositories), edge)
+        for edge in read
+    ]
+    had = FrozenOrderedSet(key for key, _ in held)
+    want = FrozenOrderedSet(key for key, _ in wanted)
     return FrozenList([
-        *(BlockChange(edge) for edge in wanted if edge not in read),
-        *(UnblockChange(edge) for edge in read if edge not in wanted),
+        *(BlockChange(edge) for key, edge in wanted if key not in had),
+        *(
+            UnblockChange(edge)
+            for key, edge in held
+            if key is not None and key not in want
+        ),
     ])
 
 
@@ -166,7 +178,7 @@ def _changes(
         )
         return _parent_changes(current, next(iter(wanted), None))
     return (
-        _blocker_changes(record.blocked_by, FrozenList(at for _, at in wanted))
+        _blocker_changes(record.blocked_by, wanted, reading)
         if name == BLOCKED_BY
         else FrozenList()
     )

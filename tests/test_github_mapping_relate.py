@@ -239,8 +239,32 @@ def test_blockers_are_added_and_removed_against_the_read_ones() -> None:
 
 def test_blockers_elsewhere_are_removed_when_no_longer_wanted() -> None:
     assert changes_of(
-        change("blocked_by"), None, [Elsewhere(THEIRS, 8)]
+        change("blocked_by"),
+        None,
+        [Elsewhere(THEIRS, 8)],
+        reading(repositories(THEIRS)),
     ) == FrozenList([UnblockChange(Elsewhere(THEIRS, 8))])
+
+
+def test_a_read_blocker_with_other_casing_is_the_same_blocker() -> None:
+    assert (
+        changes_of(
+            change("blocked_by", key(OTHER, "9")),
+            None,
+            [Elsewhere(Repository("owner", "THEIRS"), 9)],
+            reading(repositories(THEIRS)),
+        )
+        == FrozenList()
+    )
+
+
+def test_an_untracked_native_blocker_is_kept() -> None:
+    assert changes_of(
+        change("blocked_by", key(HERE, "2")),
+        None,
+        [Elsewhere(STRANGER, 5)],
+        reading(repositories(THEIRS)),
+    ) == FrozenList([BlockChange(Here(2))])
 
 
 def test_unread_dependencies_hold_no_blocker_change() -> None:
