@@ -27,7 +27,7 @@ from home.core.flow.given import (
     SourceStdin,
     Wanted,
 )
-from home.core.flow.snapshot import issue_id_named, untracked
+from home.core.flow.snapshot import issue_id_named, slashed, untracked
 from home.core.flow.vocabulary import Field, FieldTypeBool, FieldTypeTexts, Flow
 from home.core.issue.model import (
     TITLE,
@@ -266,17 +266,10 @@ def homeless() -> tuple[str, int]:
     )
 
 
-def _slashed(home: Snapshot, text: str) -> tuple[str, str] | None:
-    project, separator, identity = text.partition("/")
-    if separator and identity and home.project(project) is not None:
-        return (project, identity)
-    return None
-
-
 def _slashed_naming(home: Snapshot, words: Sequence[str]) -> Command | None:
     match words:
         case ["issue" | "canvas", _, named, *_]:
-            slashed = _slashed(home, named)
+            slashed = slashed(home, named)
             if slashed is None:
                 return None
             project, identity = slashed

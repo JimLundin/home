@@ -234,7 +234,7 @@ def subject(home: Snapshot, project: ProjectId, stem: object) -> str:
     return f"{named(home, project)} {stem}"
 
 
-def _slashed(home: Snapshot, text: str) -> tuple[str, str] | None:
+def slashed(home: Snapshot, text: str) -> tuple[str, str] | None:
     project, separator, identity = text.partition("/")
     if separator and identity and home.project(project) is not None:
         return (project, identity)
@@ -254,7 +254,7 @@ def issue_id_named(
     if isinstance(read, IssueId):
         return read
     said_so = read.said(called, text)
-    slashed = _slashed(home, text)
+    slashed = slashed(home, text)
     if slashed is None:
         return Refused(said_so)
     other, identity = slashed

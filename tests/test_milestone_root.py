@@ -101,6 +101,9 @@ def test_a_milestone_command_is_parsed_or_answered_with_its_usage() -> None:
     assert asked(["milestone", "close", "p"]) == Refused(
         "home milestone close <project> <title>"
     )
+    assert asked(["milestone", "close", "p", "t", "done"]) == Refused(
+        "home milestone close <project> <title>"
+    )
 
 
 def test_a_new_milestone_takes_a_due_date_and_a_file_once_each() -> None:
