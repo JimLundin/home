@@ -62,7 +62,6 @@ def issue() -> Issue:
         )),
         FrozenList((Note("n1", "me", UnixMillis(6), "said"),)),
         "branch",
-        FrozenList(),
     )
 
 

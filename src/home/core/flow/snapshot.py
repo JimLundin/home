@@ -254,10 +254,10 @@ def issue_id_named(
     if isinstance(read, IssueId):
         return read
     said_so = read.said(called, text)
-    slashed = slashed(home, text)
-    if slashed is None:
+    pair = slashed(home, text)
+    if pair is None:
         return Refused(said_so)
-    other, identity = slashed
+    other, identity = pair
     return Refused(
         f'{said_so}: name another project\'s issue as <project> <id>, like "{other} {identity}"'
     )

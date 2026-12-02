@@ -49,7 +49,7 @@ from tests.github_mapping import (
 )
 lazy from home.core.ids import ProjectId
 
-FOOTER = "Read me\n\n```project-data\nschema = 1\n[fields]\nbranch = 'kept'\n[relations]\nparent = { project = 'hyn162', id = '0trfecpc' }\n```\n"
+FOOTER = "Read me\n\n```project-data\nschema = 1\n[fields]\nbranch = 'kept'\n[relations]\nparent = { project = '000001', id = '42' }\n```\n"
 
 MINE = Repository("owner", "mine")
 
@@ -111,7 +111,7 @@ def changes_of(
 def test_a_footer_relation_write_keeps_the_prose_the_fields_and_the_other_relations() -> (
     None
 ):
-    kept = key(REMOTE, "0tm7aaaa")
+    kept = key(REMOTE, "41")
     base = with_native(record(), body=FOOTER)
     result = plan(reading(), base, change("blocked_by", kept))
     assert isinstance(result, Plan)
@@ -120,14 +120,14 @@ def test_a_footer_relation_write_keeps_the_prose_the_fields_and_the_other_relati
     request = result.footer.request
     assert isinstance(request, Body)
     assert (
-        '[[relations.blocked_by]]\nid = "0tm7aaaa"\nproject = "hyn162"\n'
+        '[[relations.blocked_by]]\nid = "41"\nproject = "000001"\n'
         in request.text
     )
     observed = read(with_native(record(), body=request.text))
     assert body_text(observed).strip(RUST_WHITESPACE) == "Read me"
     issue = editable(observed)
     assert issue.branch == "kept"
-    assert issue.links.get("parent") == FrozenList([key(REMOTE, "0trfecpc")])
+    assert issue.links.get("parent") == FrozenList([key(REMOTE, "42")])
     assert issue.links.get("blocked_by") == FrozenList([kept])
 
 
@@ -135,13 +135,11 @@ def test_a_blocked_by_bound_for_the_footer_plans_without_a_dependency_summary() 
     None
 ):
     base = replace(record(), blocked_by=None)
-    result = plan(
-        reading(), base, change("blocked_by", key(REMOTE, "0tm7aaaa"))
-    )
+    result = plan(reading(), base, change("blocked_by", key(REMOTE, "41")))
     assert isinstance(result, Plan)
     assert result.changes == FrozenList()
     assert result.footer is not None
-    assert result.footer.effect == "footer blocked_by = [0tm7aaaa in hyn162]"
+    assert result.footer.effect == "footer blocked_by = [41 in 000001]"
 
 
 def test_an_unknown_relation_is_unheld() -> None:
@@ -281,7 +279,7 @@ def test_steps_carry_typed_requests_and_the_footer_last() -> None:
     assert built is not None
     assert [step.effect for step in built] == [
         "blocked by 2",
-        "footer blocked_by = [7 in hyn162]",
+        "footer blocked_by = [7 in 000001]",
     ]
     block, footer = built
     assert block.request == Block(902)

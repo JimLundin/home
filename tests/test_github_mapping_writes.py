@@ -316,7 +316,6 @@ def to_open(
         log=FrozenList(),
         notes=FrozenList(),
         branch="",
-        canvases=FrozenList(),
     )
     return Change(
         observation_mapped(issue, body_new(FrozenList(["Problem"]), opened)),

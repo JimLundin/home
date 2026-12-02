@@ -269,10 +269,10 @@ def homeless() -> tuple[str, int]:
 def _slashed_naming(home: Snapshot, words: Sequence[str]) -> Command | None:
     match words:
         case ["issue" | "canvas", _, named, *_]:
-            slashed = slashed(home, named)
-            if slashed is None:
+            pair = slashed(home, named)
+            if pair is None:
                 return None
-            project, identity = slashed
+            project, identity = pair
             return CommandWrong(
                 f'{debug_quoted(named)} names no issue: name an issue as <project> <id>, like "{project} {identity}"'
             )

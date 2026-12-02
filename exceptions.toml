@@ -190,11 +190,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/issue/observation.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/milestone/root.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -240,11 +235,6 @@ rule = "PUR001:pydantic"
 reason = "the type adapter encodes and decodes the signer's JSON string in the comment marker at the input boundary"
 
 [[exception]]
-path = "src/home/core/github/board.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/github/configuration.py"
 rule = "PUR001:pydantic"
 reason = "the frozen schemas validate the tracker options of home.toml at the TOML input boundary"
@@ -278,11 +268,6 @@ reason = "each variant of Edit and Mutation is its own frozen dataclass, as the 
 path = "src/home/core/flow/given.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each variant of Source, Need and Given is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
-
-[[exception]]
-path = "src/home/core/github/milestone.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/github/milestone.py"
@@ -325,11 +310,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/github/mapping/root.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/github/mapping/footer.py"
 rule = "PUR001:pydantic"
 reason = "the frozen schemas validate the project-data footer of an issue body at the TOML input boundary"
@@ -363,66 +343,6 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/core/github/mapping/writes.py"
 rule = "PUR001:tomlkit"
 reason = "tomlkit serializes the in-memory project-data footer to TOML text without file I/O"
-
-[[exception]]
-path = "src/home/core/issue_ids.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/github/number.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/store.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/issue/document.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/issue/document.py"
-rule = "PUR001:tomlkit"
-reason = "tomlkit parses in-memory front matter text to find the span of each value, without file I/O"
-
-[[exception]]
-path = "src/home/core/issue/document.py"
-rule = "PUR001:tomlkit.exceptions"
-reason = "tomlkit.exceptions names the error a malformed in-memory front matter raises"
-
-[[exception]]
-path = "src/home/core/issue/document.py"
-rule = "PUR001:tomlkit.items"
-reason = "tomlkit.items names the node types told apart while walking the parsed in-memory front matter"
-
-[[exception]]
-path = "src/home/shell/record.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/shell/files.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/shell/store.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "tests/memory_store.py"
-rule = "IMM002"
-reason = "the in-memory test double stands in for a store that changes what it holds"
-
-[[exception]]
-path = "src/home/core/github/mapping/milestone.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/github/mapping/relate.py"
