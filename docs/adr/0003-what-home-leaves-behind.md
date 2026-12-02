@@ -13,8 +13,9 @@ The Python build does not take these over. They stay in `rust/` until it is dele
 - **Operation journal.** Durable records of multi-step operations and `home project operation-status`.
 - **Host issue cache.** The on-disk cache of tracker issues behind `--offline`, with its freshness and coverage reporting. A GitHub-tracked project is read from GitHub each time.
 - **Windows credential store.** Project credentials are read from `project-credentials.toml` only.
+- **Markdown tracker.** Issues, canvases and milestones kept as files in the home checkout, with their local ids, and the commits Home made for them. A project's issues live in its GitHub tracker.
 
-The Python build keeps issues, flows, milestones, canvases, the Markdown and GitHub trackers, GitHub board setup, the repos commands, skills, and the warnings about files that `home.toml` retired.
+The Python build keeps issues, flows, milestones, canvases, the GitHub tracker, GitHub board setup, the repos commands, skills, and the warnings about files that `home.toml` retired.
 
 Code ported ahead of its command carries an `unused` exception. When the last command has moved, any module still needing that exception is deleted, not excused.
 
@@ -23,3 +24,5 @@ Code ported ahead of its command carries an `unused` exception. When the last co
 - `--offline` and `--data-dir` leave the issue commands.
 - `home project capabilities` and `home project operation-status` leave the command list.
 - A GitHub-tracked project needs the network for every read.
+- A project without a GitHub tracker has no issues, canvases or milestones.
+- The home checkout holds `home.toml`, skills and `AGENTS.md`; Home no longer commits to it.
