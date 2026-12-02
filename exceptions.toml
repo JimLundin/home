@@ -313,3 +313,19 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/shell/files.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+[[exception]]
+path = "src/home/core/github/board.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+[[exception]]
+path = "src/home/core/github/configuration.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+[[exception]]
+path = "src/home/core/github/configuration.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas validate the tracker options of home.toml at the TOML input boundary"
+[[exception]]
+path = "src/home/core/github/board.py"
+rule = "slop:dataclass-count-explosion"
+reason = "the module is one Rust module: its board view, field plan and report records, the field-write variants and the GraphQL reply shapes are each their own frozen dataclass, and they cannot be fewer than the Rust structs and variants"
