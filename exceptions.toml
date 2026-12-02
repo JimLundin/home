@@ -418,3 +418,8 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/shell/github/relations.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/canvases.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
