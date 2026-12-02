@@ -112,7 +112,7 @@ def open_milestone(client: Client, opened: Milestone) -> Record | Refused:
         return _refused(read_failure(reply))
     native = decoded(reply, NATIVE)
     if isinstance(native, AccessError):
-        return _refused(read_failure(native))
+        return _refused(ReadFailure.INVALID_RESPONSE)
     kept = record(native)
     return _refused(kept.reason) if isinstance(kept, Refused) else kept
 

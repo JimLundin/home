@@ -245,7 +245,7 @@ def test_opening_a_milestone_with_an_unreadable_answer_is_refused() -> None:
     body = '{"title":"4. Beta","state":"open","description":"","due_on":null}'
     replies = {f"POST /repos/owner/work/milestones {body}": reply(201, "[]")}
     assert milestones.open_milestone(_client(replies), milestone) == Refused(
-        f"GitHub's milestones: {ReadFailure.UNAVAILABLE}"
+        f"GitHub's milestones: {ReadFailure.INVALID_RESPONSE}"
     )
 
 
