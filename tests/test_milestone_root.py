@@ -13,7 +13,6 @@ from home.core.milestone.root import (
     AskedNew,
     AskedShow,
     Due,
-    Kept,
     Milestone,
     Record,
     State,
@@ -21,7 +20,6 @@ from home.core.milestone.root import (
     asked,
     closed,
     due_parse,
-    followed,
     listing_of,
     listing_wire,
     milestone_wire,
@@ -181,12 +179,6 @@ def test_closing_changes_the_state_once() -> None:
     assert closed(shut) == Refused('milestone "Alpha" is already closed')
 
 
-def test_a_kept_milestone_set_is_either_records_or_a_reason() -> None:
-    project = ProjectId("abc234")
-    assert Kept(project, FrozenList()).milestones == FrozenList()
-    assert Kept(project, Refused("no")).milestones == Refused("no")
-
-
 FLOW_TEXT = (
     Path(__file__).parent.parent / "tests/fixtures/flow.toml"
 ).read_text()
@@ -234,19 +226,3 @@ def test_an_issue_owns_the_milestone_its_field_names() -> None:
     assert own(issue("task", named_field)) == "Beta"
     assert own(issue("task", FrozenList((("milestone", Text("  ")),)))) is None
     assert own(issue("task")) is None
-
-
-def test_an_issue_follows_the_first_target_of_a_hierarchy_relation() -> None:
-    parent = IssueKey(PROJECT, IssueId("0tm7zt00"))
-    other = IssueKey(PROJECT, IssueId("0tm7zt01"))
-    child = issue(
-        "task", links=FrozenList((("parent", FrozenList((parent, other))),))
-    )
-    assert followed(flow(), child) == parent
-    assert followed(flow(), issue("task")) is None
-    blocked = issue(
-        "task", links=FrozenList((("blocked_by", FrozenList((other,))),))
-    )
-    assert followed(flow(), blocked) is None
-    empty = issue("task", links=FrozenList((("parent", FrozenList()),)))
-    assert followed(flow(), empty) is None

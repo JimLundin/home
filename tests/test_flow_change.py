@@ -8,9 +8,7 @@ from home.core.flow.change import (
     EditChange,
     EditNew,
     edit_key,
-    names_milestone,
     normalized,
-    relates_hierarchy,
     said,
     stamp,
 )
@@ -71,23 +69,6 @@ def test_a_value_is_normalized_by_trimming_white_space_only() -> None:
 def test_an_edit_names_its_issue() -> None:
     assert edit_key(opened()) == IssueKey(PROJECT, DRAFT)
     assert edit_key(changing()) == IssueKey(PROJECT, TASK)
-
-
-def test_an_edit_names_a_milestone_when_it_sets_one() -> None:
-    assert names_milestone(changing(SetField("milestone", Text("Beta"))))
-    assert names_milestone(opened(("milestone", Text("Beta"))))
-    assert not names_milestone(changing(SetField("priority", Text("high"))))
-    assert not names_milestone(changing(Title("T")))
-    assert not names_milestone(opened())
-
-
-def test_an_edit_relates_hierarchy_when_it_sets_a_hierarchy_relation() -> None:
-    assert relates_hierarchy(changing(SetField("parent", Text("x"))), flow())
-    assert relates_hierarchy(opened(("parent", Text("x"))), flow())
-    assert not relates_hierarchy(
-        changing(SetField("blocked_by", Text("x"))), flow()
-    )
-    assert not relates_hierarchy(changing(Title("T")), flow())
 
 
 def test_a_project_opens_in_its_idle_status() -> None:

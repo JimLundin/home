@@ -11,7 +11,7 @@ lazy from home.core.refusal import Refused
 
 if TYPE_CHECKING:
     from home.core.canvas.root import CanvasFile, CanvasKey, CanvasName
-    from home.core.milestone.root import Kept, Record
+    from home.core.milestone.root import Record
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +74,6 @@ class Checked:
     canvases: Held[Fetched] | Refused
     unavailable: FrozenList[str]
     listings: FrozenList[Listed]
-    milestones: FrozenList[Kept]
 
 
 @dataclass(frozen=True, slots=True)

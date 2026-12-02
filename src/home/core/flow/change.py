@@ -5,7 +5,6 @@ from ordered import FrozenList
 
 from home.core.backend.root import RUST_WHITESPACE
 from home.core.calendar import civil
-from home.core.flow.vocabulary import Flow, Shape
 from home.core.issue.model import (
     Bool,
     ChecklistChange,
@@ -135,28 +134,15 @@ def edit_key(edit: Edit) -> IssueKey:
             return IssueKey(project, identity)
 
 
-def _set_fields(edit: Edit) -> FrozenList[str]:
+def names_milestone(edit: Edit) -> bool:
     match edit:
         case EditNew(issue):
-            return FrozenList(name for name, _ in issue.fields)
+            return any(name == FIELD for name, _ in issue.fields)
         case EditChange(_, _, changes):
-            return FrozenList(
-                change.field
+            return any(
+                isinstance(change, SetField) and change.field == FIELD
                 for change in changes
-                if isinstance(change, SetField)
             )
-
-
-def names_milestone(edit: Edit) -> bool:
-    return FIELD in _set_fields(edit)
-
-
-def relates_hierarchy(edit: Edit, flow: Flow) -> bool:
-    fields = _set_fields(edit)
-    return any(
-        relation.name in fields and relation.shape is Shape.HIERARCHY
-        for relation in flow.relations
-    )
 
 
 def said(value: Datum) -> str:

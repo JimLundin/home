@@ -5,7 +5,6 @@ lazy from ordered import FrozenList
 
 from home.core.flow.change import Change, MutationNote, MutationRelate
 from home.core.github.log import log_comment
-from home.core.github.mapping.milestone import following
 from home.core.github.mapping.writes import opening, settling, writes
 from home.core.issue.comment import (
     Comment,
@@ -18,11 +17,9 @@ from home.core.issue.native import revision
 from home.core.issue.relation import RelationChange, Unheld, Unrelatable
 from home.core.issue.tracking import ReadFailure
 from home.core.issue_ids import IssueId
-from home.core.milestone.membership import followers
 from home.core.refusal import Refused
 from home.shell.github import comments, edits, issues, relations
 from home.shell.github import opening as opened
-lazy from home.core.flow.snapshot import Snapshot
 lazy from home.core.github.mapping.relate import Step
 lazy from home.core.issue.comment import SendFailure
 lazy from home.core.issue.model import Entry
@@ -225,42 +222,7 @@ def _edited(tracker: Tracker, change: Change) -> IssueId | Refused:
     return refused if refused is not None else issue
 
 
-def _followed(
-    tracker: Tracker, issue: IssueId, title: str | None
-) -> Refused | None:
-    native = edits.native_issue(tracker, issue)
-    if isinstance(native, ReadFailure):
-        return _unread(native)
-    write = following(tracker.reading.config, native, title)
-    failure = edits.apply(tracker, issue, write) if write is not None else None
-    return _failed(failure, 0) if failure is not None else None
-
-
-def _following(
-    tracker: Tracker, home: Snapshot, change: Change, opened_id: IssueId
-) -> Refused | None:
-    after = home.with_(change.observation)
-    planned = change.observation.id()
-    failed: Refused | None = None
-    for follower in followers(tracker.reading.flow, after.graph.issues, change):
-        issue = opened_id if follower.issue.id == planned else follower.issue.id
-        refused = _followed(tracker, issue, follower.title)
-        failed = failed if failed is not None else refused
-    return failed
-
-
-def _afterwards(
-    tracker: Tracker, home: Snapshot, change: Change, made: IssueId
-) -> Refused | None:
-    noted = _noted(tracker, made, change)
-    if noted is not None:
-        return noted
-    return _following(tracker, home, change, made)
-
-
-def write(
-    tracker: Tracker, home: Snapshot, change: Change
-) -> IssueId | Refused | Unfinished:
+def write(tracker: Tracker, change: Change) -> IssueId | Refused | Unfinished:
     repository = tracker.issues.repository
     if not tracker.issues.writes:
         return Refused(
@@ -271,7 +233,7 @@ def write(
     )
     if isinstance(made, Refused | Unfinished):
         return made
-    failed = _afterwards(tracker, home, change, made)
+    failed = _noted(tracker, made, change)
     if failed is None:
         return made
     return Unfinished(made, failed) if change.created else failed

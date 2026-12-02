@@ -790,27 +790,6 @@ def _milestone(number: int, title: str) -> dict[str, object]:
     }
 
 
-def test_a_new_issue_whose_follow_up_fails_still_names_its_number(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    ran = _run(
-        _home(tmp_path, TABLE),
-        ("issue", "new", "work", "task", "A fresh task", "milestone=v1"),
-        {
-            GRAPHQL: [off_board(), TYPES, off_board()],
-            f"POST {OPEN}": [one(issue(147), 201)],
-            f"GET {OPEN}/147": [one(issue(147))],
-            MILESTONES: [one([_milestone(1, "v1")]), reply(403, "{}")],
-        },
-        capsys,
-    )
-    assert ran.code == 1
-    assert ran.said == (
-        "home: opened work 147, then the tracker rejected the write "
-        "after 0 of its writes: tracker denied permission\n"
-    )
-
-
 def test_milestone_new_opens_a_milestone_of_the_project(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

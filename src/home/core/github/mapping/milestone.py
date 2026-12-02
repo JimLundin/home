@@ -10,7 +10,6 @@ from home.core.github.configuration import (
 )
 from home.core.issue.model import Datum, Issue, Text
 from home.core.issue.native import IssueWrite, Milestone, NativeIssue
-from home.core.milestone.root import followed
 lazy from home.core.flow.vocabulary import Flow
 
 
@@ -50,9 +49,7 @@ def overlay(
     flow: Flow, config: Configuration, native: NativeIssue, issue: Issue
 ) -> Issue:
     match (native.milestone, _milestone_mapping(flow, config, issue.kind)):
-        case (str() as title, FieldMapping() as mapping) if (
-            followed(flow, issue) is None
-        ):
+        case (str() as title, FieldMapping() as mapping):
             held = {**issue.fields, mapping.name: Text(title)}
             return replace(
                 issue, fields=FrozenOrderedDict(sorted(held.items()))
@@ -80,14 +77,3 @@ def wanted_write(wanted: Wanted, held: str | None) -> IssueWrite | None:
         case WantedCleared():
             to = None
     return Milestone(held, to) if to != held else None
-
-
-def following(
-    config: Configuration, observed: NativeIssue, title: str | None
-) -> IssueWrite | None:
-    if not any(
-        mapping.source is FieldSource.MILESTONE for mapping in config.fields
-    ):
-        return None
-    wanted = WantedSet(title) if title is not None else WantedCleared()
-    return wanted_write(wanted, observed.milestone)

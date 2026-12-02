@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 
 from home.core.canvas.root import (
     Canvas,
@@ -20,12 +20,10 @@ from home.core.flow.given import (
     Given,
     GivenCanvases,
     GivenCheck,
-    GivenMilestones,
     GivenText,
     Listed,
 )
 from home.core.flow.run import Outcome, run
-from home.core.issue.model import Text
 from home.core.issue.observation import (
     Deleted,
     Observation,
@@ -34,7 +32,6 @@ from home.core.issue.observation import (
     Valid,
 )
 from home.core.issue_ids import IssueId
-from home.core.milestone.root import Kept, Milestone, Record, State
 from home.core.refusal import Refused
 from tests.test_flow_command import words
 from tests.test_flow_plan import (
@@ -46,8 +43,6 @@ from tests.test_flow_plan import (
     STAMP,
     TASK,
     home,
-    spec_observed,
-    task_observed,
 )
 lazy from home.core.flow.snapshot import Snapshot
 
@@ -227,54 +222,6 @@ def test_an_edit_to_an_issue_that_doesn_t_read_says_what_is_wrong_with_it() -> (
     )
 
 
-def test_a_milestone_on_a_child_of_a_spec_is_refused() -> None:
-    outcome = ran(f"issue set home {TASK} milestone=Beta")
-    assert outcome == Outcome(
-        output="home: home 24 follows the milestone of its spec home 11 and takes none of its own\n",
-        failed=True,
-    )
-
-
-def beta(title: str = "Beta") -> Record:
-    return Record(title.lower(), Milestone(title, None, State.OPEN, ""))
-
-
-def holding_beta(observed: Observation) -> Observation:
-    state = observed.state
-    assert isinstance(state, Valid)
-    issue = replace(
-        state.issue, fields=FrozenOrderedDict({"milestone": Text("Beta")})
-    )
-    return Observation(Valid(issue, state.body))
-
-
-def test_a_milestone_is_checked_against_the_ones_the_shell_read() -> None:
-    line = f"issue set home {SPEC} milestone=Beta"
-    accepted = ran(line, GivenMilestones(FrozenList((beta(),))))
-    assert accepted.output == f"wrote home {SPEC}\n"
-    assert not accepted.failed
-    assert ran(line).output == f"wrote home {SPEC}\n"
-    unread = ran(line, GivenMilestones(Refused("GitHub's milestones: denied")))
-    assert unread == Outcome(
-        output="home: its milestones can't be read: GitHub's milestones: denied\n",
-        failed=True,
-    )
-    lacking = ran(line, GivenMilestones(FrozenList((beta("Alpha"),))))
-    assert lacking == Outcome(
-        output='home: home has no milestone "Beta"; its milestones are "Alpha"\n',
-        failed=True,
-    )
-
-
-def test_a_reparented_issue_that_holds_a_milestone_is_refused() -> None:
-    seen = home().with_(holding_beta(task_observed()))
-    outcome = ran(f"issue set home {TASK} parent={SPEC}", None, seen)
-    assert outcome == Outcome(
-        output="home: home 24 follows the milestone of its spec home 11 and takes none of its own\n",
-        failed=True,
-    )
-
-
 def edited_on_the_tracker(snapshot: Snapshot) -> Observation:
     observed = snapshot.observation(FOLDER, TASK)
     assert observed is not None
@@ -339,7 +286,6 @@ def test_a_check_reports_the_home_and_what_the_shell_gathered() -> None:
         ),
         FrozenList(("the tracker of other: offline",)),
         FrozenList((Listed(FOLDER, Refused("denied")),)),
-        FrozenList(),
     )
     assert ran("check", GivenCheck(checked)) == Outcome(
         output='warn   home 24  lacks the section "Acceptance"\nerror  home 24 note  isn\'t a canvas: name it in lowercase words joined by `-`, or move it out of the issue\nerror  the tracker of other: offline\nerror  home  denied\n3 errors, 1 warnings\n',
@@ -351,27 +297,10 @@ def test_a_check_of_a_home_whose_canvases_are_all_valid_reports_nothing_new() ->
     None
 ):
     checked = Checked(
-        Held(FrozenList((fetched("tree", "Tree"),))),
-        FrozenList(),
-        FrozenList(),
-        FrozenList(),
+        Held(FrozenList((fetched("tree", "Tree"),))), FrozenList(), FrozenList()
     )
     assert ran("check", GivenCheck(checked)) == Outcome(
         output='warn   home 24  lacks the section "Acceptance"\n0 errors, 1 warnings\n'
-    )
-
-
-def test_a_check_reports_a_milestone_the_store_lacks() -> None:
-    seen = home().with_(holding_beta(spec_observed()))
-    checked = Checked(
-        Held(),
-        FrozenList(),
-        FrozenList(),
-        FrozenList((Kept(FOLDER, FrozenList((beta("Alpha"),))),)),
-    )
-    assert ran("check", GivenCheck(checked), seen) == Outcome(
-        output='warn   home 24  lacks the section "Acceptance"\nerror  home 11  home has no milestone "Beta"; its milestones are "Alpha"\n1 errors, 1 warnings\n',
-        failed=True,
     )
 
 

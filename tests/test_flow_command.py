@@ -31,7 +31,6 @@ from home.core.flow.command import (
 from home.core.flow.given import (
     NeedCanvases,
     NeedCheck,
-    NeedMilestones,
     NeedRead,
     SourceFile,
     SourceStdin,
@@ -328,9 +327,6 @@ def test_what_a_command_needs_and_which_issue_it_names() -> None:
         SourceStdin()
     )
     assert needs(parsed(f"issue set home {TASK} a=1")) is None
-    assert needs(parsed(f"issue set home {TASK} milestone=Beta")) == (
-        NeedMilestones(FOLDER)
-    )
     assert needs(parsed("issue list home")) is None
     key = IssueKey(FOLDER, ISSUE)
     assert issue(parsed(f"issue set home {TASK} a=1")) == key
