@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from ordered import FrozenList
 from pydantic import AwareDatetime, BaseModel, TypeAdapter
 
-from home.core.clock import ONE_MILLISECOND, UnixMillis
+from home.core.clock import ONE_MILLISECOND, U64_MAX, UnixMillis
 from home.core.github.access import AccessError
 from home.core.github.canvas import canvas_marked
 from home.core.github.number import issue_number_read
@@ -159,7 +159,9 @@ def _request(
         case CommentEdit(comment=comment, body=body):
             identifier = (
                 int(comment)
-                if comment.isascii() and comment.isdecimal()
+                if comment.isascii()
+                and comment.isdecimal()
+                and int(comment) <= U64_MAX
                 else None
             )
             return (
