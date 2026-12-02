@@ -91,7 +91,8 @@ def app_verify(profile: str) -> Verify:
 
 def said(verifies: FrozenList[Verifying]) -> list[str]:
     return [
-        str(verify) for verify in verifies if not isinstance(verify, Verify)
+        f"run {verify}" if isinstance(verify, Verify) else str(verify)
+        for verify in verifies
     ]
 
 
@@ -369,4 +370,15 @@ def test_malformed_or_inconsistent_plans_fail_verification(
 def test_a_plan_without_an_exit_status_fails_verification() -> None:
     assert isinstance(
         verdict(app_verify("rust"), Ran(None, PROVEN.encode(), "")), CheckFailed
+    )
+
+
+def test_diagnostics_are_trimmed_of_white_space_only() -> None:
+    assert verdict(
+        app_verify("rust"), ran(0, "nonsense", "\x1fboom\x1f")
+    ) == CheckFailed(
+        "app", "rust", "/h/app", "invalid verification plan\n\x1fboom\x1f"
+    )
+    assert verdict(app_verify("rust"), ran(2, ERROR, "\x1f")) == CheckFailed(
+        "app", "rust", "/h/app", "\x1f"
     )

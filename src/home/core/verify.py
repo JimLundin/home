@@ -10,20 +10,22 @@ from pydantic import BaseModel, ValidationError
 from home.core.repos import HOME, Placed
 from home.core.vcs import Checkout, is_level
 
-SHORT_COMMIT = 7
+_SHORT_COMMIT = 7
 
-UNIT_NAME = re.compile(r"[a-z][a-z0-9-]*")
+_UNIT_NAME = re.compile(r"[a-z][a-z0-9-]*")
 
-PASS_KEY = re.compile(r"-|[0-9a-fA-F]{40}")
+_PASS_KEY = re.compile(r"-|[0-9a-fA-F]{40}")
 
 
-class Exit(IntEnum):
+class _Exit(IntEnum):
     PROVEN = 0
     MISSING = 1
     ERROR = 2
 
 
-SEPARATORS = "/\\"
+_WHITE_SPACE = "\t\n\x0b\x0c\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+
+_SEPARATORS = "/\\"
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,7 +139,7 @@ def asks(placed: FrozenList[Placed]) -> FrozenList[str]:
 
 
 def _joined(home: str, path: str) -> str:
-    top = home.rstrip(SEPARATORS)
+    top = home.rstrip(_SEPARATORS)
     anywhere = path.startswith(("/", "\\")) or path[1:2] == ":"
     if path == HOME:
         return top
@@ -216,7 +218,9 @@ def _profile_runs(
         else FrozenList((checkout,))
     )
     return FrozenList(
-        Verify(project.name, profile, commit[:SHORT_COMMIT], package, standards)
+        Verify(
+            project.name, profile, commit[:_SHORT_COMMIT], package, standards
+        )
         for package in packages
     )
 
@@ -295,34 +299,34 @@ def verifying(
     )
 
 
-class PlanStatus(Enum):
+class _PlanStatus(Enum):
     PROVEN = "proven"
     MISSING = "missing"
     ERROR = "error"
 
 
-class MissingPass(BaseModel, frozen=True, extra="forbid"):
+class _MissingPass(BaseModel, frozen=True, extra="forbid"):
     scope: str
     unit: str
     key: str
 
 
-class Plan(BaseModel, frozen=True, extra="forbid"):
-    status: PlanStatus
-    missing: Sequence[MissingPass]
+class _Plan(BaseModel, frozen=True, extra="forbid"):
+    status: _PlanStatus
+    missing: Sequence[_MissingPass]
     checks: Sequence[str]
     suites: Sequence[str]
 
 
-def _valid(missing: MissingPass) -> bool:
+def _valid(missing: _MissingPass) -> bool:
     return (
         bool(missing.scope)
-        and UNIT_NAME.fullmatch(missing.unit) is not None
-        and PASS_KEY.fullmatch(missing.key) is not None
+        and _UNIT_NAME.fullmatch(missing.unit) is not None
+        and _PASS_KEY.fullmatch(missing.key) is not None
     )
 
 
-def _missing_agrees(plan: Plan) -> bool:
+def _missing_agrees(plan: _Plan) -> bool:
     selected = sorted(dict.fromkeys([*plan.checks, *plan.suites]))
     units = sorted(dict.fromkeys(found.unit for found in plan.missing))
     return (
@@ -332,29 +336,32 @@ def _missing_agrees(plan: Plan) -> bool:
     )
 
 
-def _agrees_with(plan: Plan, exit_code: int | None) -> bool:
+def _agrees_with(plan: _Plan, exit_code: int | None) -> bool:
     match (plan.status, exit_code):
-        case (PlanStatus.PROVEN, Exit.PROVEN) | (PlanStatus.ERROR, Exit.ERROR):
+        case (_PlanStatus.PROVEN, _Exit.PROVEN) | (
+            _PlanStatus.ERROR,
+            _Exit.ERROR,
+        ):
             return not (plan.missing or plan.checks or plan.suites)
-        case (PlanStatus.MISSING, Exit.MISSING):
+        case (_PlanStatus.MISSING, _Exit.MISSING):
             return _missing_agrees(plan)
         case _:
             return False
 
 
-def _plan(ran: Ran) -> Plan | None:
+def _plan(ran: Ran) -> _Plan | None:
     try:
-        plan = Plan.model_validate_json(ran.out, strict=True)
+        plan = _Plan.model_validate_json(ran.out, strict=True)
     except ValidationError:
         return None
     return plan if _agrees_with(plan, ran.exit) else None
 
 
-def _failure(plan: Plan | None, diagnostic: str) -> str:
+def _failure(plan: _Plan | None, diagnostic: str) -> str:
     match (plan, diagnostic):
-        case (Plan(), ""):
+        case (_Plan(), ""):
             return "it exited without saying why"
-        case (Plan(), _):
+        case (_Plan(), _):
             return diagnostic
         case (None, ""):
             return "invalid verification plan"
@@ -365,9 +372,9 @@ def _failure(plan: Plan | None, diagnostic: str) -> str:
 def verdict(verify: Verify, ran: Ran) -> Reason | None:
     plan = _plan(ran)
     match plan:
-        case Plan(status=PlanStatus.PROVEN):
+        case _Plan(status=_PlanStatus.PROVEN):
             return None
-        case Plan(status=PlanStatus.MISSING, missing=missing):
+        case _Plan(status=_PlanStatus.MISSING, missing=missing):
             return Missing(
                 verify,
                 FrozenList(dict.fromkeys(found.unit for found in missing)),
@@ -377,5 +384,5 @@ def verdict(verify: Verify, ran: Ran) -> Reason | None:
                 verify.project,
                 verify.profile,
                 verify.package,
-                _failure(plan, ran.err.strip()),
+                _failure(plan, ran.err.strip(_WHITE_SPACE)),
             )

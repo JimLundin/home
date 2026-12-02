@@ -108,24 +108,24 @@ python = ["checks"]
 @pytest.mark.parametrize(
     ("entry", "problem"),
     [
-        ('python = ["checks"]', "lists undeclared profile 'python'"),
-        ("rust = []", "for 'rust' must list a directory"),
-        ('rust = [""]', "for 'rust' must be relative to the checkout: ''"),
+        ('python = ["checks"]', 'lists undeclared profile "python"'),
+        ("rust = []", 'for "rust" must list a directory'),
+        ('rust = [""]', 'for "rust" must be relative to the checkout: ""'),
         (
             'rust = ["/outside"]',
-            "for 'rust' must be relative to the checkout: '/outside'",
+            'for "rust" must be relative to the checkout: "/outside"',
         ),
         (
             'rust = ["C:/outside"]',
-            "for 'rust' must be relative to the checkout: 'C:/outside'",
+            'for "rust" must be relative to the checkout: "C:/outside"',
         ),
         (
             "rust = ['a\\\\b']",
-            "for 'rust' must be relative to the checkout: 'a\\\\\\\\b'",
+            'for "rust" must be relative to the checkout: "a\\\\\\\\b"',
         ),
         (
             'rust = ["nested/../../outside"]',
-            "for 'rust' must be relative to the checkout: 'nested/../../outside'",
+            'for "rust" must be relative to the checkout: "nested/../../outside"',
         ),
     ],
 )

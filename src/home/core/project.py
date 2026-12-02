@@ -64,16 +64,29 @@ def _misplaced(path: str) -> bool:
     )
 
 
+_DEBUG_ESCAPES = str.maketrans({
+    "\\": "\\\\",
+    '"': '\\"',
+    "\n": "\\n",
+    "\r": "\\r",
+    "\t": "\\t",
+})
+
+
+def _quoted(text: str) -> str:
+    return f'"{text.translate(_DEBUG_ESCAPES)}"'
+
+
 def _entry_problem(
     profile: str, paths: Sequence[str], profiles: Sequence[str]
 ) -> str | None:
     if profile not in profiles:
-        return f"profile_paths lists undeclared profile {profile!r}"
+        return f"profile_paths lists undeclared profile {_quoted(profile)}"
     if not paths:
-        return f"profile_paths for {profile!r} must list a directory"
+        return f"profile_paths for {_quoted(profile)} must list a directory"
     return next(
         (
-            f"profile_paths for {profile!r} must be relative to the checkout: {path!r}"
+            f"profile_paths for {_quoted(profile)} must be relative to the checkout: {_quoted(path)}"
             for path in paths
             if _misplaced(path)
         ),
