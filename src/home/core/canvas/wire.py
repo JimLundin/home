@@ -2,16 +2,8 @@ from collections.abc import Mapping
 from typing import Annotated, cast, get_args
 
 from ordered import FrozenList
-from pydantic import BaseModel, Field, GetCoreSchemaHandler, GetPydanticSchema
+from pydantic import BaseModel, GetCoreSchemaHandler, GetPydanticSchema
 from pydantic_core import core_schema
-
-U32_MAX = 2**32 - 1
-
-U64_MAX = 2**64 - 1
-
-type U32 = Annotated[int, Field(ge=0, le=U32_MAX)]
-
-type U64 = Annotated[int, Field(ge=0, le=U64_MAX)]
 
 
 def _listed_schema(

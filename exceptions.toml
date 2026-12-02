@@ -30,21 +30,6 @@ names = ["Ambient.credentials"]
 reason = "pygit2 calls the credentials callback while it clones"
 
 [[exception]]
-path = "src/home/core/canvas/code.py"
-rule = "PUR001:pydantic"
-reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
-
-[[exception]]
-path = "src/home/core/canvas/options.py"
-rule = "PUR001:pydantic"
-reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
-
-[[exception]]
-path = "src/home/core/canvas/progress.py"
-rule = "PUR001:pydantic"
-reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
-
-[[exception]]
 path = "src/home/core/canvas/root.py"
 rule = "PUR001:pydantic"
 reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
@@ -80,11 +65,6 @@ rule = "slop:dataclass-count-explosion"
 reason = "each IssueWrite variant is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
 
 [[exception]]
-path = "src/home/core/canvas/changes.py"
-rule = "PUR001:pydantic"
-reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
-
-[[exception]]
 path = "src/home/core/canvas/diagram.py"
 rule = "PUR001:pydantic"
 reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
@@ -93,11 +73,6 @@ reason = "the frozen models validate and encode the canvas JSON wire format at t
 path = "src/home/core/canvas/statechart.py"
 rule = "PUR001:pydantic"
 reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
-
-[[exception]]
-path = "src/home/core/canvas/changes.py"
-rule = "PUR001:pydantic_core"
-reason = "pydantic_core builds the custom validation error that carries the Rust wording; it does no I/O"
 
 [[exception]]
 path = "src/home/core/canvas/diagram.py"
@@ -228,11 +203,6 @@ path = "src/home/core/flow/vocabulary.py"
 rule = "unused"
 names = ["Colour.BLUE", "Colour.GREEN", "Colour.YELLOW", "Colour.ORANGE", "Colour.RED", "Colour.PINK", "Colour.PURPLE", "Role.STARTABLE", "Role.ACTIVE", "Role.REVIEW", "Shape.DEPENDENCY"]
 reason = "enum members are chosen by the word a flow file names, through the enum's value lookup"
-[[exception]]
-path = "src/home/core/canvas/changes.py"
-rule = "unused"
-names = ["ChangeKind.CORE", "ChangeKind.WIRING", "ChangeKind.MECHANICAL", "Tag.SUBTLE", "Tag.BREAKING", "Tag.RACE", "Tag.PERF"]
-reason = "enum members are chosen by the word a canvas file names, through the enum's value lookup"
 [[exception]]
 path = "src/home/core/github/mapping/footer.py"
 rule = "unused"
