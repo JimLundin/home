@@ -205,11 +205,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/issue/tracking.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/store.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
@@ -388,3 +383,8 @@ reason = "the loopback GitHub stand-in serves requests from a background thread 
 path = "tests/local_github.py"
 rule = "unused"
 reason = "http.server calls the handler methods do_GET and do_POST by name"
+
+[[exception]]
+path = "src/home/shell/github/board.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
