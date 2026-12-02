@@ -29,11 +29,11 @@ FLOW_TEXT = (
     Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
 ).read_text()
 
-SPEC = "0tm7zt00"
+SPEC = "10"
 
-TASK = "0tm7zx0b"
+TASK = "22"
 
-DECISION = "0tm7zx0a"
+DECISION = "21"
 
 HOME = ProjectId("hme000")
 
@@ -78,7 +78,6 @@ def issue(
         FrozenList(),
         FrozenList(),
         "",
-        FrozenList(),
     )
 
 
@@ -142,9 +141,7 @@ def test_a_reference_must_reach_an_issue_of_its_project_and_its_kind() -> None:
     dangling = graph_of(
         issue(HOME, TASK, links=(("parent", (keyed(HOME, DECISION),)),))
     )
-    assert problems(dangling) == [
-        found(HOME, TASK, "parent", "0tm7zx0a is no issue")
-    ]
+    assert problems(dangling) == [found(HOME, TASK, "parent", "21 is no issue")]
     wrong = graph_of(
         issue(HOME, DECISION, "decision"),
         issue(HOME, TASK, links=(("parent", (keyed(HOME, DECISION),)),)),

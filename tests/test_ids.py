@@ -8,12 +8,9 @@ from home.core.ids import (
     DIGITS,
     DRAWS,
     ProjectId,
-    Slug,
     mint,
     project_id,
     project_id_new,
-    slug_new,
-    slug_read,
 )
 
 
@@ -78,15 +75,3 @@ def test_minting_without_a_free_draw_gives_nothing() -> None:
     held = FrozenList((ProjectId("000001"),))
     assert mint(draws(FrozenList((1,))), held) is None
     assert mint(FrozenList(), FrozenList()) is None
-
-
-def test_a_slug_is_eight_base_32_digits() -> None:
-    assert slug_new(0xFF_FFFF_FFFF) == Slug("zzzzzzzz")
-    assert slug_new(1 << 40) == Slug("00000000")
-    assert str(slug_new(1)) == "00000001"
-
-
-def test_only_8_lower_case_base_32_digits_are_a_slug() -> None:
-    assert slug_read("0tm7aaaa") == Slug("0tm7aaaa")
-    for text in ("146", "team42/7", "0TM7AAAA", "0tm7aaa", "0tm7aaaaa"):
-        assert slug_read(text) is None, text

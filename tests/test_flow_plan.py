@@ -50,7 +50,6 @@ from home.core.issue.observation import (
 from home.core.issue_ids import IssueId, IssueKey
 from home.core.project import listed
 from home.core.refusal import Refused
-from home.core.tracker import Issuers
 
 FLOW_TEXT = (
     Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
@@ -58,14 +57,20 @@ FLOW_TEXT = (
 
 FOLDER = ProjectId("7w85je")
 
+OTHER = ProjectId("7w85jf")
+
 PROJECTS = (
     f'\n[projects.{FOLDER}]\nname = "home"\ntitle = "Home"\n'
     'root = "e22b7f7b2976650400965d4147ba771675f96076"\n'
+    f'[projects.{FOLDER}.backends.tracker]\nadapter = "github"\nresource = "owner/repo"\n'
+    f'[projects.{OTHER}]\nname = "other"\ntitle = "Other"\n'
+    'root = "e22b7f7b2976650400965d4147ba771675f96076"\n'
+    f'[projects.{OTHER}.backends.tracker]\nadapter = "github"\nresource = "owner/other"\n'
 )
 
-SPEC = IssueId("0tm7zt01")
+SPEC = IssueId("11")
 
-TASK = IssueId("0tm7zx0d")
+TASK = IssueId("24")
 
 NOW = UnixMillis(1_795_348_800_000)
 
@@ -103,7 +108,6 @@ def blank(identity: IssueId, kind: str, title: str, stage: str | None) -> Issue:
         FrozenList(),
         FrozenList(),
         "",
-        FrozenList(),
     )
 
 
@@ -128,8 +132,6 @@ def home(stage: str = "spec", text: str = TASK_BODY) -> Snapshot:
             flow(),
             listed(FLOW_TEXT + PROJECTS),
             FrozenList((spec_observed(stage), task_observed(text))),
-            FrozenList(),
-            Issuers(),
         )
     )
 
@@ -167,9 +169,7 @@ def changing(identity: IssueId, *changes: IssueChange) -> EditChange:
 
 
 def new(kind: str, title: str, *fields: tuple[str, Datum]) -> EditNew:
-    return EditNew(
-        IssueId("0tt82007"), NewIssue(FOLDER, kind, title, FrozenList(fields))
-    )
+    return EditNew(NewIssue(FOLDER, kind, title, FrozenList(fields)))
 
 
 def body_text(result: Planned) -> str:
@@ -195,7 +195,7 @@ def test_a_new_issue_gets_its_sections_and_a_log_that_check_accepts() -> None:
     )
     issue = issue_of(result)
     assert result.change.created
-    assert result.subject == "home 0tt82007"
+    assert result.subject == "home new"
     assert result.warnings == FrozenList()
     assert (issue.title, issue.kind, issue.status, issue.stage) == (
         "Wire-it",
@@ -236,8 +236,7 @@ def test_a_field_given_twice_or_the_created_field_is_refused() -> None:
 
 def test_a_new_issue_needs_a_known_project_kind_and_a_title() -> None:
     elsewhere = EditNew(
-        IssueId("0tt82007"),
-        NewIssue(ProjectId("abcdef"), "task", "T", FrozenList()),
+        NewIssue(ProjectId("abcdef"), "task", "T", FrozenList())
     )
     assert refusal(elsewhere) == "no project is called abcdef"
     assert refusal(new("saga", "T")) == "no kind is called saga"
@@ -245,8 +244,8 @@ def test_a_new_issue_needs_a_known_project_kind_and_a_title() -> None:
 
 
 def test_a_structural_problem_refuses_the_write() -> None:
-    dangling = refusal(new("task", "T", ("parent", Text("0tm7zx0a"))))
-    assert "parent: 0tm7zx0a is no issue" in dangling
+    dangling = refusal(new("task", "T", ("parent", Text("21"))))
+    assert "parent: 21 is no issue" in dangling
     undeclared = refusal(new("task", "T", ("severity", Text("high"))))
     assert 'severity: is not a field or relation of "task"' in undeclared
     blocking = accepted(changing(SPEC, SetField("blocked_by", Text(str(TASK)))))
@@ -267,8 +266,6 @@ def test_a_structural_problem_refuses_the_write() -> None:
                 ),
                 task_observed(),
             )),
-            FrozenList(),
-            Issuers(),
         )
     )
     cycle = refusal(
@@ -283,7 +280,7 @@ def test_a_link_needs_an_id_a_known_project_or_a_single_target() -> None:
         == '"a b c" is not <id> or <project> <id>'
     )
     assert (
-        refusal(changing(TASK, SetField("parent", Text("nowhere 0tm7zt01"))))
+        refusal(changing(TASK, SetField("parent", Text("nowhere 11"))))
         == "no project is called nowhere"
     )
     assert (
@@ -292,17 +289,39 @@ def test_a_link_needs_an_id_a_known_project_or_a_single_target() -> None:
         )
         == "points to one issue, not a list"
     )
-    linked = accepted(changing(TASK, SetField("parent", Text("home 0tm7zt01"))))
+    linked = accepted(changing(TASK, SetField("parent", Text("home 11"))))
     assert any(
         isinstance(item, MutationRelate) for item in linked.change.mutations
     )
 
 
 def test_a_link_to_another_project_names_the_slash_form() -> None:
-    reason = refusal(changing(TASK, SetField("parent", Text("home/0tm7zt01"))))
-    assert reason.endswith(
-        'name another project\'s issue as <project> <id>, like "home 0tm7zt01"'
+    reason = refusal(changing(TASK, SetField("parent", Text("home/11"))))
+    assert reason == (
+        '"home/11" is no issue ID of home: name another project\'s issue as <project> <id>, like "home 11"'
     )
+
+
+def test_a_blocker_in_another_project_is_linked_by_its_project_and_id() -> None:
+    abroad = observation(
+        replace(blank(IssueId("5"), "task", "Elsewhere", None), project=OTHER),
+        body_of(TASK_BODY),
+    )
+    snapshot = snapshot_of(
+        Inputs(
+            flow(),
+            listed(FLOW_TEXT + PROJECTS),
+            FrozenList((spec_observed(), task_observed(), abroad)),
+        )
+    )
+    linked = accepted(
+        changing(TASK, SetField("blocked_by", Text("other 5"))), snapshot
+    )
+    target = IssueKey(OTHER, IssueId("5"))
+    assert issue_of(linked).links.get("blocked_by") == FrozenList((target,))
+    assert MutationRelate(
+        "blocked_by", many=True, targets=FrozenList((target,))
+    ) in (linked.change.mutations)
 
 
 def test_a_missing_section_is_written_with_a_warning() -> None:
@@ -533,8 +552,8 @@ def test_an_edit_to_an_issue_that_doesn_t_read_says_what_is_wrong_with_it() -> (
 
 def test_an_edit_to_a_missing_issue_names_the_project() -> None:
     assert (
-        refusal(changing(IssueId("0tm7zx0a"), NoteChange("x")))
-        == "no issue 0tm7zx0a in home"
+        refusal(changing(IssueId("21"), NoteChange("x")))
+        == "no issue 21 in home"
     )
 
 

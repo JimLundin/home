@@ -1,6 +1,6 @@
 import calendar
 from dataclasses import dataclass, replace
-from datetime import MINYEAR, date, datetime
+from datetime import MINYEAR
 from enum import Enum
 from typing import TYPE_CHECKING, override
 lazy from collections.abc import Sequence
@@ -9,18 +9,15 @@ from ordered import FrozenList, FrozenOrderedDict
 from pydantic import BaseModel
 
 from home.core.backend.root import RUST_WHITESPACE, debug_quoted
-from home.core.issue.body import body_of
-from home.core.issue.document import document_new, document_of, toml_string
-from home.core.issue.model import TITLE, issue_text
+from home.core.issue.model import issue_text
 from home.core.refusal import Refused
 lazy from home.core.canvas.wire import Listed
-lazy from home.core.decoding import TomlValue
 lazy from home.core.flow.vocabulary import Flow, Shape
 lazy from home.core.issue.model import Issue
 lazy from home.core.issue_ids import IssueKey
 
 if TYPE_CHECKING:
-    from home.core.ids import ProjectId, Slug
+    from home.core.ids import ProjectId
 
 LIST = "home milestone list <project>"
 
@@ -28,13 +25,9 @@ NEW = "home milestone new <project> <title> [due=<YYYY-MM-DD>] [--file <path>]"
 
 SHOW = "home milestone show <project> <title>"
 
-CLOSE = "home milestone close <project> <title> <reason>..."
+CLOSE = "home milestone close <project> <title>"
 
 USAGES = FrozenOrderedDict({"new": NEW, "show": SHOW, "close": CLOSE})
-
-STATE = "state"
-
-DUE = "due"
 
 FIELD = "milestone"
 
@@ -203,7 +196,6 @@ class AskedShow:
 class AskedClose:
     project: str
     title: str
-    reason: str
 
 
 type Asked = AskedList | AskedNew | AskedShow | AskedClose
@@ -236,8 +228,8 @@ def _well_formed(command: str, rest: Sequence[str]) -> Asked | None:
             return _opening(project, title, options)
         case ("show", [project, title]):
             return AskedShow(project, title)
-        case ("close", [project, title, first, *more]):
-            return AskedClose(project, title, " ".join((first, *more)))
+        case ("close", [project, title]):
+            return AskedClose(project, title)
         case _:
             return None
 
@@ -295,77 +287,6 @@ def closed(record: Record) -> Record | Refused:
         )
     return replace(
         record, milestone=replace(record.milestone, state=State.CLOSED)
-    )
-
-
-def opening_message(milestone: Milestone) -> str:
-    return f"Open milestone {milestone.title}"
-
-
-def closing_message(milestone: Milestone, reason: str) -> str:
-    return f"Close milestone {milestone.title}: {reason.strip(RUST_WHITESPACE)}"
-
-
-def fresh(candidates: Sequence[Slug], held: Sequence[Record]) -> Slug | None:
-    return next(
-        (
-            slug
-            for slug in candidates
-            if all(record.key != slug.text for record in held)
-        ),
-        None,
-    )
-
-
-def encode(milestone: Milestone) -> str:
-    front = [
-        (TITLE, toml_string(milestone.title)),
-        (STATE, toml_string(milestone.state.value)),
-        *([(DUE, str(milestone.due))] if milestone.due is not None else []),
-    ]
-    body = f"\n{milestone.description}\n" if milestone.description else ""
-    return document_new(FrozenList(front), body_of(body)).text()
-
-
-def _due_from(value: TomlValue | None) -> Due | Refused:
-    match value:
-        case datetime():
-            return Refused("its due date isn't a date")
-        case date():
-            return _due_of(value.year, value.month, value.day) or Refused(
-                "its due date isn't a date"
-            )
-        case _:
-            return Refused("its due date isn't a date")
-
-
-def _state_from(value: TomlValue | None) -> State | Refused:
-    match value:
-        case "open":
-            return State.OPEN
-        case "closed":
-            return State.CLOSED
-        case _:
-            return Refused("its state is neither open nor closed")
-
-
-def decode(text: str) -> Milestone | Refused:
-    document = document_of(text)
-    if isinstance(document, Refused):
-        return document
-    front = document.front_matter()
-    if isinstance(front, Refused):
-        return front
-    if front.title is None or not front.title.strip(RUST_WHITESPACE):
-        return Refused("it has no title")
-    state = _state_from(front.rest.get(STATE))
-    if isinstance(state, Refused):
-        return state
-    due = _due_from(front.rest.get(DUE)) if DUE in front.rest else None
-    if isinstance(due, Refused):
-        return due
-    return Milestone(
-        front.title, due, state, document.body.text().strip(RUST_WHITESPACE)
     )
 
 

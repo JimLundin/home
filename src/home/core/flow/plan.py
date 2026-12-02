@@ -7,6 +7,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.clock import secs
 from home.core.flow.change import (
+    DRAFT,
     Change,
     Context,
     Edit,
@@ -29,7 +30,7 @@ from home.core.flow.eval import Move as Moving
 from home.core.flow.findings import of_issue
 from home.core.flow.graph import branch_of
 from home.core.flow.role import opening
-from home.core.flow.snapshot import Snapshot, named, subject
+from home.core.flow.snapshot import Snapshot, issue_id_named, named, subject
 from home.core.flow.vocabulary import FieldRole, Flow, Relation, Severity
 from home.core.issue.body import Body, body_new
 from home.core.issue.model import (
@@ -113,41 +114,18 @@ def _needs(text: str, missing: str) -> str | Refused:
     return kept or Refused(missing)
 
 
-def _slashed(home: Snapshot, text: str) -> tuple[str, str] | None:
-    project, separator, identity = text.partition("/")
-    if separator and home.project(project) is not None and identity:
-        return project, identity
-    return None
-
-
-def _issue_id(
-    home: Snapshot, project: ProjectId, called: str, text: str
-) -> IssueId | Refused:
-    read = home.ids.read(project, text)
-    if isinstance(read, IssueId):
-        return read
-    reason = read.said(called, text)
-    slashed = _slashed(home, text)
-    if slashed is None:
-        return Refused(reason)
-    other, identity = slashed
-    return Refused(
-        f'{reason}: name another project\'s issue as <project> <id>, like "{other} {identity}"'
-    )
-
-
 def _related(
     home: Snapshot, origin: ProjectId, name: str
 ) -> IssueKey | Refused:
     match [word.group() for word in WORDS.finditer(name)]:
         case [identity]:
-            read = _issue_id(home, origin, named(home, origin), identity)
+            read = issue_id_named(home, origin, named(home, origin), identity)
             return read if isinstance(read, Refused) else IssueKey(origin, read)
         case [called, identity]:
             known = home.project(called)
             if known is None:
                 return Refused(f"no project is called {called}")
-            read = _issue_id(home, known.key, called, identity)
+            read = issue_id_named(home, known.key, called, identity)
             return (
                 read if isinstance(read, Refused) else IssueKey(known.key, read)
             )
@@ -258,7 +236,6 @@ def _blank(
         FrozenList(),
         FrozenList(),
         branch_of(identity, None),
-        FrozenList(),
     )
 
 
@@ -618,8 +595,8 @@ def _drafted(
     sign: _Signer,
 ) -> Change | Refused:
     match edit:
-        case EditNew(identity, issue):
-            return _opened(home, flow, identity, sign, issue)
+        case EditNew(issue):
+            return _opened(home, flow, DRAFT, sign, issue)
         case EditChange():
             return _amended(home, flow, edit, observed, sign)
 

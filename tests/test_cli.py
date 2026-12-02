@@ -229,5 +229,5 @@ def test_repos_warns_of_a_file_the_home_retired(
     (root / "projects").mkdir()
     assert cli.main(FrozenList(("repos",)), root) == 0
     assert capsys.readouterr().out.startswith(
-        "home: home.toml [projects.bad]: the table's key is not a project id of 6 base 32 digits\nhome: projects/: retired by home.toml; move what it holds into home.toml and issues/<id>/, then delete it\n"
+        "home: home.toml [projects.bad]: the table's key is not a project id of 6 base 32 digits\nhome: projects/: retired by home.toml; move what it holds into home.toml, then delete it\n"
     )

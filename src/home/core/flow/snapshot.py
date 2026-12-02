@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedSet
@@ -23,58 +23,35 @@ from home.core.issue.observation import (
     Observation,
     Unreadable,
     Valid,
-    observation_invalid,
 )
-from home.core.issue_ids import IssueId, IssueKey
+from home.core.issue_ids import IssueId
 from home.core.refusal import Refused
+from home.core.tracker import Unread, ids_of
 
 if TYPE_CHECKING:
     from home.core.project import Listing, Project
-    from home.core.tracker import Ids, Issuers
-
-type Recorded = Observation | Problem
-
-
-@dataclass(frozen=True, slots=True)
-class TrackerMarkdown:
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class TrackerConfigured:
-    project: Project
-
-
-type Tracker = TrackerMarkdown | TrackerConfigured
-
-LOCAL_WRITES_DISABLED = "edit this issue in the configured tracker; local issue writes are disabled for this project"
-
-LOCAL_WRITES_NEED_CONFIGURATION = (
-    "local issue writes require a valid project configuration"
-)
+    from home.core.tracker import Ids
 
 
 @dataclass(frozen=True, slots=True)
 class Inputs:
     flow: Flow | Refused
     projects: Listing
-    issues: FrozenList[Recorded]
-    unread: FrozenList[str]
-    issuers: Issuers
+    issues: FrozenList[Observation] = field(
+        default_factory=FrozenList[Observation]
+    )
 
 
-def _graphed(record: Recorded) -> Issue | Problem | None:
-    match record:
-        case Problem():
-            return record
-        case Observation(state=Deleted()):
+def _graphed(record: Observation) -> Issue | Problem | None:
+    match record.state:
+        case Deleted():
             return None
-        case Observation():
+        case _:
             issue = record.issue()
             return issue if issue is not None else record.problem()
 
 
-def _validated(flow: Flow, record: Recorded) -> Recorded:
+def _validated(flow: Flow, record: Observation) -> Observation:
     match record:
         case Observation(state=Valid(issue, body)):
             problem = validate(flow, issue)
@@ -93,30 +70,25 @@ def _validated(flow: Flow, record: Recorded) -> Recorded:
             return record
 
 
-def _found(flow: Flow, graph: Graph, record: Recorded) -> Recorded:
-    match record:
-        case Problem():
-            return record
-        case Observation():
-            subject = str(record.id())
-            errors = FrozenList(
-                Finding(Severity.ERROR, subject, str(problem))
-                for problem in graph.problems
-                if problem.record == subject
-                and problem.project == record.project()
-            )
-            issue = record.issue()
-            if issue is None:
-                return replace(record, flow_findings=errors)
-            before = moved_by_tracker(issue)
-            moving = Move(before if before is not None else issue, issue)
-            checked = of_issue(flow, graph.issues, issue, moving, subject)
-            return replace(record, flow_findings=errors + checked)
+def _found(flow: Flow, graph: Graph, record: Observation) -> Observation:
+    subject = str(record.id())
+    errors = FrozenList(
+        Finding(Severity.ERROR, subject, str(problem))
+        for problem in graph.problems
+        if problem.record == subject and problem.project == record.project()
+    )
+    issue = record.issue()
+    if issue is None:
+        return replace(record, flow_findings=errors)
+    before = moved_by_tracker(issue)
+    moving = Move(before if before is not None else issue, issue)
+    checked = of_issue(flow, graph.issues, issue, moving, subject)
+    return replace(record, flow_findings=errors + checked)
 
 
 def _observed(
-    flow: Flow, records: FrozenList[Recorded], held: Held
-) -> tuple[FrozenList[Recorded], Graph]:
+    flow: Flow, records: FrozenList[Observation], held: Held
+) -> tuple[FrozenList[Observation], Graph]:
     validated = FrozenList(_validated(flow, record) for record in records)
     graphed = FrozenList(
         found
@@ -130,22 +102,6 @@ def _observed(
     )
 
 
-def _project_of(record: Recorded) -> ProjectId:
-    match record:
-        case Problem(project=project):
-            return project
-        case Observation():
-            return record.project()
-
-
-def _record_of(record: Recorded) -> str:
-    match record:
-        case Problem(record=name):
-            return name
-        case Observation():
-            return str(record.id())
-
-
 def creation_order(observation: Observation) -> tuple[bool, int, IssueId]:
     created = observation.created()
     return (
@@ -155,27 +111,18 @@ def creation_order(observation: Observation) -> tuple[bool, int, IssueId]:
     )
 
 
-def _unreadable(
-    identity: IssueId, project: ProjectId, problem: Problem
-) -> Observation:
-    return observation_invalid(
-        Unreadable(identity, project, None, None, None, str(problem))
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class Snapshot:
     flow: Flow | Refused
     listing: Listing
-    records: FrozenList[Recorded]
-    unread: FrozenList[str]
+    records: FrozenList[Observation]
     graph: Graph
     ids: Ids
     partial: FrozenOrderedSet[ProjectId]
 
     def _holding(
         self,
-        records: FrozenList[Recorded],
+        records: FrozenList[Observation],
         partial: FrozenOrderedSet[ProjectId],
     ) -> Snapshot:
         match self.flow:
@@ -193,8 +140,7 @@ class Snapshot:
         others = FrozenList(
             record
             for record in self.records
-            if _project_of(record) != project
-            or _record_of(record) != str(identity)
+            if record.project() != project or record.id() != identity
         )
         return self._holding(others + FrozenList((observation,)), self.partial)
 
@@ -202,7 +148,7 @@ class Snapshot:
         self, project: ProjectId, records: FrozenList[Observation] | Refused
     ) -> Snapshot:
         others = FrozenList(
-            record for record in self.records if _project_of(record) != project
+            record for record in self.records if record.project() != project
         )
         match records:
             case Refused():
@@ -243,39 +189,22 @@ class Snapshot:
             (
                 record
                 for record in self.records
-                if isinstance(record, Observation)
-                and record.project() == project
-                and record.id() == identity
+                if record.project() == project and record.id() == identity
             ),
             None,
         )
 
-    def reading(self, key: IssueKey) -> Observation | None:
-        for record in self.records:
-            if _project_of(record) != key.project or _record_of(record) != str(
-                key.id
-            ):
-                continue
-            match record:
-                case Observation():
-                    return record
-                case Problem():
-                    return _unreadable(key.id, key.project, record)
-        return None
-
     def listed(self, project: ProjectId) -> FrozenList[Observation]:
-        listed: list[Observation] = []
-        for record in self.records:
-            match record:
-                case Observation() if record.project() == project:
-                    listed.append(record)
-                case Problem(project=at) if at == project:
-                    identity = self.ids.read(project, record.record)
-                    if isinstance(identity, IssueId):
-                        listed.append(_unreadable(identity, project, record))
-                case _:
-                    pass
-        return FrozenList(sorted(listed, key=creation_order))
+        return FrozenList(
+            sorted(
+                (
+                    record
+                    for record in self.records
+                    if record.project() == project
+                ),
+                key=creation_order,
+            )
+        )
 
 
 def snapshot_of(inputs: Inputs) -> Snapshot:
@@ -288,9 +217,8 @@ def snapshot_of(inputs: Inputs) -> Snapshot:
         inputs.flow,
         inputs.projects,
         records,
-        inputs.unread,
         graph,
-        inputs.issuers.ids(inputs.projects.projects),
+        ids_of(inputs.projects.projects),
         FrozenOrderedSet(),
     )
 
@@ -306,24 +234,30 @@ def subject(home: Snapshot, project: ProjectId, stem: object) -> str:
     return f"{named(home, project)} {stem}"
 
 
-def tracker_of(project: Project) -> Tracker:
-    if project.backends.tracker is not None:
-        return TrackerConfigured(project)
-    return TrackerMarkdown()
+def _slashed(home: Snapshot, text: str) -> tuple[str, str] | None:
+    project, separator, identity = text.partition("/")
+    if separator and identity and home.project(project) is not None:
+        return (project, identity)
+    return None
 
 
-def select(home: Snapshot, project: ProjectId) -> Tracker | None:
-    known = next(
-        (known for known in home.listing.projects if known.key == project), None
+def untracked(home: Snapshot, project: ProjectId) -> Refused | None:
+    if project in home.ids.tracked:
+        return None
+    return Refused(Unread.UNTRACKED.said(named(home, project), ""))
+
+
+def issue_id_named(
+    home: Snapshot, project: ProjectId, called: str, text: str
+) -> IssueId | Refused:
+    read = home.ids.read(project, text)
+    if isinstance(read, IssueId):
+        return read
+    said_so = read.said(called, text)
+    slashed = _slashed(home, text)
+    if slashed is None:
+        return Refused(said_so)
+    other, identity = slashed
+    return Refused(
+        f'{said_so}: name another project\'s issue as <project> <id>, like "{other} {identity}"'
     )
-    return tracker_of(known) if known is not None else None
-
-
-def writable(home: Snapshot, project: ProjectId) -> Refused | None:
-    match select(home, project):
-        case TrackerMarkdown():
-            return None
-        case TrackerConfigured():
-            return Refused(LOCAL_WRITES_DISABLED)
-        case None:
-            return Refused(LOCAL_WRITES_NEED_CONFIGURATION)

@@ -43,9 +43,9 @@ FLOW_TEXT = (
 
 PROJECT = ProjectId("7r5n23")
 
-SPEC = "0tm7zt00"
+SPEC = "10"
 
-REVIEW = "0tm7zx0c"
+REVIEW = "23"
 
 SUBJECT = "conductor"
 
@@ -83,7 +83,6 @@ def issue(
         FrozenList(),
         FrozenList(),
         "",
-        FrozenList(),
     )
 
 
@@ -119,7 +118,7 @@ def test_a_broken_rule_reports_at_its_severity_with_its_explanation() -> None:
         Finding(
             Severity.WARN,
             f"{SUBJECT} {SPEC}",
-            'A spec is done only after a design review: { status_role = "terminal" } fails on 0tm7zx0c (via children 0tm7zx0c)',
+            'A spec is done only after a design review: { status_role = "terminal" } fails on 23 (via children 23)',
         ),
     ))
     assert findings_of(declared, issues, review("active")) == FrozenList((
@@ -150,7 +149,7 @@ def test_the_text_lists_each_finding_and_the_counts() -> None:
         findings_of(declared, FrozenList((spec(), done)), done)
     )
     assert report.text() == (
-        'warn   conductor 0tm7zx0c  lacks the section "Verdict"\n'
+        'warn   conductor 23  lacks the section "Verdict"\n'
         "0 errors, 1 warnings\n"
     )
     assert not report.failed()
@@ -174,19 +173,17 @@ def test_extending_a_report_skips_findings_it_already_holds() -> None:
 
 def test_an_active_issue_whose_blocker_isn_t_built_warns() -> None:
     declared = flow()
-    blocker = issue(
-        "0tm7zz00", "task", "open", FrozenList(("What", "Acceptance"))
-    )
+    blocker = issue("31", "task", "open", FrozenList(("What", "Acceptance")))
     task = replace(
-        issue("0tm7zy00", "task", "active", FrozenList(("What", "Acceptance"))),
-        links=linked("blocked_by", "0tm7zz00"),
+        issue("30", "task", "active", FrozenList(("What", "Acceptance"))),
+        links=linked("blocked_by", "31"),
     )
     found = findings_of(declared, FrozenList((task, blocker)), task)
     assert (
         Finding(
             Severity.WARN,
-            f"{SUBJECT} 0tm7zy00",
-            'Work starts once everything blocking it is built: { status_role = "review" } fails on 0tm7zz00 (via blocked_by 0tm7zz00)',
+            f"{SUBJECT} 30",
+            'Work starts once everything blocking it is built: { status_role = "review" } fails on 31 (via blocked_by 31)',
         )
         in found
     )

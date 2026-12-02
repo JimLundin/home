@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from typing import cast
 lazy from collections.abc import MutableMapping, Sequence
 lazy from pathlib import Path
@@ -11,16 +10,7 @@ from tomlkit.toml_document import TOMLDocument
 
 from home.core.checkout import Root
 from home.core.configuration import Configuration
-from home.core.ids import project_id
-from home.core.layout import (
-    HOME_FILE,
-    ISSUES,
-    PROJECTS,
-    RETIRED,
-    IssueLocation,
-    issue_files,
-    issues,
-)
+from home.core.layout import HOME_FILE, PROJECTS, RETIRED
 from home.core.refusal import Refused
 
 
@@ -103,41 +93,8 @@ def write(path: Path, content: str) -> None:
     _ = path.write_text(content, encoding="utf-8")
 
 
-@dataclass(frozen=True, slots=True)
-class IssueText:
-    location: IssueLocation
-    text: str | Refused
-
-
-@dataclass(frozen=True, slots=True)
-class HomeFiles:
-    configuration: Configuration
-    issues: FrozenList[IssueText]
-
-
 def configured(root: Path) -> Configuration:
     return Configuration(text(root / HOME_FILE), retired(root))
-
-
-def _issue_texts(root: Path, project: str) -> FrozenList[IssueText]:
-    of = project_id(project)
-    if of is None:
-        return FrozenList()
-    return FrozenList(
-        IssueText(location, text(root / location.path))
-        for location in issue_files(of, names(root / issues(of)))
-    )
-
-
-def home_files(root: Path) -> HomeFiles:
-    return HomeFiles(
-        configured(root),
-        FrozenList(
-            found
-            for project in _folders(root / ISSUES)
-            for found in _issue_texts(root, project)
-        ),
-    )
 
 
 def _members(table: _Container) -> MutableMapping[str, object]:

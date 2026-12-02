@@ -11,8 +11,6 @@ DIGIT_MASK = (1 << BITS_PER_DIGIT) - 1
 
 PROJECT_DIGITS = 6
 
-SLUG_DIGITS = 8
-
 DRAWS = 64
 
 PROJECT_ID_SCHEMA_LENGTH = PROJECT_DIGITS
@@ -33,32 +31,6 @@ def project_id(text: str) -> ProjectId | None:
     if len(text) == PROJECT_DIGITS and all(digit in DIGITS for digit in text):
         return ProjectId(text)
     return None
-
-
-@dataclass(frozen=True, order=True, slots=True)
-class Slug:
-    text: str
-
-    @override
-    def __str__(self) -> str:
-        return self.text
-
-
-MARKDOWN_TRACKER = "markdown"
-
-
-@dataclass(frozen=True, order=True, slots=True)
-class TrackerId:
-    kind: str
-    text: str
-
-    @override
-    def __str__(self) -> str:
-        return self.text
-
-
-def slug_tracker_id(slug: Slug) -> TrackerId:
-    return TrackerId(MARKDOWN_TRACKER, slug.text)
 
 
 def digit_at(at: int) -> str:
@@ -89,13 +61,3 @@ def mint(draws: Draws, held: FrozenList[ProjectId]) -> ProjectId | None:
         ),
         None,
     )
-
-
-def slug_new(value: int) -> Slug:
-    return Slug(_written(value & _mask(SLUG_DIGITS), SLUG_DIGITS))
-
-
-def slug_read(text: str) -> Slug | None:
-    if len(text) == SLUG_DIGITS and all(digit in DIGITS for digit in text):
-        return Slug(text)
-    return None

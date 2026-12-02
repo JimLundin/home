@@ -7,25 +7,17 @@ from home.core.backend.root import RUST_WHITESPACE
 from home.core.calendar import civil
 from home.core.flow.vocabulary import Flow, Shape
 from home.core.issue.model import (
-    Add,
     Bool,
-    Check,
-    Checklist,
     ChecklistChange,
     Datum,
     Entry,
     IssueChange,
-    Move,
     NewIssue,
-    NoteChange,
     Part,
-    Remove,
     SetField,
     Text,
     Texts,
-    Title,
 )
-from home.core.issue.model import Body as BodyChange
 from home.core.issue_ids import IssueId, IssueKey
 from home.core.milestone.root import FIELD
 lazy from home.core.ids import ProjectId
@@ -41,10 +33,11 @@ SECONDS_PER_HOUR = 3600
 
 SECONDS_PER_MINUTE = 60
 
+DRAFT = IssueId("new")
+
 
 @dataclass(frozen=True, slots=True)
 class EditNew:
-    id: IssueId
     issue: NewIssue
 
 
@@ -136,15 +129,15 @@ class Planned:
 
 def edit_key(edit: Edit) -> IssueKey:
     match edit:
-        case EditNew(identity, issue):
-            return IssueKey(issue.project, identity)
+        case EditNew(issue):
+            return IssueKey(issue.project, DRAFT)
         case EditChange(project, identity, _):
             return IssueKey(project, identity)
 
 
 def _set_fields(edit: Edit) -> FrozenList[str]:
     match edit:
-        case EditNew(_, issue):
+        case EditNew(issue):
             return FrozenList(name for name, _ in issue.fields)
         case EditChange(_, _, changes):
             return FrozenList(
@@ -197,45 +190,3 @@ def stamp(at: UnixSecs) -> str:
         f"{year:04}-{month:02}-{day:02}T{hours:02}:{minutes:02}:"
         f"{of_day % SECONDS_PER_MINUTE:02}Z"
     )
-
-
-def _checklist_message(identity: IssueId, change: ChecklistChange) -> str:
-    match change:
-        case Add():
-            return f"Add an item to issue {identity}"
-        case Check(done=done):
-            return (
-                f"Check off an item of issue {identity}"
-                if done
-                else f"Uncheck an item of issue {identity}"
-            )
-        case Remove():
-            return f"Remove an item from issue {identity}"
-
-
-def _change_message(identity: IssueId, change: IssueChange) -> str:
-    match change:
-        case Move(_, to, _, _):
-            return f"Move issue {identity} to {to}"
-        case SetField(field, value):
-            return f"Set the {field} of issue {identity} to {said(value)}"
-        case Title(text):
-            return f"Retitle issue {identity}: {text.strip(RUST_WHITESPACE)}"
-        case BodyChange():
-            return f"Describe issue {identity} anew"
-        case NoteChange():
-            return f"Note on issue {identity}"
-        case Checklist(checklist):
-            return _checklist_message(identity, checklist)
-
-
-def message(edit: Edit) -> str:
-    match edit:
-        case EditNew(identity, issue):
-            return (
-                f"Open issue {identity}: {issue.title.strip(RUST_WHITESPACE)}"
-            )
-        case EditChange(_, identity, [change]):
-            return _change_message(identity, change)
-        case EditChange(_, identity, _):
-            return f"Change issue {identity}"

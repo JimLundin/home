@@ -51,7 +51,6 @@ def issue(status: str, log: FrozenList[Entry]) -> Issue:
         log,
         FrozenList(),
         "main",
-        FrozenList(),
     )
 
 

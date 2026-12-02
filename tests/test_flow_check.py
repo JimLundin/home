@@ -3,12 +3,7 @@ from pathlib import Path
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core.canvas.root import (
-    CanvasFile,
-    CanvasKey,
-    CanvasName,
-    canvas_file_parse,
-)
+from home.core.canvas.root import CanvasKey, CanvasName
 from home.core.canvas.stray import Held, Stray, StrayReason
 from home.core.flow.check import (
     canvas_named,
@@ -30,7 +25,6 @@ from home.core.issue.observation import Invalid, Observation, Unreadable, Valid
 from home.core.issue_ids import IssueId, IssueKey
 from home.core.project import listed as projects_listed
 from home.core.refusal import Refused
-from home.core.tracker import Issuers
 from tests.helpers import ROOT
 
 FLOW_TEXT = (
@@ -39,19 +33,15 @@ FLOW_TEXT = (
 
 PROJECT = ProjectId("7r5n23")
 
-SPEC = "0tm7zt00"
+SPEC = "10"
 
-REVIEW = "0tm7zx0c"
+REVIEW = "23"
 
-TASK = "0tm7zy00"
+TASK = "30"
 
-BLOCKER = "0tm7zz00"
+BLOCKER = "31"
 
 NO_EXTRA: FrozenList[Observation] = FrozenList()
-
-CANVAS_TEXT = (
-    '{"written": 1, "by": "me", "canvas": {"title": "Plan", "blocks": []}}'
-)
 
 
 def project_table(key: str, name: str, provides: str = "") -> str:
@@ -85,7 +75,6 @@ def issue(
         FrozenList(),
         FrozenList(),
         "",
-        FrozenList(),
     )
 
 
@@ -136,8 +125,6 @@ def home(
             load(flow_text),
             listing,
             FrozenList((observed(spec()), review(status), *extra)),
-            FrozenList(),
-            Issuers(),
         )
     )
 
@@ -158,19 +145,13 @@ def canvas_key(name: str) -> CanvasKey:
     return CanvasKey(PROJECT, IssueId(SPEC), CanvasName(name))
 
 
-def canvas_file() -> CanvasFile:
-    parsed = canvas_file_parse(CANVAS_TEXT)
-    assert isinstance(parsed, CanvasFile)
-    return parsed
-
-
 def test_a_broken_rule_reports_at_its_severity_with_its_explanation() -> None:
     report = check(home())
     assert report.findings == FrozenList((
         Finding(
             Severity.WARN,
             subject(SPEC),
-            'A spec is done only after a design review: { status_role = "terminal" } fails on 0tm7zx0c (via children 0tm7zx0c)',
+            'A spec is done only after a design review: { status_role = "terminal" } fails on 23 (via children 23)',
         ),
         Finding(Severity.WARN, subject(REVIEW), 'lacks the section "Verdict"'),
     ))
@@ -205,13 +186,12 @@ def test_a_flow_that_does_not_load_is_the_only_finding() -> None:
         Inputs(
             refused,
             projects_listed(project_table(str(PROJECT), "conductor")),
-            FrozenList(),
-            FrozenList(),
-            Issuers(),
+            FrozenList((observed(spec()),)),
         )
     )
     report = check(snapshot)
     assert report.failed()
+    assert refused.reason.startswith("flow: no status")
     assert report.findings == FrozenList((
         Finding(Severity.ERROR, None, refused.reason),
     ))
@@ -219,7 +199,7 @@ def test_a_flow_that_does_not_load_is_the_only_finding() -> None:
 
 def test_the_text_lists_each_finding_and_the_counts() -> None:
     assert check(home(status="done")).text() == (
-        'warn   conductor 0tm7zx0c  lacks the section "Verdict"\n0 errors, 1 warnings\n'
+        'warn   conductor 23  lacks the section "Verdict"\n0 errors, 1 warnings\n'
     )
 
 
@@ -239,17 +219,9 @@ def test_an_active_issue_whose_blocker_isn_t_built_warns() -> None:
     warned = Finding(
         Severity.WARN,
         subject(TASK),
-        'Work starts once everything blocking it is built: { status_role = "review" } fails on 0tm7zz00 (via blocked_by 0tm7zz00)',
+        'Work starts once everything blocking it is built: { status_role = "review" } fails on 31 (via blocked_by 31)',
     )
     assert warned in report.findings
-
-
-def test_a_check_reports_unread_files_as_errors() -> None:
-    unread = replace(home(), unread=FrozenList(("issues/x: denied",)))
-    assert (
-        Finding(Severity.ERROR, None, "issues/x: denied")
-        in check(unread).findings
-    )
 
 
 def test_profiles_provided_twice_name_their_projects_in_listing_order() -> None:
@@ -261,6 +233,16 @@ def test_profiles_provided_twice_name_their_projects_in_listing_order() -> None:
     listing = projects_listed(FLOW_TEXT + tables)
     assert providers(listing.projects) == FrozenList((
         'profile "rust" is provided by more than one project: a, b',
+    ))
+
+
+def test_a_profile_listed_twice_by_one_project_counts_that_project_twice() -> (
+    None
+):
+    twice = project_table("m800gj", "b", f"{quoted('rust')}, {quoted('rust')}")
+    listing = projects_listed(FLOW_TEXT + twice)
+    assert providers(listing.projects) == FrozenList((
+        'profile "rust" is provided by more than one project: b, b',
     ))
 
 
@@ -279,7 +261,7 @@ def test_a_canvas_is_named_with_its_issue() -> None:
 def test_a_canvas_the_store_lists_but_cannot_return_is_an_error() -> None:
     key = canvas_key("plan")
     held = Held(FrozenList((Fetched(key, None),)), FrozenList())
-    assert canvases(home(), held, {}) == FrozenList((
+    assert canvases(home(), held) == FrozenList((
         Finding(
             Severity.ERROR,
             canvas_named(home(), key),
@@ -288,32 +270,17 @@ def test_a_canvas_the_store_lists_but_cannot_return_is_an_error() -> None:
     ))
 
 
-def test_a_canvas_whose_issue_was_refused_or_not_looked_up_says_so() -> None:
-    key = canvas_key("plan")
-    held = Held(FrozenList((Fetched(key, canvas_file()),)), FrozenList())
-    issue_key = IssueKey(PROJECT, IssueId(SPEC))
-    refused = {issue_key: Refused("gone")}
-    assert [finding.message for finding in canvases(home(), held, refused)] == [
-        "gone: write the canvas under an issue that exists, or remove it"
-    ]
-    assert [finding.message for finding in canvases(home(), held, {})] == [
-        f"{SPEC} wasn't looked up: write the canvas under an issue that exists, or remove it"
-    ]
-    found = {issue_key: observed(spec())}
-    assert canvases(home(), held, found) == FrozenList()
-
-
 def test_an_unreadable_canvas_and_a_stray_are_errors() -> None:
     key = canvas_key("plan")
     held = Held(
         FrozenList((Fetched(key, Refused("unreadable")),)),
         FrozenList((Stray("issues/x/y", StrayReason.UNNAMED),)),
     )
-    unreadable, stray = canvases(home(), held, {})
+    unreadable, stray = canvases(home(), held)
     assert unreadable.message == "unreadable"
     assert stray.subject == "issues/x/y"
     assert stray.message == str(StrayReason.UNNAMED)
-    assert canvases(home(), Refused("offline"), {}) == FrozenList((
+    assert canvases(home(), Refused("offline")) == FrozenList((
         Finding(Severity.ERROR, None, "canvases: offline"),
     ))
 

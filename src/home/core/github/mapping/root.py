@@ -84,7 +84,6 @@ def _issue(
         log=FrozenList(),
         notes=FrozenList(),
         branch="",
-        canvases=FrozenList(),
     )
     branched = replace(
         held, branch=branch_of(record.id, _declared_branch(reading.flow, held))

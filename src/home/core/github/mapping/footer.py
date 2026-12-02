@@ -12,12 +12,11 @@ from home.core.flow.findings import Finding
 from home.core.flow.root import toml_time
 from home.core.github.configuration import Configuration, FieldSource
 from home.core.github.mapping.read import Reading, problem
+from home.core.ids import ProjectId, project_id
 from home.core.issue.body import footer
-from home.core.issue.document import relation_value, targets
 from home.core.issue.model import Bool, Datum, Text, Texts
-from home.core.issue_ids import IssueKey
+from home.core.issue_ids import IssueId, IssueKey
 from home.core.refusal import Refused
-lazy from home.core.ids import ProjectId
 lazy from home.core.tracker import Ids
 
 if TYPE_CHECKING:
@@ -30,6 +29,10 @@ SCHEMA = "schema"
 RELATIONS = "relations"
 
 SUPPORTED_SCHEMA = 1
+
+PROJECT = "project"
+
+TARGET = "id"
 
 DATUM_EXPECTED = "text, a list of text, true or false, or a time"
 
@@ -283,3 +286,99 @@ def relate(
             return refused
         case split:
             return _related(split, relation, project, ids, wanted)
+
+
+def _target(
+    value: TomlValue, origin: ProjectId, ids: Ids
+) -> IssueKey | Refused:
+    match value:
+        case str() as text:
+            return _read_in(origin, text, ids)
+        case Mapping() as named:
+            return _named_target(named, origin, ids)
+        case _:
+            return Refused("is not an issue")
+
+
+def _read_in(project: ProjectId, text: str, ids: Ids) -> IssueKey | Refused:
+    read = ids.read(project, text)
+    if isinstance(read, IssueId):
+        return IssueKey(project, read)
+    return Refused(read.said(project, text))
+
+
+def _named_project(
+    named: Mapping[str, TomlValue], origin: ProjectId
+) -> ProjectId | Refused:
+    if PROJECT not in named:
+        return origin
+    match named.get(PROJECT):
+        case str() as text:
+            parsed = project_id(text)
+            return (
+                parsed
+                if parsed is not None
+                else Refused(f"{debug_quoted(text)} is no project ID")
+            )
+        case _:
+            return Refused("its project is no project ID")
+
+
+def _named_target(
+    named: Mapping[str, TomlValue], origin: ProjectId, ids: Ids
+) -> IssueKey | Refused:
+    project = _named_project(named, origin)
+    if isinstance(project, Refused):
+        return project
+    match named.get(TARGET):
+        case str() as text:
+            pass
+        case _:
+            return Refused("names no issue ID")
+    extra = next(
+        iter(sorted(key for key in named if key not in {PROJECT, TARGET})), None
+    )
+    if extra is not None:
+        return Refused(f"{debug_quoted(extra)} is not a project or an id")
+    return _read_in(project, text, ids)
+
+
+def _all_targets(
+    values: FrozenList[TomlValue], origin: ProjectId, ids: Ids
+) -> FrozenList[IssueKey] | Refused:
+    found: list[IssueKey] = []
+    for value in values:
+        target = _target(value, origin, ids)
+        if isinstance(target, Refused):
+            return target
+        found.append(target)
+    return FrozenList(found)
+
+
+def targets(
+    relation: Relation, value: TomlValue, origin: ProjectId, ids: Ids
+) -> FrozenList[IssueKey] | Refused:
+    match (relation.many, value):
+        case (True, [*values]) if not isinstance(value, str):
+            return _all_targets(FrozenList(values), origin, ids)
+        case (False, [*_]) if not isinstance(value, str):
+            return Refused("points to one issue, not a list")
+        case _:
+            found = _target(value, origin, ids)
+            return found if isinstance(found, Refused) else FrozenList((found,))
+
+
+def _named_value(key: IssueKey, origin: ProjectId) -> TomlValue:
+    if key.project == origin:
+        return str(key.id)
+    return {TARGET: str(key.id), PROJECT: str(key.project)}
+
+
+def relation_value(
+    *, many: bool, keys: FrozenList[IssueKey], origin: ProjectId
+) -> TomlValue:
+    match keys:
+        case [one] if not many:
+            return _named_value(one, origin)
+        case _:
+            return [_named_value(key, origin) for key in keys]

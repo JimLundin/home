@@ -3,16 +3,15 @@ lazy from collections.abc import Sequence
 from ordered import FrozenList
 
 from home.core.backend.root import debug_quoted
-from home.core.canvas.root import issue_key
 from home.core.flow.eval import Move
 from home.core.flow.findings import Finding, Report, of_issue
 from home.core.flow.snapshot import named, subject
 from home.core.flow.vocabulary import Severity
-from home.core.issue.observation import Invalid, Observation
+from home.core.issue.observation import Invalid
 from home.core.refusal import Refused
 lazy from home.core.canvas.root import CanvasKey
 lazy from home.core.canvas.stray import Held
-lazy from home.core.flow.given import Fetched, Listed, Resolved
+lazy from home.core.flow.given import Fetched, Listed
 lazy from home.core.flow.snapshot import Snapshot
 lazy from home.core.project import Project
 
@@ -33,7 +32,8 @@ def providers(projects: Sequence[Project]) -> FrozenList[str]:
             [
                 project.name
                 for project in projects
-                if profile in project.provides
+                for provided in project.provides
+                if provided == profile
             ],
         )
         for profile in profiles
@@ -58,7 +58,6 @@ def check(home: Snapshot) -> Report:
         _error(None, problem)
         for problem in (
             *home.listing.problems,
-            *home.unread,
             *providers(home.listing.projects),
         )
     ]
@@ -79,36 +78,22 @@ def check(home: Snapshot) -> Report:
     return Report(FrozenList(found))
 
 
-def _unheld(fetched: Fetched, resolved: Resolved) -> str | None:
-    suffix = ": write the canvas under an issue that exists, or remove it"
-    match resolved.get(issue_key(fetched.key)):
-        case Observation():
-            return None
-        case Refused(reason):
-            return f"{reason}{suffix}"
-        case None:
-            return f"{fetched.key.issue} wasn't looked up{suffix}"
-
-
-def _canvas_wrong(fetched: Fetched, resolved: Resolved) -> str | None:
+def _canvas_wrong(fetched: Fetched) -> str | None:
     match fetched.got:
         case Refused(reason):
             return reason
         case None:
             return "the store lists it but returns nothing"
         case _:
-            return _unheld(fetched, resolved)
+            return None
 
 
 def canvases(
-    home: Snapshot, every: Held[Fetched] | Refused, resolved: Resolved
+    home: Snapshot, every: Held[Fetched] | Refused
 ) -> FrozenList[Finding]:
     if isinstance(every, Refused):
         return FrozenList((_error(None, f"canvases: {every.reason}"),))
-    wrong = (
-        (fetched, _canvas_wrong(fetched, resolved))
-        for fetched in every.canvases
-    )
+    wrong = ((fetched, _canvas_wrong(fetched)) for fetched in every.canvases)
     named_wrong = (
         _error(canvas_named(home, fetched.key), message)
         for fetched, message in wrong

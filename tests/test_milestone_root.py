@@ -4,7 +4,7 @@ from ordered import FrozenList, FrozenOrderedDict
 
 from home.core.flow.root import load
 from home.core.flow.vocabulary import Flow
-from home.core.ids import ProjectId, Slug
+from home.core.ids import ProjectId
 from home.core.issue.model import Datum, Issue, Text
 from home.core.issue_ids import IssueId, IssueKey
 from home.core.milestone.root import (
@@ -20,17 +20,12 @@ from home.core.milestone.root import (
     Tally,
     asked,
     closed,
-    closing_message,
-    decode,
     due_parse,
-    encode,
     followed,
-    fresh,
     listing_of,
     listing_wire,
     named,
     opened,
-    opening_message,
     ordered,
     own,
 )
@@ -64,53 +59,6 @@ def test_a_due_date_is_a_day_of_the_calendar_written_yyyy_mm_dd() -> None:
     assert due_parse("2024-02-29") == Due(2024, 2, 29)
     assert due_parse("2025-02-29") is None
     assert due_parse("0000-01-01") is None
-
-
-def test_a_milestone_file_holds_its_title_state_and_due_date_above_its_description() -> (
-    None
-):
-    milestone = Milestone(
-        "3. Owned playable slice", DUE, State.CLOSED, "Every table loads."
-    )
-    text = encode(milestone)
-    assert text == (
-        '+++\ntitle = "3. Owned playable slice"\nstate = "closed"\n'
-        "due = 2026-12-01\n+++\n\nEvery table loads.\n"
-    )
-    assert decode(text) == milestone
-
-
-def test_a_milestone_file_without_a_state_is_refused() -> None:
-    assert decode('+++\ntitle = "Beta"\n+++\n') == Refused(
-        "its state is neither open nor closed"
-    )
-
-
-def test_a_milestone_file_without_a_title_or_front_matter_is_refused() -> None:
-    assert decode('+++\nstate = "open"\n+++\n') == Refused("it has no title")
-    assert decode('+++\ntitle = " "\nstate = "open"\n+++\n') == Refused(
-        "it has no title"
-    )
-    assert decode("title = 1") == Refused("it has no +++ front matter")
-
-
-def test_a_milestone_file_with_a_bad_due_date_is_refused() -> None:
-    head = '+++\ntitle = "B"\nstate = "open"\n'
-    refusal = Refused("its due date isn't a date")
-    assert decode(f'{head}due = "2026-12-01"\n+++\n') == refusal
-    assert decode(f"{head}due = 2026-12-01T10:00:00\n+++\n") == refusal
-    assert decode(f"{head}due = 2026-02-30\n+++\n") == Refused(
-        "its front matter: invalid TOML at line 3, column 7"
-    )
-    assert decode(f"{head}due = 2026-12-01\n+++\n") == Milestone(
-        "B", DUE, State.OPEN, ""
-    )
-
-
-def test_a_milestone_title_with_quotes_is_written_the_way_toml_does() -> None:
-    milestone = Milestone('He said "hi"', None, State.OPEN, "")
-    assert encode(milestone).startswith("+++\ntitle = 'He said \"hi\"'\n")
-    assert decode(encode(milestone)) == milestone
 
 
 def test_milestones_are_ordered_by_due_date_then_title() -> None:
@@ -149,11 +97,9 @@ def test_a_milestone_command_is_parsed_or_answered_with_its_usage() -> None:
     assert asked(["milestone", "show", "p"]) == Refused(
         "home milestone show <project> <title>"
     )
-    assert asked(["milestone", "close", "p", "t", "done", "now"]) == AskedClose(
-        "p", "t", "done now"
-    )
-    assert asked(["milestone", "close", "p", "t"]) == Refused(
-        "home milestone close <project> <title> <reason>..."
+    assert asked(["milestone", "close", "p", "t"]) == AskedClose("p", "t")
+    assert asked(["milestone", "close", "p"]) == Refused(
+        "home milestone close <project> <title>"
     )
 
 
@@ -225,18 +171,6 @@ def test_closing_changes_the_state_once() -> None:
     assert closed(shut) == Refused('milestone "Alpha" is already closed')
 
 
-def test_commit_messages_name_the_milestone_and_the_reason() -> None:
-    assert opening_message(ALPHA) == "Open milestone Alpha"
-    assert closing_message(ALPHA, " done ") == "Close milestone Alpha: done"
-
-
-def test_a_fresh_slug_is_the_first_candidate_no_record_holds() -> None:
-    held = FrozenList((Record("aaaaaaaa", ALPHA),))
-    candidates = FrozenList((Slug("aaaaaaaa"), Slug("bbbbbbbb")))
-    assert fresh(candidates, held) == Slug("bbbbbbbb")
-    assert fresh(FrozenList((Slug("aaaaaaaa"),)), held) is None
-
-
 def test_a_kept_milestone_set_is_either_records_or_a_reason() -> None:
     project = ProjectId("abc234")
     assert Kept(project, FrozenList()).milestones == FrozenList()
@@ -282,7 +216,6 @@ def issue(
         FrozenList(),
         FrozenList(),
         "",
-        FrozenList(),
     )
 
 

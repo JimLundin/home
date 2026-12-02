@@ -1,17 +1,11 @@
 from dataclasses import dataclass
 from typing import override
 
-from ordered import FrozenList
-
 from home.core.clock import U64_MAX
-from home.core.tracker import IdKind, Issuer, Issuers, positive_number
+from home.core.tracker import GITHUB, positive_number
 lazy from home.core.issue_ids import IssueId
 
-ADAPTER = "github"
-
-ISSUER = Issuer(ADAPTER, IdKind.NUMBER)
-
-ISSUERS = Issuers(FrozenList((ISSUER,)))
+ADAPTER = GITHUB
 
 
 @dataclass(frozen=True, order=True, slots=True)

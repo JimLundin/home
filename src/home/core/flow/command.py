@@ -3,7 +3,7 @@ from enum import Enum, auto
 from itertools import starmap
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered import FrozenList
 
 from home.core.backend.root import RUST_WHITESPACE, debug_quoted
 from home.core.canvas.root import CanvasKey, CanvasName, canvas_name, issue_key
@@ -17,8 +17,6 @@ from home.core.flow.change import (
     said,
 )
 from home.core.flow.given import (
-    Given,
-    GivenCheck,
     Need,
     NeedCanvases,
     NeedCheck,
@@ -29,6 +27,7 @@ from home.core.flow.given import (
     SourceStdin,
     Wanted,
 )
+from home.core.flow.snapshot import issue_id_named, untracked
 from home.core.flow.vocabulary import Field, FieldTypeBool, FieldTypeTexts, Flow
 from home.core.issue.model import (
     TITLE,
@@ -51,7 +50,7 @@ from home.core.issue.model import (
     Title,
 )
 from home.core.issue.model import Body as BodyChange
-from home.core.issue_ids import IssueId, IssueKey
+from home.core.issue_ids import IssueKey
 from home.core.layout import HOME_FILE
 from home.core.refusal import Refused
 lazy from home.core.flow.snapshot import Snapshot
@@ -75,8 +74,8 @@ USAGE = """usage: home <command>, from anywhere in the home
       Reads one issue of the project as JSON, by its tracker's ID.
   home issue new <project> <kind> <title> [<field>=<value>...]
       Opens an issue of the kind in the project, named by its name or id,
-      with the kind's sections and a fresh id, which it prints. Give the
-      title as one argument.
+      with the kind's sections, printing the id its tracker gives it. Give
+      the title as one argument.
   home issue move <project> <id> stage|status <to> [--signed-off] [<reason>...]
       Moves the stage or status, the only way to change either, and logs
       the move and its reason, marking a move off the stage's usual next
@@ -107,8 +106,8 @@ USAGE = """usage: home <command>, from anywhere in the home
       description. Give the title as one argument.
   home milestone show <project> <title>
       Prints the project's milestone of that title as JSON.
-  home milestone close <project> <title> <reason>...
-      Closes the milestone, recording the reason in the home's history.
+  home milestone close <project> <title>
+      Closes the milestone.
   home canvas put <project> <id> <name> [--file <path>]
       Writes the issue's canvas of that name, in place of any written
       before, from the file's JSON or else stdin's, dated and signed.
@@ -137,13 +136,8 @@ tracker gave it.
 
 Each write signs and dates the log and is read back against the flow: a
 structural problem or a broken error rule refuses it, and anything softer
-is written with a warning. A write the home keeps is committed to the home,
-signed by HOME_BY.
+is written with a warning.
 """
-
-NO_FRESH_ID = (
-    "no issue id is free: the clock is before 2026, or every draw is taken"
-)
 
 HOMELESS_EXIT = 2
 
@@ -265,31 +259,6 @@ def issue(command: Command) -> IssueKey | None:
             return None
 
 
-def _own(command: Command) -> FrozenList[IssueKey]:
-    own = issue(command)
-    return FrozenList((own,) if own is not None else ())
-
-
-def issues(
-    command: Command, given: Given | None, targets: FrozenList[IssueKey]
-) -> FrozenOrderedSet[IssueKey]:
-    match command, given:
-        case CommandCheck(), GivenCheck(checked):
-            held = checked.canvases
-            keys = (
-                FrozenList()
-                if isinstance(held, Refused)
-                else FrozenList(
-                    issue_key(fetched.key) for fetched in held.canvases
-                )
-            )
-            return FrozenOrderedSet(sorted(keys))
-        case CommandEdit(), _:
-            return FrozenOrderedSet(sorted((*targets, *_own(command))))
-        case _:
-            return FrozenOrderedSet(_own(command))
-
-
 def homeless() -> tuple[str, int]:
     return (
         f"home: no home here: no folder above holds {HOME_FILE}\n",
@@ -318,27 +287,11 @@ def _slashed_naming(home: Snapshot, words: Sequence[str]) -> Command | None:
             return None
 
 
-def _issue_id(
-    home: Snapshot, project: ProjectId, called: str, text: str
-) -> IssueId | Refused:
-    read = home.ids.read(project, text)
-    if isinstance(read, IssueId):
-        return read
-    said_so = read.said(called, text)
-    slashed = _slashed(home, text)
-    if slashed is None:
-        return Refused(said_so)
-    other, identity = slashed
-    return Refused(
-        f'{said_so}: name another project\'s issue as <project> <id>, like "{other} {identity}"'
-    )
-
-
 def _project(home: Snapshot, name: str) -> ProjectId | Refused:
     known = home.project(name)
     if known is None:
         return Refused(f"no project is called {name}")
-    return known.key
+    return untracked(home, known.key) or known.key
 
 
 def _key(home: Snapshot, naming: tuple[str, str]) -> IssueKey | Refused:
@@ -346,7 +299,7 @@ def _key(home: Snapshot, naming: tuple[str, str]) -> IssueKey | Refused:
     project = _project(home, name)
     if isinstance(project, Refused):
         return project
-    identity = _issue_id(home, project, name, word)
+    identity = issue_id_named(home, project, name, word)
     if isinstance(identity, Refused):
         return identity
     return IssueKey(project, identity)
@@ -481,21 +434,16 @@ def _changing(
 
 
 def _opening(
-    home: Snapshot,
-    fresh: IssueId | None,
-    naming: tuple[str, str, str],
-    pairs: Sequence[str],
+    home: Snapshot, naming: tuple[str, str, str], pairs: Sequence[str]
 ) -> Command:
     name, kind, title = naming
     project = _project(home, name)
     if isinstance(project, Refused):
         return _wrong(project)
-    if fresh is None:
-        return CommandWrong(NO_FRESH_ID)
     fields = _settings(home, kind, pairs)
     if isinstance(fields, Refused):
         return _wrong(fields)
-    return CommandEdit(EditNew(fresh, NewIssue(project, kind, title, fields)))
+    return CommandEdit(EditNew(NewIssue(project, kind, title, fields)))
 
 
 def _change_of(field: str, value: Datum) -> IssueChange:
@@ -578,12 +526,10 @@ def _change_command(home: Snapshot, words: Sequence[str]) -> Command:
     return _changing(home, naming, change)
 
 
-def _issue_command(
-    home: Snapshot, fresh: IssueId | None, words: Sequence[str]
-) -> Command:
+def _issue_command(home: Snapshot, words: Sequence[str]) -> Command:
     match words:
         case ["new", name, kind, title, *pairs]:
-            return _opening(home, fresh, (name, kind, title), pairs)
+            return _opening(home, (name, kind, title), pairs)
         case ["list", name]:
             return _listing(home, name)
         case ["show", name, word]:
@@ -612,9 +558,7 @@ def _canvas_command(home: Snapshot, words: Sequence[str]) -> Command:
             return CommandUsage()
 
 
-def command(
-    arguments: FrozenList[str], home: Snapshot, fresh: IssueId | None
-) -> Command:
+def command(arguments: FrozenList[str], home: Snapshot) -> Command:
     refused = _slashed_naming(home, arguments)
     if refused is not None:
         return refused
@@ -622,16 +566,14 @@ def command(
         case ["check"]:
             return CommandCheck()
         case ["issue", *words]:
-            return _issue_command(home, fresh, words)
+            return _issue_command(home, words)
         case ["canvas", *words]:
             return _canvas_command(home, words)
         case _:
             return CommandUsage()
 
 
-def asked(
-    arguments: FrozenList[str], home: Snapshot, fresh: IssueId | None
-) -> Asked:
+def asked(arguments: FrozenList[str], home: Snapshot) -> Asked:
     match arguments:
         case ["repos"]:
             return AskedLocal(Local.STATUS)
@@ -644,4 +586,4 @@ def asked(
         case ["skills"]:
             return AskedLocal(Local.SKILLS)
         case _:
-            return AskedFlow(command(arguments, home, fresh))
+            return AskedFlow(command(arguments, home))

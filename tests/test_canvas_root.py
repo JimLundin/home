@@ -7,8 +7,6 @@ from home.core.canvas.progress import CountBar, Counted, OverTotal, Progress
 from home.core.canvas.root import (
     BadName,
     Canvas,
-    CanvasEntry,
-    CanvasFile,
     CanvasKey,
     CanvasName,
     CodeBlock,
@@ -19,9 +17,6 @@ from home.core.canvas.root import (
     ProseText,
     block_checked,
     canvas_encode,
-    canvas_entry_of,
-    canvas_file_encode,
-    canvas_file_parse,
     canvas_markdown,
     canvas_name,
     canvas_new,
@@ -38,7 +33,6 @@ from home.core.canvas.rules import (
     short,
 )
 from home.core.canvas.statechart import UnknownTo
-from home.core.clock import UnixMillis
 from home.core.ids import ProjectId
 from home.core.issue_ids import IssueId, IssueKey
 lazy from home.core.canvas.wire import Listed
@@ -57,14 +51,6 @@ def _canvas() -> Canvas:
     built = canvas_new("Why a store", (PROSE,))
     assert isinstance(built, Canvas)
     return built
-
-
-def _file() -> CanvasFile:
-    return CanvasFile(
-        written=UnixMillis(1_795_000_000_000),
-        by="devbox·claude",
-        canvas=_canvas(),
-    )
 
 
 def test_a_canvas_name_is_lowercase_words_joined_by_dashes() -> None:
@@ -91,17 +77,6 @@ def test_a_name_that_isnt_lowercase_words_joined_by_dashes_is_refused_saying_how
             str(refused)
             == f"`{name}` isn't a canvas name: name it with lowercase words joined by `-`, such as `design-tree`"
         )
-
-
-def test_a_canvas_file_reads_back_as_it_was_written() -> None:
-    assert canvas_file_parse(canvas_file_encode(_file())) == _file()
-
-
-def test_a_canvas_file_is_written_pretty_with_a_closing_newline() -> None:
-    assert (
-        canvas_file_encode(_file())
-        == '{\n  "written": 1795000000000,\n  "by": "devbox·claude",\n  "canvas": {\n    "title": "Why a store",\n    "blocks": [\n      {\n        "prose": {\n          "text": "The core decides; the store **keeps**."\n        }\n      }\n    ]\n  }\n}\n'
-    )
 
 
 def test_a_canvas_is_read_from_its_json_with_each_block_named_by_its_kind() -> (
@@ -133,17 +108,11 @@ def test_a_canvas_reads_back_from_its_encoding() -> None:
     assert canvas_parse(canvas_encode(built)) == built
 
 
-def test_json_that_isnt_a_canvas_or_a_canvas_file_is_refused_as_not_a_canvas() -> (
-    None
-):
+def test_json_that_isnt_a_canvas_is_refused_as_not_a_canvas() -> None:
     refused = [
         canvas_parse('{"blocks": []}'),
-        canvas_file_parse('{"canvas": {"title": "t", "blocks": []}}'),
         canvas_parse("not json"),
         canvas_parse('{"title": "t", "blocks": [], "extra": 1}'),
-        canvas_file_parse(
-            '{"written": -1, "by": "b", "canvas": {"title": "t", "blocks": []}}'
-        ),
     ]
     for found in refused:
         assert isinstance(found, Json)
@@ -155,37 +124,29 @@ def test_a_block_is_named_by_exactly_one_kind() -> None:
     assert isinstance(canvas_parse(both), Json)
 
 
-def test_a_canvas_file_whose_progress_breaks_a_drawing_rule_is_refused_as_a_canvas_is() -> (
+def test_a_canvas_whose_progress_breaks_a_drawing_rule_is_refused_as_a_canvas_is() -> (
     None
 ):
     canvas = '{"title": "t", "blocks": [{"progress": {"label": "Build", "bar": {"count": {"done": 3, "total": 2}}}}]}'
-    file = f'{{"written": 5, "by": "devbox·claude", "canvas": {canvas}}}'
     refused = OverTotal("Build", 3, 2)
-    assert canvas_file_parse(file) == refused
     assert canvas_parse(canvas) == refused
 
 
-def test_a_canvas_file_whose_canvas_breaks_a_drawing_rule_is_refused_as_a_canvas_is() -> (
+def test_a_canvas_whose_canvas_breaks_a_drawing_rule_is_refused_as_a_canvas_is() -> (
     None
 ):
     canvas = '{"title": "t", "blocks": [{"statechart": {"states": [{"id": "open", "label": "Open"}], "start": "open", "transitions": [{"from": "open", "to": "gone", "event": "go"}], "path": []}}]}'
-    file = f'{{"written": 5, "by": "devbox·claude", "canvas": {canvas}}}'
     refused = UnknownTo("gone")
-    assert canvas_file_parse(file) == refused
     assert canvas_parse(canvas) == refused
 
 
 CROWDED = '{"title": "t", "blocks": [{"diagram": {"nodes": [{"id": "a", "label": "A", "step": 1}, {"id": "a", "label": "B", "step": 1}], "edges": [], "groups": []}}]}'
 
 
-def test_decoding_a_canvas_or_a_canvas_file_that_breaks_a_drawing_rule_refuses_it_by_any_path() -> (
-    None
-):
+def test_decoding_a_canvas_that_breaks_a_drawing_rule_refuses_it() -> None:
     said = "two nodes are called `a`: give each node its own id"
-    file = f'{{"written": 5, "by": "devbox·claude", "canvas": {CROWDED}}}'
     assert canvas_parse(CROWDED) == Twice("node", "a")
-    assert canvas_file_parse(file) == Twice("node", "a")
-    assert str(canvas_file_parse(file)) == said
+    assert str(canvas_parse(CROWDED)) == said
 
 
 def test_a_canvas_built_with_a_block_that_breaks_a_drawing_rule_is_refused_as_decoding_it_is() -> (
@@ -238,13 +199,6 @@ def test_the_schema_is_json_that_names_the_canvas_fields() -> None:
     assert '"title"' in schema
     assert '"blocks"' in schema
     assert '"additionalProperties": false' in schema
-
-
-def test_a_canvas_entry_takes_its_stamp_from_the_file() -> None:
-    name = CanvasName("design")
-    assert canvas_entry_of(name, _file()) == CanvasEntry(
-        name, UnixMillis(1_795_000_000_000), "devbox·claude"
-    )
 
 
 def test_canvas_keys_order_by_project_then_issue_then_name() -> None:

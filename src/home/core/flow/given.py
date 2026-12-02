@@ -1,14 +1,13 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-lazy from collections.abc import Mapping
 
 lazy from ordered import FrozenList
 
-from home.core.issue.observation import Observation
-from home.core.issue_ids import IssueId, IssueKey
-from home.core.refusal import Refused
 lazy from home.core.canvas.stray import Held
 lazy from home.core.ids import ProjectId
+lazy from home.core.issue.observation import Observation
+lazy from home.core.issue_ids import IssueId
+lazy from home.core.refusal import Refused
 
 if TYPE_CHECKING:
     from home.core.canvas.root import CanvasFile, CanvasKey, CanvasName
@@ -99,5 +98,3 @@ class GivenMilestones:
 
 
 type Given = GivenText | GivenCanvases | GivenCheck | GivenMilestones
-
-type Resolved = Mapping[IssueKey, Observation | Refused]

@@ -3,15 +3,7 @@ from typing import Annotated, override
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList
-from pydantic import (
-    BaseModel,
-    BeforeValidator,
-    Discriminator,
-    PlainSerializer,
-    Tag,
-    ValidationError,
-    WithJsonSchema,
-)
+from pydantic import BaseModel, Discriminator, Tag, ValidationError
 from pydantic_core import to_json
 
 from home.core.canvas.changes import Changes, ChangesError
@@ -21,10 +13,10 @@ from home.core.canvas.progress import Progress, ProgressError
 from home.core.canvas.rules import LongLabel, Twice, trimmed
 from home.core.canvas.schema import schemars_like
 from home.core.canvas.statechart import Statechart, StatechartError
-from home.core.canvas.wire import U64_MAX, Listed, lone_key
-from home.core.clock import UnixMillis
+from home.core.canvas.wire import Listed, lone_key
 from home.core.issue_ids import IssueKey
 lazy from home.core.canvas.code import CodeRef
+lazy from home.core.clock import UnixMillis
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue_ids import IssueId
 
@@ -50,26 +42,6 @@ type CanvasError = (
     | OptionsError
     | ChangesError
 )
-
-
-def _millis(value: object) -> object:
-    match value:
-        case int() if type(value) is int and 0 <= value <= U64_MAX:
-            return UnixMillis(value)
-        case _:
-            return value
-
-
-def _wire_millis(moment: UnixMillis) -> int:
-    return moment.value
-
-
-type Millis = Annotated[
-    UnixMillis,
-    BeforeValidator(_millis),
-    PlainSerializer(_wire_millis, return_type=int),
-    WithJsonSchema({"type": "integer", "format": "uint64", "minimum": 0}),
-]
 
 
 class ProseText(BaseModel, frozen=True, extra="forbid"):
@@ -121,8 +93,9 @@ class Canvas(BaseModel, frozen=True, extra="forbid"):
     blocks: Listed[Block]
 
 
-class CanvasFile(BaseModel, frozen=True, extra="forbid"):
-    written: Millis
+@dataclass(frozen=True, slots=True)
+class CanvasFile:
+    written: UnixMillis
     by: str
     canvas: Canvas
 
@@ -228,26 +201,6 @@ def canvas_markdown(canvas: Canvas) -> str:
     ])
 
 
-def canvas_file_parse(text: str) -> CanvasFile | CanvasError:
-    file = _decoded(text, CanvasFile)
-    match file:
-        case CanvasFile():
-            canvas = canvas_new(file.canvas.title, file.canvas.blocks)
-            match canvas:
-                case Canvas():
-                    return CanvasFile(
-                        written=file.written, by=file.by, canvas=canvas
-                    )
-                case _:
-                    return canvas
-        case _:
-            return file
-
-
-def canvas_file_encode(file: CanvasFile) -> str:
-    return file.model_dump_json(indent=2) + "\n"
-
-
 @dataclass(frozen=True, order=True, slots=True)
 class CanvasName:
     text: str
@@ -280,17 +233,6 @@ class CanvasKey:
     project: ProjectId
     issue: IssueId
     name: CanvasName
-
-
-@dataclass(frozen=True, slots=True)
-class CanvasEntry:
-    name: CanvasName
-    written: UnixMillis
-    by: str
-
-
-def canvas_entry_of(name: CanvasName, file: CanvasFile) -> CanvasEntry:
-    return CanvasEntry(name, file.written, file.by)
 
 
 def issue_key(key: CanvasKey) -> IssueKey:

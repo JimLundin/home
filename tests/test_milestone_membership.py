@@ -13,6 +13,7 @@ from home.core.issue.body import body_of
 from home.core.issue.model import Datum, Issue, Text
 from home.core.issue.observation import Observation, Valid
 from home.core.issue_ids import IssueId, IssueKey
+from home.core.milestone import membership
 from home.core.milestone.membership import (
     Follower,
     Membership,
@@ -20,14 +21,12 @@ from home.core.milestone.membership import (
     findings,
     followers,
     members,
-    membership_of,
     refusal,
     tallied,
 )
 from home.core.milestone.root import Kept, Milestone, Record, State, Tally
 from home.core.project import listed
 from home.core.refusal import Refused
-from home.core.tracker import Issuers
 from tests.helpers import ROOT
 
 FLOW_TEXT = (
@@ -36,13 +35,13 @@ FLOW_TEXT = (
 
 PROJECT = ProjectId("7r5n23")
 
-SPEC = "0tm7zt00"
+SPEC = "10"
 
-CHILD = "0tm7zx0c"
+CHILD = "23"
 
-LONE = "0tm7zy00"
+LONE = "30"
 
-TABLE = f'[projects.{PROJECT}]\nname = "conductor"\ntitle = "Conductor"\nroot = "{ROOT}"\n'
+TABLE = f'[projects.{PROJECT}]\nname = "conductor"\ntitle = "Conductor"\nroot = "{ROOT}"\n[projects.{PROJECT}.backends.tracker]\nadapter = "github"\nresource = "owner/repo"\n'
 
 
 def flow() -> Flow:
@@ -82,7 +81,6 @@ def issue(
         FrozenList(),
         FrozenList(),
         "",
-        FrozenList(),
     )
 
 
@@ -106,8 +104,6 @@ def home(*issues: Issue) -> Snapshot:
             FrozenList(
                 Observation(Valid(made, body_of(""))) for made in issues
             ),
-            FrozenList(),
-            Issuers(),
         )
     )
 
@@ -127,10 +123,10 @@ def change(target: Issue, *mutations: MutationSet | MutationRelate) -> Change:
 
 def test_a_child_belongs_to_the_milestone_of_the_issue_it_follows() -> None:
     issues = FrozenList((spec(), child(), lone(None)))
-    assert membership_of(flow(), issues, child()) == Membership(PROJECT, "Beta")
-    assert membership_of(flow(), issues, spec()) == Membership(PROJECT, "Beta")
-    assert membership_of(flow(), issues, lone(None)) is None
-    assert membership_of(flow(), FrozenList((child(),)), child()) is None
+    assert membership.of(flow(), issues, child()) == Membership(PROJECT, "Beta")
+    assert membership.of(flow(), issues, spec()) == Membership(PROJECT, "Beta")
+    assert membership.of(flow(), issues, lone(None)) is None
+    assert membership.of(flow(), FrozenList((child(),)), child()) is None
 
 
 def test_members_are_the_issues_that_belong_to_a_titled_milestone() -> None:
@@ -153,7 +149,7 @@ def test_a_tally_counts_open_and_closed_members_by_title_in_order() -> None:
         spec(),
         child("done"),
         lone("Alpha"),
-        issue("0tm7zz00", "task", "open", "Beta"),
+        issue("31", "task", "open", "Beta"),
     ))
     assert tallied(flow(), issues, PROJECT) == FrozenOrderedDict([
         ("Alpha", Tally(open=1, closed=0)),
@@ -185,6 +181,32 @@ def test_reparenting_makes_the_issue_follow_its_new_parent() -> None:
         child(), MutationRelate("blocked_by", many=True, targets=FrozenList())
     )
     assert followers(flow(), issues, blocking) == FrozenList()
+
+
+def test_setting_the_parent_makes_the_issue_follow_its_new_parent() -> None:
+    issues = FrozenList((spec(), child()))
+    related = change(child(), MutationSet("parent", Text(SPEC)))
+    assert followers(flow(), issues, related) == FrozenList((
+        Follower(child(), "Beta"),
+    ))
+
+
+def test_an_issue_that_follows_a_spec_of_another_project_has_no_followers() -> (
+    None
+):
+    abroad = replace(
+        child(),
+        links=FrozenOrderedDict({
+            "parent": FrozenList((
+                IssueKey(ProjectId("m80000"), IssueId(SPEC)),
+            ))
+        }),
+    )
+    issues = FrozenList((spec(), abroad))
+    related = change(
+        abroad, MutationRelate("parent", many=False, targets=FrozenList())
+    )
+    assert followers(flow(), issues, related) == FrozenList()
 
 
 def test_an_issue_with_its_own_milestone_and_a_parent_is_refused() -> None:

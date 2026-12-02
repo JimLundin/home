@@ -22,7 +22,7 @@ from home.core.issue.observation import Invalid, Locator
 from home.core.issue_ids import IssueId, IssueKey
 from home.core.project import Listing, Project
 from home.core.refusal import Refused
-from home.core.tracker import Ids
+from home.core.tracker import ids_of
 from tests.github_mapping import (
     HERE,
     REMOTE,
@@ -189,10 +189,10 @@ def test_one_final_footer_supplies_typed_fields_and_relations_by_issue_id_outsid
 def test_a_footer_relation_names_another_project_s_issue_by_its_project_and_id() -> (
     None
 ):
-    body = "Read me\n\n```project-data\nschema = 1\n[relations]\nparent = { project = 'hyn162', id = '0trfecpc' }\n```"
+    body = "Read me\n\n```project-data\nschema = 1\n[relations]\nparent = { project = '000001', id = '42' }\n```"
     issue = editable(read(record(body)))
     assert issue.links.get("parent") == FrozenList([
-        IssueKey(REMOTE, IssueId("0trfecpc"))
+        IssueKey(REMOTE, IssueId("42"))
     ])
 
 
@@ -463,9 +463,8 @@ def snapshot_of(project: Project) -> Snapshot:
         flow_of(),
         Listing(FrozenList([project])),
         FrozenList(),
-        FrozenList(),
         Graph(),
-        Ids(),
+        ids_of(FrozenList([project])),
         FrozenOrderedSet(),
     )
 

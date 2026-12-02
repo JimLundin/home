@@ -1,7 +1,7 @@
 from dataclasses import replace
 from pathlib import Path
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from home.core.clock import UnixMillis
 from home.core.flow.root import load as load_flow
@@ -11,7 +11,6 @@ from home.core.github.configuration import Configuration, load
 from home.core.github.mapping.read import Reading
 from home.core.github.mapping.root import observe
 from home.core.github.native import Record
-from home.core.github.number import ISSUER
 from home.core.ids import ProjectId
 from home.core.issue.native import NativeIssue
 from home.core.issue.observation import Locator, Observation, Valid
@@ -27,7 +26,7 @@ HERE = ProjectId("000071")
 
 OTHER = ProjectId("000001")
 
-REMOTE = ProjectId("hyn162")
+REMOTE = ProjectId("000001")
 
 
 def flow_of(text: str = "") -> Flow:
@@ -78,7 +77,7 @@ def with_native(
 
 
 def ids() -> Ids:
-    return Ids().with_(HERE, ISSUER).with_(OTHER, ISSUER)
+    return Ids(FrozenOrderedSet((HERE, OTHER)))
 
 
 def read(

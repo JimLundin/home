@@ -1,9 +1,8 @@
 import itertools
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered import FrozenList
 
 from home.core.canvas.root import CanvasKey, CanvasName
-from home.core.canvas.stray import Held
 from home.core.flow.change import EditChange, EditNew
 from home.core.flow.command import (
     USAGE,
@@ -25,14 +24,9 @@ from home.core.flow.command import (
     command,
     homeless,
     issue,
-    issues,
     needs,
 )
 from home.core.flow.given import (
-    Checked,
-    Fetched,
-    GivenCheck,
-    GivenText,
     NeedCanvases,
     NeedCheck,
     NeedMilestones,
@@ -65,9 +59,7 @@ from home.core.issue_ids import IssueId, IssueKey
 from home.core.refusal import Refused
 from tests.test_flow_snapshot import FLOW_TEXT, FOLDER, TASK, home, inputs
 
-SPEC = "0tm7zt01"
-
-FRESH = IssueId("0tt82007")
+SPEC = "11"
 
 ISSUE = IssueId(TASK)
 
@@ -88,7 +80,7 @@ COMMANDS = (
     "home milestone list <project>",
     "home milestone new <project> <title> [due=<YYYY-MM-DD>] [--file <path>]",
     "home milestone show <project> <title>",
-    "home milestone close <project> <title> <reason>...",
+    "home milestone close <project> <title>",
     "home canvas put <project> <id> <name> [--file <path>]",
     "home canvas show <project> <id> [<name>]",
     "home canvas schema",
@@ -105,9 +97,7 @@ def words(line: str) -> FrozenList[str]:
 
 
 def parsed(line: str, snapshot: Snapshot | None = None) -> Command:
-    return command(
-        words(line), snapshot if snapshot is not None else home(), FRESH
-    )
+    return command(words(line), snapshot if snapshot is not None else home())
 
 
 def changing(change: Move | NoteChange | BodyChange | Checklist) -> Command:
@@ -124,21 +114,14 @@ def wrong(line: str) -> str:
     return result.reason
 
 
-def test_a_new_issue_takes_the_fresh_id() -> None:
+def test_a_new_issue_names_no_id_of_its_own() -> None:
     assert parsed(f"issue new home task Do-it parent={SPEC}") == CommandEdit(
         EditNew(
-            FRESH,
             NewIssue(
                 FOLDER, "task", "Do-it", FrozenList((("parent", Text(SPEC)),))
-            ),
+            )
         )
     )
-
-
-def test_a_new_issue_without_a_free_id_says_so() -> None:
-    result = command(words("issue new home task T"), home(), None)
-    assert isinstance(result, CommandWrong)
-    assert result.reason.startswith("no issue id is free")
 
 
 def test_the_words_name_a_command() -> None:
@@ -241,13 +224,12 @@ def test_a_flag_field_is_true_or_false() -> None:
     assert parsed("issue new home task T urgent=true", snapshot) == (
         CommandEdit(
             EditNew(
-                FRESH,
                 NewIssue(
                     FOLDER,
                     "task",
                     "T",
                     FrozenList((("urgent", Bool(flag=True)),)),
-                ),
+                )
             )
         )
     )
@@ -273,6 +255,18 @@ def test_issues_are_listed_and_shown_by_project_and_id() -> None:
     assert needs(parsed("issue list home")) is None
 
 
+def test_a_project_without_a_github_tracker_is_refused_by_name() -> None:
+    for line in (
+        "issue list bare",
+        f"issue show bare {TASK}",
+        f"issue set bare {TASK} a=1",
+        "issue new bare task T",
+        f"canvas show bare {TASK}",
+        f"canvas put bare {TASK} tree",
+    ):
+        assert wrong(line) == "bare has no GitHub tracker", line
+
+
 def test_an_id_the_tracker_cannot_read_says_why() -> None:
     assert wrong("issue show home Not-An-Id!") == (
         '"Not-An-Id!" is no issue ID of home'
@@ -284,7 +278,7 @@ def test_an_issue_named_with_a_slash_is_told_to_name_it_with_a_space() -> None:
         '"home/x" names no issue: name an issue as <project> <id>, like "home x"'
     )
     assert wrong(f"issue show home home/{TASK}") == (
-        '"home/0tm7zx0d" is no issue ID of home: name another project\'s issue as <project> <id>, like "home 0tm7zx0d"'
+        '"home/24" is no issue ID of home: name another project\'s issue as <project> <id>, like "home 24"'
     )
     assert wrong("canvas show home/x y") == (
         '"home/x" names no issue: name an issue as <project> <id>, like "home x"'
@@ -346,47 +340,13 @@ def test_what_a_command_needs_and_which_issue_it_names() -> None:
     assert issue(parsed("check")) is None
 
 
-def test_the_issues_a_command_reaches_come_from_its_own_and_what_was_given() -> (
-    None
-):
-    key = IssueKey(FOLDER, ISSUE)
-    other = IssueKey(FOLDER, IssueId(SPEC))
-    fetched = Fetched(CanvasKey(FOLDER, IssueId(SPEC), CanvasName("x")), None)
-    checked = GivenCheck(
-        Checked(
-            Held(FrozenList((fetched,)), FrozenList()),
-            FrozenList(),
-            FrozenList(),
-            FrozenList(),
-        )
-    )
-    refused = GivenCheck(
-        Checked(Refused("no"), FrozenList(), FrozenList(), FrozenList())
-    )
-    targets = FrozenList((other,))
-    assert issues(parsed("check"), checked, targets) == FrozenOrderedSet((
-        other,
-    ))
-    assert issues(parsed("check"), refused, targets) == FrozenOrderedSet()
-    assert issues(parsed("check"), None, targets) == FrozenOrderedSet()
-    assert issues(
-        parsed(f"issue set home {TASK} a=1"), None, targets
-    ) == FrozenOrderedSet(sorted((key, other)))
-    assert issues(
-        parsed("issue new home task T"), None, targets
-    ) == FrozenOrderedSet((other,))
-    assert issues(
-        parsed(f"issue show home {TASK}"), GivenText("x"), targets
-    ) == FrozenOrderedSet((key,))
-
-
 def test_repos_and_skills_are_done_in_the_home_s_folder_and_the_rest_on_its_issues() -> (
     None
 ):
     snapshot = home()
 
     def local(line: str) -> object:
-        return asked(words(line), snapshot, None)
+        return asked(words(line), snapshot)
 
     assert local("repos") == AskedLocal(Local.STATUS)
     assert local("repos --verify") == AskedLocal(Local.VERIFY)

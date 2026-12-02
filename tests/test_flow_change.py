@@ -4,10 +4,10 @@ from ordered import FrozenList
 
 from home.core.clock import UnixSecs
 from home.core.flow.change import (
+    DRAFT,
     EditChange,
     EditNew,
     edit_key,
-    message,
     names_milestone,
     normalized,
     relates_hierarchy,
@@ -18,23 +18,7 @@ from home.core.flow.role import opening
 from home.core.flow.root import load
 from home.core.flow.vocabulary import Flow
 from home.core.ids import ProjectId
-from home.core.issue.model import (
-    Add,
-    Bool,
-    Check,
-    Checklist,
-    Item,
-    Move,
-    NewIssue,
-    NoteChange,
-    Part,
-    Remove,
-    SetField,
-    Text,
-    Texts,
-    Title,
-)
-from home.core.issue.model import Body as BodyChange
+from home.core.issue.model import Bool, NewIssue, SetField, Text, Texts, Title
 from home.core.issue_ids import IssueId, IssueKey
 
 FLOW_TEXT = (
@@ -43,11 +27,9 @@ FLOW_TEXT = (
 
 PROJECT = ProjectId("7w85je")
 
-TASK = IssueId("0tm7zx0d")
+TASK = IssueId("24")
 
 SECONDS = UnixSecs(1_795_348_800)
-
-ITEM = Item(0, None)
 
 
 def flow() -> Flow:
@@ -56,14 +38,12 @@ def flow() -> Flow:
     return loaded
 
 
-def changing(*changes: SetField | Title | Move) -> EditChange:
+def changing(*changes: SetField | Title) -> EditChange:
     return EditChange(PROJECT, TASK, FrozenList(changes))
 
 
 def opened(*fields: tuple[str, Text]) -> EditNew:
-    return EditNew(
-        TASK, NewIssue(PROJECT, "task", " Write it ", FrozenList(fields))
-    )
+    return EditNew(NewIssue(PROJECT, "task", " Write it ", FrozenList(fields)))
 
 
 def test_a_stamp_is_the_iso_time_of_the_seconds() -> None:
@@ -89,7 +69,7 @@ def test_a_value_is_normalized_by_trimming_white_space_only() -> None:
 
 
 def test_an_edit_names_its_issue() -> None:
-    assert edit_key(opened()) == IssueKey(PROJECT, TASK)
+    assert edit_key(opened()) == IssueKey(PROJECT, DRAFT)
     assert edit_key(changing()) == IssueKey(PROJECT, TASK)
 
 
@@ -108,35 +88,6 @@ def test_an_edit_relates_hierarchy_when_it_sets_a_hierarchy_relation() -> None:
         changing(SetField("blocked_by", Text("x"))), flow()
     )
     assert not relates_hierarchy(changing(Title("T")), flow())
-
-
-def test_an_edit_is_committed_with_a_message_of_what_it_did() -> None:
-    assert message(opened()) == f"Open issue {TASK}: Write it"
-    assert message(
-        changing(Move(Part.STATUS, "ready", "", signed_off=False))
-    ) == (f"Move issue {TASK} to ready")
-    assert message(changing(SetField("priority", Text("high")))) == (
-        f"Set the priority of issue {TASK} to high"
-    )
-    assert message(changing(Title(" New "))) == f"Retitle issue {TASK}: New"
-    assert message(changing(Title("A"), Title("B"))) == f"Change issue {TASK}"
-    assert message(changing()) == f"Change issue {TASK}"
-
-
-def test_a_single_body_note_or_checklist_change_has_its_own_message() -> None:
-    def only(change: BodyChange | NoteChange | Checklist) -> str:
-        return message(EditChange(PROJECT, TASK, FrozenList((change,))))
-
-    assert only(BodyChange("x")) == f"Describe issue {TASK} anew"
-    assert only(NoteChange("x")) == f"Note on issue {TASK}"
-    assert only(Checklist(Add("x"))) == f"Add an item to issue {TASK}"
-    assert only(Checklist(Check(ITEM, done=True))) == (
-        f"Check off an item of issue {TASK}"
-    )
-    assert only(Checklist(Check(ITEM, done=False))) == (
-        f"Uncheck an item of issue {TASK}"
-    )
-    assert only(Checklist(Remove(ITEM))) == f"Remove an item from issue {TASK}"
 
 
 def test_a_project_opens_in_its_idle_status() -> None:

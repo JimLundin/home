@@ -46,9 +46,7 @@ def _holder(flow: Flow, issues: Sequence[Issue], issue: Issue) -> Issue | None:
     )
 
 
-def membership_of(
-    flow: Flow, issues: Sequence[Issue], issue: Issue
-) -> Membership | None:
+def of(flow: Flow, issues: Sequence[Issue], issue: Issue) -> Membership | None:
     match _holder(flow, issues, issue):
         case None:
             return None
@@ -89,7 +87,7 @@ def _follows_own_project(flow: Flow, issue: Issue) -> bool:
 
 
 def _title_of(flow: Flow, issues: Sequence[Issue], issue: Issue) -> str | None:
-    membership = membership_of(flow, issues, issue)
+    membership = of(flow, issues, issue)
     return membership.title if membership is not None else None
 
 
@@ -133,9 +131,7 @@ def members(
 ) -> FrozenList[Issue]:
     wanted = Membership(project, title)
     return FrozenList(
-        issue
-        for issue in issues
-        if membership_of(flow, issues, issue) == wanted
+        issue for issue in issues if of(flow, issues, issue) == wanted
     )
 
 
@@ -149,7 +145,7 @@ def tallied(
     counted = [
         (found.title, closes(flow, issue))
         for issue in issues
-        for found in [membership_of(flow, issues, issue)]
+        for found in [of(flow, issues, issue)]
         if found is not None and found.project == project
     ]
     titles = sorted(dict.fromkeys(title for title, _ in counted))

@@ -46,7 +46,6 @@ def blank() -> Issue:
         FrozenList(),
         FrozenList(),
         "",
-        FrozenList(),
     )
 
 

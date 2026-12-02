@@ -43,28 +43,15 @@ def test_a_root_lists_its_folders_two_deep_without_entering_hidden_ones(
     )
 
 
-def test_the_home_s_md_issue_files_are_read_beside_its_projects(
+def test_configured_carries_the_home_file_and_the_retired_files_beside_it(
     tmp_path: Path,
 ) -> None:
-    folder = tmp_path / "issues" / "a1b2c3"
-    folder.mkdir(parents=True)
-    _ = (folder / "one.md").write_text("+++\n+++\n")
-    _ = (folder / "notes.txt").write_text("not an issue")
-    (folder / "dir.md").mkdir()
-    (tmp_path / "issues" / "milestones").mkdir()
-    _ = (tmp_path / "issues" / "loose.md").write_text("x")
     _home(tmp_path, "[projects.a1b2c3]\n")
     (tmp_path / "docs" / "agents").mkdir(parents=True)
     _ = (tmp_path / "docs" / "agents" / "flow.toml").write_text("")
-    found = files.home_files(tmp_path)
-    assert found.configuration == Configuration(
+    assert files.configured(tmp_path) == Configuration(
         "[projects.a1b2c3]\n", FrozenList(("docs/agents/flow.toml",))
     )
-    dir_file, one = found.issues
-    assert dir_file.location.path == "issues/a1b2c3/dir.md"
-    assert isinstance(dir_file.text, Refused)
-    assert one.location.path == "issues/a1b2c3/one.md"
-    assert one.text == "+++\n+++\n"
 
 
 def test_configured_carries_a_missing_home_file_as_a_refusal(

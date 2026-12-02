@@ -3,22 +3,16 @@ from pathlib import Path
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core.backend.root import Backends, Selection
 from home.core.clock import UnixMillis
-from home.core.flow.graph import Problem
 from home.core.flow.root import load
 from home.core.flow.snapshot import (
     Inputs,
-    Recorded,
     Snapshot,
-    TrackerConfigured,
-    TrackerMarkdown,
+    issue_id_named,
     named,
-    select,
     snapshot_of,
     subject,
-    tracker_of,
-    writable,
+    untracked,
 )
 from home.core.flow.vocabulary import Flow
 from home.core.ids import ProjectId
@@ -32,11 +26,9 @@ from home.core.issue.observation import (
     Unreadable,
     Valid,
 )
-from home.core.issue_ids import IssueId, IssueKey
-from home.core.project import Project, listed
+from home.core.issue_ids import IssueId
+from home.core.project import listed
 from home.core.refusal import Refused
-from home.core.tracker import Issuers
-from tests.helpers import ROOT
 
 FLOW_TEXT = (
     Path(__file__).parent.parent / "rust/crates/home/src/flow/test-flow.toml"
@@ -44,14 +36,17 @@ FLOW_TEXT = (
 
 FOLDER = ProjectId("7w85je")
 
-TASK = "0tm7zx0d"
+BARE = ProjectId("7w85jf")
+
+TASK = "24"
 
 PROJECTS = (
     f'\n[projects.{FOLDER}]\nname = "home"\ntitle = "Home"\n'
+    'root = "e22b7f7b2976650400965d4147ba771675f96076"\n'
+    f'[projects.{FOLDER}.backends.tracker]\nadapter = "github"\nresource = "owner/repo"\n'
+    f'[projects.{BARE}]\nname = "bare"\ntitle = "Bare"\n'
     'root = "e22b7f7b2976650400965d4147ba771675f96076"\n[projects.Bad]\n'
 )
-
-UNREAD = "issues/x/y.md: denied"
 
 
 def task(status: str) -> Issue:
@@ -71,7 +66,6 @@ def task(status: str) -> Issue:
         FrozenList(),
         FrozenList(),
         "",
-        FrozenList(),
     )
 
 
@@ -85,14 +79,8 @@ def flow() -> Flow:
     return loaded
 
 
-def inputs(reading: Flow | Refused, *records: Recorded) -> Inputs:
-    return Inputs(
-        reading,
-        listed(FLOW_TEXT + PROJECTS),
-        FrozenList(records),
-        FrozenList((UNREAD,)),
-        Issuers(),
-    )
+def inputs(reading: Flow | Refused, *records: Observation) -> Inputs:
+    return Inputs(reading, listed(FLOW_TEXT + PROJECTS), FrozenList(records))
 
 
 def home(status: str = "open") -> Snapshot:
@@ -122,7 +110,6 @@ def test_a_home_reads_its_projects_and_issues_and_says_what_it_could_not_read() 
     assert snapshot.listing.problems == FrozenList((
         "home.toml [projects.Bad]: the table's key is not a project id of 6 base 32 digits",
     ))
-    assert snapshot.unread == FrozenList((UNREAD,))
 
 
 def test_a_flow_that_does_not_load_reads_no_issues_and_says_where_it_is() -> (
@@ -154,26 +141,6 @@ def test_an_invalid_record_remains_addressable() -> None:
     assert isinstance(seen.state, Invalid)
     assert seen.state.record.title == "Write it"
     assert snapshot.issue(FOLDER, IssueId(TASK)) is None
-
-
-def test_a_problem_record_reads_as_an_invalid_observation() -> None:
-    problem = Problem(FOLDER, TASK, None, "unreadable")
-    snapshot = snapshot_of(inputs(flow(), problem))
-    key = IssueKey(FOLDER, IssueId(TASK))
-    reading = snapshot.reading(key)
-    assert reading is not None
-    assert reading.state == Invalid(
-        Unreadable(IssueId(TASK), FOLDER, None, None, None, "unreadable")
-    )
-    assert snapshot.reading(IssueKey(FOLDER, IssueId("other"))) is None
-    assert snapshot.observation(FOLDER, IssueId(TASK)) is None
-    assert [seen.id() for seen in snapshot.listed(FOLDER)] == [IssueId(TASK)]
-
-
-def test_a_problem_record_with_an_unreadable_name_is_not_listed() -> None:
-    problem = Problem(FOLDER, "not a slug", None, "unreadable")
-    snapshot = snapshot_of(inputs(flow(), problem))
-    assert snapshot.listed(FOLDER) == FrozenList()
 
 
 def test_inaccessible_and_deleted_records_keep_their_last_known_content() -> (
@@ -262,18 +229,16 @@ def test_the_issues_of_a_project_come_in_creation_order() -> None:
     )
     second = Observation(
         Valid(
-            replace(
-                task("open"), id=IssueId("0tm7zx0e"), created=UnixMillis(3)
-            ),
+            replace(task("open"), id=IssueId("25"), created=UnixMillis(3)),
             body_of(""),
         )
     )
     unstamped = Observation(
-        Valid(replace(task("open"), id=IssueId("0tm7zx0c")), body_of(""))
+        Valid(replace(task("open"), id=IssueId("23")), body_of(""))
     )
     snapshot = snapshot_of(inputs(flow(), unstamped, first, second))
     order = [seen.id() for seen in snapshot.listed(FOLDER)]
-    assert order == [IssueId("0tm7zx0e"), IssueId(TASK), IssueId("0tm7zx0c")]
+    assert order == [IssueId("25"), IssueId(TASK), IssueId("23")]
 
 
 def test_a_project_is_named_by_its_name_or_by_its_id() -> None:
@@ -283,47 +248,34 @@ def test_a_project_is_named_by_its_name_or_by_its_id() -> None:
     assert subject(snapshot, FOLDER, TASK) == f"home {TASK}"
 
 
-def configured() -> Project:
-    return Project(
-        ProjectId("000002"),
-        "remote",
-        "Remote",
-        ROOT,
-        backends=Backends(tracker=Selection("github", "team/issues")),
-    )
-
-
-def test_a_project_with_a_tracker_is_configured_and_one_without_is_markdown() -> (
+def test_a_project_with_a_github_tracker_is_tracked_and_one_without_is_not() -> (
     None
 ):
-    assert tracker_of(configured()) == TrackerConfigured(configured())
-    assert tracker_of(replace(configured(), backends=Backends())) == (
-        TrackerMarkdown()
+    snapshot = home()
+    assert FOLDER in snapshot.ids.tracked
+    assert BARE not in snapshot.ids.tracked
+    assert untracked(snapshot, FOLDER) is None
+    assert untracked(snapshot, BARE) == Refused("bare has no GitHub tracker")
+    assert untracked(snapshot, ProjectId("000009")) == Refused(
+        "000009 has no GitHub tracker"
     )
-    snapshot = replace(
-        home(),
-        listing=replace(
-            home().listing,
-            projects=FrozenList((*home().listing.projects, configured())),
-        ),
-    )
-    assert select(snapshot, FOLDER) == TrackerMarkdown()
-    assert select(snapshot, configured().key) == TrackerConfigured(configured())
-    assert select(snapshot, ProjectId("000009")) is None
 
 
-def test_only_a_markdown_project_takes_local_issue_writes() -> None:
-    snapshot = replace(
-        home(),
-        listing=replace(
-            home().listing,
-            projects=FrozenList((*home().listing.projects, configured())),
-        ),
+def test_an_issue_id_is_read_through_the_tracker_of_its_project() -> None:
+    snapshot = home()
+    assert issue_id_named(snapshot, FOLDER, "home", "146") == IssueId("146")
+    assert issue_id_named(snapshot, FOLDER, "home", "nope") == Refused(
+        '"nope" is no issue ID of home'
     )
-    assert writable(snapshot, FOLDER) is None
-    assert writable(snapshot, configured().key) == Refused(
-        "edit this issue in the configured tracker; local issue writes are disabled for this project"
+    assert issue_id_named(snapshot, BARE, "bare", "146") == Refused(
+        "bare has no GitHub tracker"
     )
-    assert writable(snapshot, ProjectId("000009")) == Refused(
-        "local issue writes require a valid project configuration"
+
+
+def test_an_issue_id_that_is_a_project_and_an_id_says_how_to_name_it() -> None:
+    assert issue_id_named(home(), FOLDER, "home", "bare/146") == Refused(
+        '"bare/146" is no issue ID of home: name another project\'s issue as <project> <id>, like "bare 146"'
+    )
+    assert issue_id_named(home(), FOLDER, "home", "gone/146") == Refused(
+        '"gone/146" is no issue ID of home'
     )

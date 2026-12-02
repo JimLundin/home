@@ -4,7 +4,6 @@ from typing import override
 
 from ordered import FrozenList, FrozenOrderedDict
 
-lazy from home.core.canvas.root import CanvasEntry
 lazy from home.core.clock import UnixMillis
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue_ids import IssueId, IssueKey
@@ -125,7 +124,6 @@ class Issue:
     log: FrozenList[Entry]
     notes: FrozenList[Note]
     branch: str
-    canvases: FrozenList[CanvasEntry]
 
 
 @dataclass(frozen=True, slots=True)

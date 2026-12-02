@@ -83,8 +83,8 @@ def test_retired_files_are_warned_after_the_project_problems() -> None:
     )
     assert done.projects.problems == FrozenList((
         "home.toml [projects.bad]: the table's key is not a project id of 6 base 32 digits",
-        "docs/agents/flow.toml: retired by home.toml; move what it holds into home.toml and issues/<id>/, then delete it",
-        "projects/: retired by home.toml; move what it holds into home.toml and issues/<id>/, then delete it",
+        "docs/agents/flow.toml: retired by home.toml; move what it holds into home.toml, then delete it",
+        "projects/: retired by home.toml; move what it holds into home.toml, then delete it",
     ))
 
 
