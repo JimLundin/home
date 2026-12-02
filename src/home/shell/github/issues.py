@@ -128,12 +128,12 @@ ONE_HUNDRED: FrozenOrderedDict[str, str] = FrozenOrderedDict([
 
 
 @dataclass(frozen=True, slots=True)
-class _Redirect:
+class Redirect:
     location: str
 
 
 @dataclass(frozen=True, slots=True)
-class _Missing:
+class Missing:
     pass
 
 
@@ -148,7 +148,7 @@ class _Gone:
     observation: Observation
 
 
-def _next_url(reply: Response) -> str | None:
+def next_url(reply: Response) -> str | None:
     for link in reply.headers.get("link", "").split(","):
         target, _, parameters = link.partition(";")
         if 'rel="next"' in parameters.replace(" ", ""):
@@ -171,7 +171,7 @@ def _page_of(
         client.repository,
         tracker.endpoint,
         page,
-        _next_url(reply),
+        next_url(reply),
         incomplete=None,
     )
     if isinstance(following, ReadFailure):
@@ -190,7 +190,7 @@ def _blockers(
     if isinstance(reply, AccessError):
         return read_failure(reply)
     found = decoded(reply, BLOCKERS)
-    if isinstance(found, AccessError) or _next_url(reply) is not None:
+    if isinstance(found, AccessError) or next_url(reply) is not None:
         return ReadFailure.INVALID_RESPONSE
     return comments.collected(
         issue_native(client.repository, tracker.endpoint, blocker.url)
@@ -218,7 +218,7 @@ def _parent(tracker: Tracker, url: str | None) -> Native | ReadFailure | None:
     )
 
 
-def _native(
+def native(
     returned: Returned, board: FrozenOrderedDict[str, str]
 ) -> NativeIssue:
     return NativeIssue(
@@ -276,7 +276,7 @@ def _record(
         IssueId(str(number)),
         _locator(tracker, returned),
         created,
-        _native(returned, board),
+        native(returned, board),
         parent,
         blocked_by,
     )
@@ -324,9 +324,9 @@ def listing(tracker: Tracker) -> FrozenList[Observation] | ReadFailure:
         page += 1
 
 
-def _fetched(
+def fetch_issue(
     tracker: Tracker, address: Address
-) -> Returned | _Redirect | _Missing | ReadFailure:
+) -> Returned | Redirect | Missing | ReadFailure:
     client = tracker.issues
     reply = client.transport.request(
         "GET", address_route(address, client.repository), NO_PARAMETERS, None
@@ -337,11 +337,11 @@ def _fetched(
         case Response(status=status) if status in REDIRECTS:
             match reply.headers.get("location"):
                 case str() as location:
-                    return _Redirect(location)
+                    return Redirect(location)
                 case _:
                     return ReadFailure.INVALID_RESPONSE
         case Response(status=410):
-            return _Missing()
+            return Missing()
         case Response(status=status) if not (
             FIRST_SUCCESS <= status <= LAST_SUCCESS
         ):
@@ -408,7 +408,7 @@ def _gone(
     return _Gone(Observation(Deleted(record)))
 
 
-def _held_by(tracker: Tracker, node: str) -> Held | ReadFailure:
+def held_by(tracker: Tracker, node: str) -> Held | ReadFailure:
     held = held_on_board(
         tracker.items(), [node], tracker.reading.flow, tracker.reading.project
     )
@@ -430,7 +430,7 @@ def _found(
     blocked_by = _blocked_by(tracker, returned)
     if isinstance(blocked_by, ReadFailure):
         return blocked_by
-    held = _held_by(tracker, returned.node_id)
+    held = held_by(tracker, returned.node_id)
     if isinstance(held, ReadFailure):
         return held
     record = _record(tracker, returned, blocked_by, held.values)
@@ -445,14 +445,14 @@ def _located(tracker: Tracker, issue: IssueId) -> _Found | _Gone | ReadFailure:
         return address
     resolution = Resolution(address)
     while True:
-        fetched = _fetched(tracker, resolution.address)
+        fetched = fetch_issue(tracker, resolution.address)
         match fetched:
-            case _Redirect(location=location):
+            case Redirect(location=location):
                 followed = _redirected(tracker, resolution, location)
                 if isinstance(followed, ReadFailure):
                     return followed
                 resolution = followed
-            case _Missing():
+            case Missing():
                 return _gone(tracker, issue, resolution)
             case ReadFailure():
                 return fetched
