@@ -326,11 +326,6 @@ reason = "each variant of Source, Need and Given is its own frozen dataclass, as
 
 [[exception]]
 path = "src/home/core/github/milestone.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/github/milestone.py"
 rule = "PUR001:pydantic"
 reason = "the frozen schemas decode GitHub's milestone JSON and encode the milestone write bodies at the HTTP boundary"
 
@@ -411,5 +406,10 @@ reason = "each variant of Command and Asked is its own frozen dataclass, as the 
 
 [[exception]]
 path = "src/home/shell/github/board.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/milestones.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
