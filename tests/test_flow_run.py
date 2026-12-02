@@ -1,4 +1,6 @@
-from ordered import FrozenList
+from dataclasses import replace
+
+from ordered import FrozenList, FrozenOrderedDict
 
 from home.core.canvas.root import (
     Canvas,
@@ -18,17 +20,21 @@ from home.core.flow.given import (
     Given,
     GivenCanvases,
     GivenCheck,
+    GivenMilestones,
     GivenText,
     Listed,
 )
 from home.core.flow.run import Outcome, run
+from home.core.issue.model import Text
 from home.core.issue.observation import (
     Deleted,
     Observation,
     Unavailable,
     Unreadable,
+    Valid,
 )
 from home.core.issue_ids import IssueId
+from home.core.milestone.root import Kept, Milestone, Record, State
 from home.core.refusal import Refused
 from tests.test_flow_command import words
 from tests.test_flow_plan import (
@@ -40,6 +46,8 @@ from tests.test_flow_plan import (
     STAMP,
     TASK,
     home,
+    spec_observed,
+    task_observed,
 )
 lazy from home.core.flow.snapshot import Snapshot
 
@@ -153,7 +161,7 @@ def test_a_missing_section_is_written_with_a_warning() -> None:
     )
 
 
-def test_a_move_logs_where_from_and_why() -> None:
+def test_a_move_logs_where_from_and_why_and_marks_an_unusual_one() -> None:
     usual = ran(f"issue move home {SPEC} stage slice --signed-off by the owner")
     assert body_of_change(usual).endswith(
         f"- {STAMP} {BY} stage spec→slice: signed off: by the owner\n"
@@ -186,7 +194,9 @@ def test_a_stage_or_status_is_moved_not_set() -> None:
     assert outcome.changes == FrozenList()
 
 
-def test_a_body_is_replaced_and_a_checklist_item_added() -> None:
+def test_a_body_is_replaced_and_a_checklist_item_added_checked_and_removed() -> (
+    None
+):
     described = ran(f"issue body home {TASK} Wire it up.")
     assert not described.failed, described.output
     assert body_of_change(described).startswith("\nWire it up.\n\n## Notes\n")
@@ -205,19 +215,92 @@ def test_a_note_of_several_lines_is_indented_under_its_first() -> None:
     )
 
 
-def test_an_edit_to_an_issue_that_does_not_read_says_what_is_wrong() -> None:
+def test_an_edit_to_an_issue_that_doesn_t_read_says_what_is_wrong_with_it() -> (
+    None
+):
     record = Unreadable(TASK, FOLDER, None, None, None, "title: is missing")
     seen = home().with_(Observation(Deleted(record)))
     outcome = ran(f"issue note home {TASK} hello", None, seen)
-    assert outcome.failed
-    assert outcome.output.startswith("home: ")
+    assert outcome == Outcome(
+        output="home: 24 doesn't read as the flow declares: title: is missing\n",
+        failed=True,
+    )
 
 
 def test_a_milestone_on_a_child_of_a_spec_is_refused() -> None:
     outcome = ran(f"issue set home {TASK} milestone=Beta")
-    assert outcome.failed
-    assert outcome.changes == FrozenList()
-    assert "takes none of its own" in outcome.output
+    assert outcome == Outcome(
+        output="home: home 24 follows the milestone of its spec home 11 and takes none of its own\n",
+        failed=True,
+    )
+
+
+def beta(title: str = "Beta") -> Record:
+    return Record(title.lower(), Milestone(title, None, State.OPEN, ""))
+
+
+def holding_beta(observed: Observation) -> Observation:
+    state = observed.state
+    assert isinstance(state, Valid)
+    issue = replace(
+        state.issue, fields=FrozenOrderedDict({"milestone": Text("Beta")})
+    )
+    return Observation(Valid(issue, state.body))
+
+
+def test_a_milestone_is_checked_against_the_ones_the_shell_read() -> None:
+    line = f"issue set home {SPEC} milestone=Beta"
+    accepted = ran(line, GivenMilestones(FrozenList((beta(),))))
+    assert accepted.output == f"wrote home {SPEC}\n"
+    assert not accepted.failed
+    assert ran(line).output == f"wrote home {SPEC}\n"
+    unread = ran(line, GivenMilestones(Refused("GitHub's milestones: denied")))
+    assert unread == Outcome(
+        output="home: its milestones can't be read: GitHub's milestones: denied\n",
+        failed=True,
+    )
+    lacking = ran(line, GivenMilestones(FrozenList((beta("Alpha"),))))
+    assert lacking == Outcome(
+        output='home: home has no milestone "Beta"; its milestones are "Alpha"\n',
+        failed=True,
+    )
+
+
+def test_a_reparented_issue_that_holds_a_milestone_is_refused() -> None:
+    seen = home().with_(holding_beta(task_observed()))
+    outcome = ran(f"issue set home {TASK} parent={SPEC}", None, seen)
+    assert outcome == Outcome(
+        output="home: home 24 follows the milestone of its spec home 11 and takes none of its own\n",
+        failed=True,
+    )
+
+
+def edited_on_the_tracker(snapshot: Snapshot) -> Observation:
+    observed = snapshot.observation(FOLDER, TASK)
+    assert observed is not None
+    state = observed.state
+    assert isinstance(state, Valid)
+    issue = replace(state.issue, title="Edited on the tracker")
+    return Observation(Valid(issue, state.body))
+
+
+def planned_title(outcome: Outcome) -> str | None:
+    (change,) = outcome.changes
+    issue = change.observation.issue()
+    return issue.title if issue is not None else None
+
+
+def test_an_edit_plans_from_the_fresh_read_not_the_snapshot() -> None:
+    seen = home()
+    fresh = edited_on_the_tracker(seen)
+    parsed = command(words(f"issue note home {TASK} seen"), seen)
+    outcome = run(parsed, None, fresh, seen, CONTEXT)
+    assert not outcome.failed, outcome.output
+    assert planned_title(outcome) == "Edited on the tracker"
+    body = command(words(f"issue body home {TASK} --file why.md"), seen)
+    replaced = run(body, GivenText("Text.\n"), fresh, seen, CONTEXT)
+    assert not replaced.failed, replaced.output
+    assert planned_title(replaced) == "Edited on the tracker"
 
 
 def test_issues_are_listed_and_shown_as_json() -> None:
@@ -245,8 +328,10 @@ def test_an_unavailable_issue_is_shown_and_fails() -> None:
 
 
 def test_a_check_reports_the_home_and_what_the_shell_gathered() -> None:
-    unread = ran("check")
-    assert "canvases: the store's canvases weren't read" in unread.output
+    assert ran("check") == Outcome(
+        output="warn   home 24  lacks the section \"Acceptance\"\nerror  canvases: the store's canvases weren't read\n1 errors, 1 warnings\n",
+        failed=True,
+    )
     checked = Checked(
         Held(
             FrozenList((fetched("tree", "Tree"),)),
@@ -256,15 +341,43 @@ def test_a_check_reports_the_home_and_what_the_shell_gathered() -> None:
         FrozenList((Listed(FOLDER, Refused("denied")),)),
         FrozenList(),
     )
-    outcome = ran("check", GivenCheck(checked))
-    assert outcome.failed
-    assert "the tracker of other: offline" in outcome.output
-    assert "denied" in outcome.output
-    assert "home 24 note" in outcome.output
-    assert outcome.output.endswith(" warnings\n")
+    assert ran("check", GivenCheck(checked)) == Outcome(
+        output='warn   home 24  lacks the section "Acceptance"\nerror  home 24 note  isn\'t a canvas: name it in lowercase words joined by `-`, or move it out of the issue\nerror  the tracker of other: offline\nerror  home  denied\n3 errors, 1 warnings\n',
+        failed=True,
+    )
 
 
-def test_a_canvas_put_writes_the_canvas_under_its_key_stamped() -> None:
+def test_a_check_of_a_home_whose_canvases_are_all_valid_reports_nothing_new() -> (
+    None
+):
+    checked = Checked(
+        Held(FrozenList((fetched("tree", "Tree"),))),
+        FrozenList(),
+        FrozenList(),
+        FrozenList(),
+    )
+    assert ran("check", GivenCheck(checked)) == Outcome(
+        output='warn   home 24  lacks the section "Acceptance"\n0 errors, 1 warnings\n'
+    )
+
+
+def test_a_check_reports_a_milestone_the_store_lacks() -> None:
+    seen = home().with_(holding_beta(spec_observed()))
+    checked = Checked(
+        Held(),
+        FrozenList(),
+        FrozenList(),
+        FrozenList((Kept(FOLDER, FrozenList((beta("Alpha"),))),)),
+    )
+    assert ran("check", GivenCheck(checked), seen) == Outcome(
+        output='warn   home 24  lacks the section "Acceptance"\nerror  home 11  home has no milestone "Beta"; its milestones are "Alpha"\n1 errors, 1 warnings\n',
+        failed=True,
+    )
+
+
+def test_a_canvas_put_writes_the_canvas_under_its_key_stamped_by_who_put_it() -> (
+    None
+):
     outcome = ran(f"canvas put home {TASK} why-a-store", GivenText(PROSE))
     canvas = parsed_canvas(PROSE)
     assert outcome == Outcome(
