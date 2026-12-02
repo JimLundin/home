@@ -56,7 +56,7 @@ def connected(
 ) -> Tracker | Refused:
     chosen = selected(home, project.name)
     if isinstance(chosen, Refused):
-        return chosen
+        return _refused(project.name, chosen.reason)
     if chosen.tracker is None:
         return Refused(Unread.UNTRACKED.said(named(home, project.key), ""))
     return _built(home, host, project, chosen.tracker)

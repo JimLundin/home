@@ -61,6 +61,10 @@ def _tracker(
 
 BOARDED = _tracker("owner/work", 'board = "PVT_work"\n')
 
+COLOURED = _tracker(
+    "owner/work", 'board = "PVT_work"\noptions = "colour = 1"\n'
+)
+
 UNBOARDED = _tracker("owner/work")
 
 UNCREDENTIALED = _tracker("owner/other", 'board = "PVT_other"\n', "host/other")
@@ -155,7 +159,9 @@ def test_a_project_the_home_does_not_know_is_refused(tmp_path: Path) -> None:
     home = _home(_project("work", BOARDED))
     other = _home(_project("elsewhere", BOARDED))
     refused = connected(home, _host(tmp_path), _named(other, "elsewhere"))
-    assert refused == Refused('unknown project "elsewhere"')
+    assert refused == Refused(
+        'the tracker of elsewhere: unknown project "elsewhere"'
+    )
 
 
 def test_the_catalogue_lists_each_tracked_project_and_skips_the_rest(
@@ -197,3 +203,16 @@ def test_a_listing_the_tracker_rejects_leaves_its_project_partial(
         )
     ])
     assert list(held.partial) == [work]
+
+
+def test_a_tracker_with_an_unknown_option_is_refused_with_its_project(
+    tmp_path: Path,
+) -> None:
+    home = _home(_project("work", COLOURED))
+    work = _named(home, "work")
+    refused = connected(home, _host(tmp_path), work)
+    assert isinstance(refused, Refused)
+    assert refused.reason.startswith("the tracker of work: ")
+    held, found = cataloged(home, _host(tmp_path))
+    assert found == FrozenList([Listed(work.key, refused)])
+    assert list(held.partial) == [work.key]
