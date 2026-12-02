@@ -285,11 +285,6 @@ rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
-path = "src/home/core/github/board.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
 path = "src/home/core/github/configuration.py"
 rule = "PUR001:pydantic"
 reason = "the frozen schemas validate the tracker options of home.toml at the TOML input boundary"
@@ -413,3 +408,18 @@ reason = "each variant of Command and Asked is its own frozen dataclass, as the 
 path = "src/home/shell/github/board.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/setup.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "tests/scripted_server.py"
+rule = "banned-api"
+reason = "the scripted GitHub stand-in serves requests from a background thread so the real transport can be exercised over HTTP"
+
+[[exception]]
+path = "tests/scripted_server.py"
+rule = "unused"
+reason = "http.server calls the handler methods do_GET and do_POST by name"
