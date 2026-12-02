@@ -7,6 +7,7 @@ def test_the_repos_commands_run_on_this_machine() -> None:
     assert asked(FrozenList(("repos",))) is Local.STATUS
     assert asked(FrozenList(("repos", "sync"))) is Local.SYNC
     assert asked(FrozenList(("repos", "scan"))) is Local.SCAN
+    assert asked(FrozenList(("skills",))) is Local.SKILLS
 
 
 def test_any_other_command_is_not_one_of_them() -> None:
@@ -15,6 +16,7 @@ def test_any_other_command_is_not_one_of_them() -> None:
         ("repos", "verify"),
         ("repos", "sync", "now"),
         ("check",),
+        ("skills", "now"),
     ):
         assert asked(FrozenList(words)) is None, words
 

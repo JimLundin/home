@@ -1,3 +1,4 @@
+import os
 import random
 import sys
 from pathlib import Path
@@ -10,7 +11,7 @@ from home.core.command import HOMELESS, Local, asked, unported
 from home.core.ids import DRAWS
 from home.core.project import Listing, listed
 from home.core.refusal import Refused
-from home.shell import checkouts, files
+from home.shell import checkouts, files, skills
 lazy from home.core.vcs import Probe
 
 REFUSED = 2
@@ -90,7 +91,22 @@ def _scan(root: Path, listing: Listing) -> int:
     return 0
 
 
-def main(arguments: FrozenList[str], start: Path) -> int:
+def _skills(root: Path, user: str | None) -> int:
+    done = (
+        skills.install(root, user)
+        if user is not None
+        else Refused(skills.NO_USER)
+    )
+    if isinstance(done, Refused):
+        _ = sys.stdout.write(f"home: {done.reason}\n")
+        return 1
+    _ = sys.stdout.write(done)
+    return 0
+
+
+def main(
+    arguments: FrozenList[str], start: Path, user: str | None = None
+) -> int:
     root = files.root_from(start.resolve())
     if root is None:
         _ = sys.stdout.write(HOMELESS)
@@ -103,10 +119,16 @@ def main(arguments: FrozenList[str], start: Path) -> int:
             return _sync(root, listing)
         case Local.SCAN:
             return _scan(root, listing)
+        case Local.SKILLS:
+            return _skills(root, user)
         case None:
             _ = sys.stdout.write(unported(arguments))
             return REFUSED
 
 
+def _user() -> str | None:
+    return os.environ.get("HOME", os.environ.get("USERPROFILE"))
+
+
 def run() -> None:
-    sys.exit(main(FrozenList(sys.argv[1:]), Path.cwd()))
+    sys.exit(main(FrozenList(sys.argv[1:]), Path.cwd(), _user()))

@@ -11,6 +11,7 @@ class Local(Enum):
     STATUS = auto()
     SYNC = auto()
     SCAN = auto()
+    SKILLS = auto()
 
 
 def asked(arguments: FrozenList[str]) -> Local | None:
@@ -21,6 +22,8 @@ def asked(arguments: FrozenList[str]) -> Local | None:
             return Local.SYNC
         case ("repos", "scan"):
             return Local.SCAN
+        case ("skills",):
+            return Local.SKILLS
         case _:
             return None
 
