@@ -3,6 +3,7 @@ lazy from collections.abc import Sequence
 
 from ordered import FrozenList
 
+from home.core.backend.root import RUST_WHITESPACE
 from home.core.github.access import Repositories, Repository
 from home.core.github.mapping.read import Reading
 from home.core.github.mapping.relate import (
@@ -37,6 +38,7 @@ from tests.github_mapping import (
     HERE,
     OTHER,
     REMOTE,
+    body_text,
     configured,
     editable,
     flow_of,
@@ -121,7 +123,9 @@ def test_a_footer_relation_write_keeps_the_prose_the_fields_and_the_other_relati
         '[[relations.blocked_by]]\nid = "0tm7aaaa"\nproject = "hyn162"\n'
         in request.text
     )
-    issue = editable(read(with_native(record(), body=request.text)))
+    observed = read(with_native(record(), body=request.text))
+    assert body_text(observed).strip(RUST_WHITESPACE) == "Read me"
+    issue = editable(observed)
     assert issue.branch == "kept"
     assert issue.links.get("parent") == FrozenList([key(REMOTE, "0trfecpc")])
     assert issue.links.get("blocked_by") == FrozenList([kept])
