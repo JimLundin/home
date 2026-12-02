@@ -10,7 +10,7 @@ from tomlkit.toml_document import TOMLDocument
 
 from home.core.checkout import Root
 from home.core.configuration import Configuration
-from home.core.layout import HOME_FILE, PROJECTS, RETIRED
+from home.core.layout import HOME_FILE, PROJECTS
 from home.core.refusal import Refused
 
 
@@ -23,10 +23,6 @@ def root_from(at: Path) -> Path | None:
         ),
         None,
     )
-
-
-def retired(root: Path) -> FrozenList[str]:
-    return FrozenList(path for path in RETIRED if (root / path).exists())
 
 
 def _folders(path: Path) -> FrozenList[str]:
@@ -90,7 +86,7 @@ def write(path: Path, content: str) -> None:
 
 
 def configured(root: Path) -> Configuration:
-    return Configuration(text(root / HOME_FILE), retired(root))
+    return Configuration(text(root / HOME_FILE))
 
 
 def _members(table: _Container) -> MutableMapping[str, object]:

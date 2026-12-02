@@ -1,9 +1,8 @@
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 from pydantic import BaseModel, Field
 
 from home.core import layout
@@ -31,11 +30,6 @@ class Project:
     title: str
     root: str
     remote: str | None = None
-    profiles: FrozenList[str] = field(default_factory=FrozenList[str])
-    profile_paths: FrozenOrderedDict[str, FrozenList[str]] = field(
-        default_factory=FrozenOrderedDict[str, FrozenList[str]]
-    )
-    provides: FrozenList[str] = field(default_factory=FrozenList[str])
     backends: Backends = field(default_factory=Backends)
 
 
@@ -57,9 +51,6 @@ class ProjectTable(BaseModel, frozen=True):
     title: str
     root: str
     remote: str | None = None
-    profiles: Sequence[str] = ()
-    profile_paths: Mapping[str, Sequence[str]] = Field(default_factory=dict)
-    provides: Sequence[str] = ()
     backends: Mapping[str, TomlValue] = Field(default_factory=dict)
 
 
@@ -70,45 +61,6 @@ class HomeTables(BaseModel, frozen=True):
 def _is_commit(root: str) -> bool:
     return len(root) in COMMIT_LENGTHS and all(
         digit in COMMIT_DIGITS for digit in root
-    )
-
-
-def _misplaced(path: str) -> bool:
-    return (
-        ":" in path
-        or "\\" in path
-        or any(part in {"", ".."} for part in path.split("/"))
-    )
-
-
-def _entry_problem(
-    profile: str, paths: Sequence[str], profiles: Sequence[str]
-) -> str | None:
-    if profile not in profiles:
-        return f"profile_paths lists undeclared profile {debug_quoted(profile)}"
-    if not paths:
-        return (
-            f"profile_paths for {debug_quoted(profile)} must list a directory"
-        )
-    return next(
-        (
-            f"profile_paths for {debug_quoted(profile)} must be relative to the checkout: {debug_quoted(path)}"
-            for path in paths
-            if _misplaced(path)
-        ),
-        None,
-    )
-
-
-def _profile_path_problem(file: ProjectTable) -> str | None:
-    return next(
-        (
-            problem
-            for profile, paths in sorted(file.profile_paths.items())
-            if (problem := _entry_problem(profile, paths, file.profiles))
-            is not None
-        ),
-        None,
     )
 
 
@@ -124,24 +76,13 @@ def _invalid_backends(backends: Backends) -> str | None:
 def _project(
     identity: ProjectId, file: ProjectTable, backends: Backends
 ) -> Project | str:
-    problem = _invalid_backends(backends) or _profile_path_problem(file)
+    problem = _invalid_backends(backends)
     if problem is not None:
         return problem
     if not _is_commit(file.root):
         return "root is not a commit id"
     return Project(
-        identity,
-        file.name,
-        file.title,
-        file.root,
-        file.remote,
-        FrozenList(file.profiles),
-        FrozenOrderedDict(
-            (profile, FrozenList(paths))
-            for profile, paths in sorted(file.profile_paths.items())
-        ),
-        FrozenList(file.provides),
-        backends,
+        identity, file.name, file.title, file.root, file.remote, backends
     )
 
 

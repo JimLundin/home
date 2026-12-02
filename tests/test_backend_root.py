@@ -30,8 +30,8 @@ def test_inline_remote_credentials_are_not_project_configuration() -> None:
     selection = Selection(
         "local-vcs", "https://name:synthetic-token@example.test/repo"
     )
-    assert selection_validate(selection, Backend.VERSION_CONTROL) == (
-        InvalidConfiguration(Backend.VERSION_CONTROL)
+    assert selection_validate(selection, Backend.ISSUE_TRACKER) == (
+        InvalidConfiguration(Backend.ISSUE_TRACKER)
     )
 
 
@@ -57,24 +57,17 @@ def test_independent_backend_configuration_retains_only_host_credential_referenc
     None
 ):
     table = {
-        "version_control": {
-            "adapter": "local-vcs",
-            "resource": "/projects/local",
-        },
         "tracker": {
             "adapter": "remote-issues",
             "resource": "team/issues",
             "credential": "host/issue-token",
-        },
-        "hosting": {"adapter": "build-host", "resource": "team/builds"},
+        }
     }
     backends = backends_read(table)
     assert backends == Backends(
-        Selection("local-vcs", "/projects/local"),
         Selection(
             "remote-issues", "team/issues", CredentialRef("host/issue-token")
-        ),
-        Selection("build-host", "team/builds"),
+        )
     )
     assert isinstance(backends, Backends)
     assert backends_validate(backends) is None
@@ -91,6 +84,7 @@ def test_independent_backend_configuration_retains_only_host_credential_referenc
     }
     assert isinstance(backends_read(bad_reference), Invalid)
     assert isinstance(backends_read({"other": {}}), Invalid)
+    assert isinstance(backends_read({"hosting": {}}), Invalid)
     assert backends_read({}) == Backends()
 
 
@@ -117,10 +111,9 @@ def test_a_board_option_and_options_are_read() -> None:
 
 def test_selected_picks_the_matching_selection() -> None:
     selection = selected()
-    backends = Backends(hosting=selection)
-    assert backends_selected(backends, Backend.REPOSITORY_HOSTING) == selection
-    assert backends_selected(backends, Backend.VERSION_CONTROL) is None
-    assert backends_selected(backends, Backend.ISSUE_TRACKER) is None
+    backends = Backends(tracker=selection)
+    assert backends_selected(backends, Backend.ISSUE_TRACKER) == selection
+    assert backends_selected(backends, Backend.REPOSITORY_HOSTING) is None
 
 
 def test_project_board_takes_a_project_and_an_optional_host_data_dir() -> None:

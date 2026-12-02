@@ -71,48 +71,28 @@ role = "created"
 # `milestone`; a spec's children follow their spec and take none.
 [[kind]]
 name = "spec"
-label = "Spec"
-icon = "file-text"
-colour = "blue"
 sections = ["Problem", "Intended design", "Acceptance"]
 fields = [{ name = "milestone", type = "text" }]
-order = ["stage", "status", "priority", "milestone", "labels", "branch"]
 
 [[kind]]
 name = "task"
-label = "Task"
-icon = "square-check"
-colour = "teal"
 sections = ["What", "Acceptance"]
 fields = [{ name = "milestone", type = "text" }]
-order = ["status", "priority", "milestone", "parent", "blocked_by"]
 
 [[kind]]
 name = "decision"
-label = "Decision"
-icon = "signpost"
-colour = "amber"
 sections = ["Question", "Options"]
 fields = [{ name = "method", type = "enum", values = ["research", "prototype", "shape"] }]
-order = ["method", "status", "parent"]
 
 [[kind]]
 name = "review"
-label = "Review"
-icon = "eye"
-colour = "violet"
 sections = ["Scope", "Findings", "Verdict"]
 fields = [{ name = "focus", type = "enum", values = ["code", "design"] }]
-order = ["focus", "status", "parent", "blocked_by"]
 
 [[kind]]
 name = "bug"
-label = "Bug"
-icon = "bug"
-colour = "red"
 sections = ["Symptom", "Reproduction", "Fix"]
 fields = [{ name = "milestone", type = "text" }]
-order = ["stage", "status", "priority", "milestone", "parent"]
 
 # Relations. Empty `from` or `to` means any kind; `reverse` names the way
 # back, for traversal and display.
@@ -140,33 +120,27 @@ next = ["shape", "build"]
 
 [[stage]]
 name = "shape"
-skills = ["shape", "research"]
 next = ["spec"]
 
 [[stage]]
 name = "spec"
-skills = ["spec"]
 next = ["slice"]
 
 [[stage]]
 name = "slice"
-skills = ["slice"]
 sign_off = true
 next = ["build"]
 
 [[stage]]
 name = "build"
-skills = ["build", "diagnose"]
 next = ["review"]
 
 [[stage]]
 name = "review"
-skills = ["review", "deepen"]
 next = ["land", "build", "shape"]
 
 [[stage]]
 name = "land"
-skills = ["land"]
 sign_off = true
 next = []
 

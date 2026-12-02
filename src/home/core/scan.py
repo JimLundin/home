@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 import tomlkit
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 
 from home.core import layout
 from home.core.checkout import is_checkout
@@ -10,12 +10,6 @@ from home.core.project import Project, listed
 from home.core.refusal import Refused
 from home.core.repos import HOME
 lazy from home.core.vcs import Probe
-
-PROFILE_MARKERS = FrozenOrderedDict({
-    "pyproject.toml": "python",
-    "Cargo.toml": "rust",
-    "package.json": "typescript",
-})
 
 DOC = "AGENTS.md"
 
@@ -29,7 +23,6 @@ LOCAL_ONLY = "local only"
 @dataclass(frozen=True, slots=True)
 class New:
     probe: Probe
-    names: FrozenList[str]
     draws: FrozenList[int]
 
 
@@ -66,25 +59,9 @@ def unmatched(
     )
 
 
-def profiles(names: FrozenList[str]) -> FrozenList[str]:
-    return FrozenList(
-        profile
-        for marker, profile in PROFILE_MARKERS.items()
-        if marker in names
-    )
-
-
-def _file_text(
-    name: str, title: str, remote: str | None, root: str, names: FrozenList[str]
-) -> str:
+def _file_text(name: str, title: str, remote: str | None, root: str) -> str:
     origin = {"remote": remote} if remote is not None else {}
-    return tomlkit.dumps({
-        "name": name,
-        "title": title,
-        **origin,
-        "root": root,
-        "profiles": [*profiles(names)],
-    })
+    return tomlkit.dumps({"name": name, "title": title, **origin, "root": root})
 
 
 def _slug(title: str) -> str:
@@ -101,12 +78,10 @@ def _title(home: str, path: str) -> str:
     return last
 
 
-def _described(
-    home: str, probe: Probe, names: FrozenList[str], key: ProjectId
-) -> _Added | Refused:
+def _described(home: str, probe: Probe, key: ProjectId) -> _Added | Refused:
     title = _title(home, probe.path)
     text = _file_text(
-        _slug(title), title, probe.remote, "".join(probe.roots[-1:]), names
+        _slug(title), title, probe.remote, "".join(probe.roots[-1:])
     )
     listing = listed(f"[{layout.PROJECTS}.{key}]\n{text}")
     project = next(iter(listing.projects), None)
@@ -168,7 +143,7 @@ def _register(
         if key is None:
             return Refused(f"no fresh project id for {repository.probe.path}")
         taken.append(key)
-        described = _described(home, repository.probe, repository.names, key)
+        described = _described(home, repository.probe, key)
         if isinstance(described, Refused):
             return described
         added.append(described)

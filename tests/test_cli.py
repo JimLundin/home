@@ -124,7 +124,7 @@ def test_scan_registers_a_new_repository_and_rewrites_the_project_table(
     after = (tmp_path / "home.toml").read_text()
     key = after.removeprefix(before).removeprefix("\n[projects.")[:6]
     assert after == before + (
-        f'\n[projects.{key}]\nname = "two"\ntitle = "Two"\nroot = "{two}"\nprofiles = ["rust"]\n'
+        f'\n[projects.{key}]\nname = "two"\ntitle = "Two"\nroot = "{two}"\n'
     )
     assert capsys.readouterr().out == (
         f"added two as home.toml [projects.{key}] from apps/Two\none\ntwo\n"
@@ -249,14 +249,3 @@ def test_run_uses_an_empty_home_as_it_is(
     )
     assert not (tmp_path / "profile").exists()
     assert (root / ".claude/skills/tdd/SKILL.md").is_file()
-
-
-def test_repos_warns_of_a_file_the_home_retired(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    root = home(tmp_path)
-    (root / "projects").mkdir()
-    assert cli.main(FrozenList(("repos",)), root, environment()) == 0
-    assert capsys.readouterr().out.startswith(
-        "home: home.toml [projects.bad]: the table's key is not a project id of 6 base 32 digits\nhome: projects/: retired by home.toml; move what it holds into home.toml, then delete it\n"
-    )

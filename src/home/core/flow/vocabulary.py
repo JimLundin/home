@@ -106,12 +106,8 @@ class Field:
 @dataclass(frozen=True, slots=True)
 class Kind:
     name: str
-    label: str
-    icon: str | None
-    colour: str | None
     sections: FrozenList[str]
     fields: FrozenList[Field]
-    order: FrozenList[str]
 
 
 class Shape(Enum):
@@ -143,7 +139,6 @@ class Relation:
 @dataclass(frozen=True, slots=True)
 class Stage:
     name: str
-    skills: FrozenList[str]
     next: FrozenList[str]
     sign_off: bool
 

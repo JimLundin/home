@@ -15,7 +15,7 @@ The Python build does not take these over. They remain only in the Git history o
 - **Windows credential store.** Project credentials are read from `project-credentials.toml` only.
 - **Markdown tracker.** Issues, canvases and milestones kept as files in the home checkout, with their local ids, and the commits Home made for them. A project's issues live in its GitHub tracker.
 
-The Python build keeps issues, flows, milestones, canvases, the GitHub tracker, GitHub board setup, the repos commands, skills, and the warnings about files that `home.toml` retired.
+The Python build keeps issues, flows, milestones, canvases, the GitHub tracker, GitHub board setup, the repos commands and skills.
 
 Code ported ahead of its command carries an `unused` exception. When the last command has moved, any module still needing that exception is deleted, not excused.
 

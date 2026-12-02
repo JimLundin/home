@@ -114,12 +114,12 @@ class FieldEntry(BaseModel, frozen=True, extra="forbid"):
 
 class KindEntry(BaseModel, frozen=True, extra="forbid"):
     name: str
-    label: str | None = None
-    icon: str | None = None
-    colour: str | None = None
+    label: TomlValue | None = None
+    icon: TomlValue | None = None
+    colour: TomlValue | None = None
+    order: TomlValue | None = None
     sections: Sequence[str] = ()
     fields: Sequence[TomlValue] = ()
-    order: Sequence[str] = ()
 
 
 class RelationEntry(BaseModel, frozen=True, extra="forbid"):
@@ -134,7 +134,7 @@ class RelationEntry(BaseModel, frozen=True, extra="forbid"):
 
 class StageEntry(BaseModel, frozen=True, extra="forbid"):
     name: str
-    skills: Sequence[str] = ()
+    skills: TomlValue | None = None
     next: Sequence[str] = ()
     sign_off: bool = False
 
@@ -260,12 +260,7 @@ def _relation(_at: _At, entry: RelationEntry) -> Relation:
 
 
 def _stage(_at: _At, entry: StageEntry) -> Stage:
-    return Stage(
-        entry.name,
-        FrozenList(entry.skills),
-        FrozenList(entry.next),
-        entry.sign_off,
-    )
+    return Stage(entry.name, FrozenList(entry.next), entry.sign_off)
 
 
 _STATUSES = _Reading(StatusEntry, _status, _name)
@@ -444,15 +439,7 @@ def _kind(at: _At, entry: KindEntry) -> Kind | Refused:
     fields = _listed(at, "fields", entry.fields, _FIELDS)
     if isinstance(fields, Refused):
         return fields
-    return Kind(
-        entry.name,
-        entry.label if entry.label is not None else entry.name,
-        entry.icon,
-        entry.colour,
-        FrozenList(entry.sections),
-        fields,
-        FrozenList(entry.order),
-    )
+    return Kind(entry.name, FrozenList(entry.sections), fields)
 
 
 _KINDS = _Reading(KindEntry, _kind, _name)
@@ -536,54 +523,23 @@ def _roles_seen(
     return held
 
 
-def _shown(flow: Flow, kind: Kind, name: str) -> bool:
-    return (
-        name in {"status", STAGE}
-        or flow.field(kind.name, name) is not None
-        or any(
-            relation.name == name and relation.starts_from(kind.name)
-            for relation in flow.relations
-        )
-    )
-
-
-def _order_problem(flow: Flow, at: _At, kind: Kind) -> Refused | None:
-    return next(
-        (
-            at
-            .key("order")
-            .index(place)
-            .fail(
-                f"{_debug(name)} is not a field or relation of {_debug(kind.name)}"
-            )
-            for place, name in enumerate(kind.order)
-            if not _shown(flow, kind, name)
-        ),
-        None,
-    )
-
-
 def _kind_step(
-    flow: Flow, seen: RoleHolders, index: int, kind: Kind
+    seen: RoleHolders, index: int, kind: Kind
 ) -> RoleHolders | Refused:
     at = _TOP.key("kind").index(index)
-    held = _roles_seen(
+    return _roles_seen(
         seen,
         [
             (at.key("fields").index(place), field)
             for place, field in enumerate(kind.fields)
         ],
     )
-    if isinstance(held, Refused):
-        return held
-    problem = _order_problem(flow, at, kind)
-    return problem if problem is not None else held
 
 
 def _kinds_step(flow: Flow, seen: RoleHolders) -> Refused | None:
     held = seen
     for index, kind in enumerate(flow.kinds):
-        step = _kind_step(flow, held, index, kind)
+        step = _kind_step(held, index, kind)
         if isinstance(step, Refused):
             return step
         held = step

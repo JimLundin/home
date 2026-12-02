@@ -10,7 +10,6 @@ from home.core.flow.check import (
     canvases,
     check,
     listed,
-    providers,
     unavailable,
 )
 from home.core.flow.findings import Finding
@@ -44,12 +43,8 @@ BLOCKER = "31"
 NO_EXTRA: FrozenList[Observation] = FrozenList()
 
 
-def project_table(key: str, name: str, provides: str = "") -> str:
-    return f'[projects.{key}]\nname = "{name}"\ntitle = "{name}"\nroot = "{ROOT}"\nprovides = [{provides}]\n'
-
-
-def quoted(word: str) -> str:
-    return f'"{word}"'
+def project_table(key: str, name: str) -> str:
+    return f'[projects.{key}]\nname = "{name}"\ntitle = "{name}"\nroot = "{ROOT}"\n'
 
 
 def issue(
@@ -161,22 +156,13 @@ def test_a_broken_rule_reports_at_its_severity_with_its_explanation() -> None:
 
 
 def test_structural_problems_fail_the_check() -> None:
-    tables = project_table(
-        "m800gj", "standards", quoted("rust")
-    ) + project_table("m80000", "other", quoted("rust"))
-    report = check(home(status="in-progress", tables=tables))
+    report = check(home(status="in-progress"))
     assert report.failed()
     assert [
         (finding.subject, finding.message)
         for finding in report.findings
         if finding.severity is Severity.ERROR
-    ] == [
-        (
-            None,
-            'profile "rust" is provided by more than one project: other, standards',
-        ),
-        (subject(REVIEW), 'status: no status is called "in-progress"'),
-    ]
+    ] == [(subject(REVIEW), 'status: no status is called "in-progress"')]
 
 
 def test_a_flow_that_does_not_load_is_the_only_finding() -> None:
@@ -222,28 +208,6 @@ def test_an_active_issue_whose_blocker_isn_t_built_warns() -> None:
         'Work starts once everything blocking it is built: { status_role = "review" } fails on 31 (via blocked_by 31)',
     )
     assert warned in report.findings
-
-
-def test_profiles_provided_twice_name_their_projects_in_listing_order() -> None:
-    tables = (
-        project_table("m800gj", "b", quoted("rust"))
-        + project_table("m80000", "a", quoted("rust"))
-        + project_table("m80001", "c", quoted("go"))
-    )
-    listing = projects_listed(FLOW_TEXT + tables)
-    assert providers(listing.projects) == FrozenList((
-        'profile "rust" is provided by more than one project: a, b',
-    ))
-
-
-def test_a_profile_listed_twice_by_one_project_counts_that_project_twice() -> (
-    None
-):
-    twice = project_table("m800gj", "b", f"{quoted('rust')}, {quoted('rust')}")
-    listing = projects_listed(FLOW_TEXT + twice)
-    assert providers(listing.projects) == FrozenList((
-        'profile "rust" is provided by more than one project: b, b',
-    ))
 
 
 def test_unavailable_trackers_are_errors_without_a_subject() -> None:

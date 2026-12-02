@@ -78,9 +78,7 @@ class Selection:
 
 @dataclass(frozen=True, slots=True)
 class Backends:
-    version_control: Selection | None = None
     tracker: Selection | None = None
-    hosting: Selection | None = None
 
 
 def _valid_name(name: str) -> bool:
@@ -110,9 +108,7 @@ class SelectionTable(BaseModel, frozen=True, extra="forbid"):
 
 
 class BackendsTable(BaseModel, frozen=True, extra="forbid"):
-    version_control: SelectionTable | None = None
     tracker: SelectionTable | None = None
-    hosting: SelectionTable | None = None
 
 
 def _selection(table: SelectionTable | None) -> Selection | None:
@@ -135,21 +131,11 @@ def backends_read(table: Mapping[str, TomlValue]) -> Backends | Invalid:
     decoded = validate(table, BackendsTable)
     if isinstance(decoded, Invalid):
         return decoded
-    return Backends(
-        _selection(decoded.version_control),
-        _selection(decoded.tracker),
-        _selection(decoded.hosting),
-    )
+    return Backends(_selection(decoded.tracker))
 
 
 def backends_selected(backends: Backends, backend: Backend) -> Selection | None:
-    match backend:
-        case Backend.VERSION_CONTROL:
-            return backends.version_control
-        case Backend.ISSUE_TRACKER:
-            return backends.tracker
-        case Backend.REPOSITORY_HOSTING:
-            return backends.hosting
+    return backends.tracker if backend is Backend.ISSUE_TRACKER else None
 
 
 def _embedded_credentials(resource: str) -> bool:

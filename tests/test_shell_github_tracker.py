@@ -69,10 +69,6 @@ UNBOARDED = _tracker("owner/work")
 
 UNCREDENTIALED = _tracker("owner/other", 'board = "PVT_other"\n', "host/other")
 
-LOCAL = (
-    '[projects.KEY.backends.version_control]\nadapter = "git"\nresource = "x"\n'
-)
-
 
 def _flow() -> Flow:
     loaded = load(FLOW_PATH.read_text())
@@ -168,7 +164,7 @@ def test_the_catalogue_lists_each_tracked_project_and_skips_the_rest(
     tmp_path: Path,
 ) -> None:
     home = _home(
-        _project("bare", LOCAL),
+        _project("bare"),
         _project("other", UNCREDENTIALED),
         _project("work", BOARDED),
     )
