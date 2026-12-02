@@ -171,11 +171,6 @@ reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/flow/root.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/flow/root.py"
 rule = "PUR001:pydantic"
 reason = "the frozen models validate the flow's TOML tables at the input boundary"
 
@@ -183,11 +178,6 @@ reason = "the frozen models validate the flow's TOML tables at the input boundar
 path = "src/home/core/flow/vocabulary.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each variant of FieldType and Predicate is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants and structs of the module"
-
-[[exception]]
-path = "src/home/core/flow/graph.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/github/number.py"
@@ -306,11 +296,6 @@ reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/github/configuration.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/github/configuration.py"
 rule = "PUR001:pydantic"
 reason = "the frozen schemas validate the tracker options of home.toml at the TOML input boundary"
 
@@ -326,11 +311,6 @@ reason = "ported ahead of the commands that call it; remove when one does"
 
 [[exception]]
 path = "src/home/core/flow/given.py"
-rule = "unused"
-reason = "ported ahead of the commands that call it; remove when one does"
-
-[[exception]]
-path = "src/home/core/flow/role.py"
 rule = "unused"
 reason = "ported ahead of the commands that call it; remove when one does"
 
@@ -388,3 +368,28 @@ reason = "the loopback GitHub stand-in serves requests from a background thread 
 path = "tests/local_github.py"
 rule = "unused"
 reason = "http.server calls the handler methods do_GET and do_POST by name"
+
+[[exception]]
+path = "src/home/core/github/mapping/footer.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/mapping/milestone.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/mapping/root.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/core/github/mapping/footer.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas validate the project-data footer of an issue body at the TOML input boundary"
+
+[[exception]]
+path = "src/home/core/github/mapping/footer.py"
+rule = "PUR001:tomlkit"
+reason = "tomlkit serializes the in-memory project-data footer to TOML text without file I/O"

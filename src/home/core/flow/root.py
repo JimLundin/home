@@ -317,7 +317,7 @@ def _offset(moment: datetime) -> str:
     return f"{'+' if minutes > 0 else '-'}{hours:02d}:{rest:02d}"
 
 
-def _toml_time(value: datetime | date | time) -> str:
+def toml_time(value: datetime | date | time) -> str:
     match value:
         case datetime():
             return f"{value.date().isoformat()}T{_clock(value.timetz())}{_offset(value)}"
@@ -336,7 +336,7 @@ def _default(at: _At, given: TomlValue | None) -> Datum | Refused | None:
         case str():
             return Text(given)
         case datetime() | date() | time():
-            return Text(_toml_time(given))
+            return Text(toml_time(given))
         case [*items]:
             texts = FrozenList(item for item in items if isinstance(item, str))
             return (
@@ -697,7 +697,7 @@ def _literal(
         case (_, str()):
             return LiteralText(literal)
         case (FieldTypeTime(), datetime() | date() | time()):
-            return LiteralText(_toml_time(literal))
+            return LiteralText(toml_time(literal))
         case _:
             return at.fail("is not text")
 
