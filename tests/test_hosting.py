@@ -1,4 +1,4 @@
-from home.core.backend.kinds import Capability
+from home.core.backend.root import Capability
 from home.core.hosting import Source, capability
 
 

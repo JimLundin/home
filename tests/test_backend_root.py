@@ -1,37 +1,34 @@
 from ordered import FrozenList
 
-from home.core.backend.kinds import (
+from home.core.backend.root import (
+    Availability,
     Backend,
-    Capability,
-    CredentialRef,
-    CredentialState,
-)
-from home.core.backend.refusals import (
+    Backends,
     BackendUnavailable,
+    Binding,
+    Capability,
     CapabilityUnavailable,
     CredentialExpired,
     CredentialMissing,
+    CredentialRef,
+    CredentialState,
     DuplicateBackend,
     HostingNotConfigured,
     InvalidConfiguration,
+    Selection,
     TrackerNotConfigured,
     VersionControlNotConfigured,
-    refusal_label,
-)
-from home.core.backend.root import (
-    Availability,
-    Backends,
-    Binding,
-    Selection,
     access_requested,
     backends_read,
     backends_selected,
     backends_validate,
     board_requested,
     capability_backend,
+    capability_label,
     credential_ref,
     is_fleet,
     preflight,
+    refusal_label,
     register,
     report,
     requested,
@@ -390,3 +387,30 @@ def test_project_access_takes_a_project_and_an_optional_host_data_dir() -> None:
         "data",
     )
     assert access_requested(words("project", "board", "s")) is None
+
+
+def test_a_control_character_resource_is_valid_and_ideographic_space_is_blank() -> (
+    None
+):
+    assert (
+        selection_validate(Selection("a", "\x1f"), Backend.ISSUE_TRACKER)
+        is None
+    )
+    assert selection_validate(
+        Selection("a", "\u3000"), Backend.ISSUE_TRACKER
+    ) == InvalidConfiguration(Backend.ISSUE_TRACKER)
+
+
+def test_adapter_labels_use_rust_debug_escaping() -> None:
+    assert (
+        refusal_label(BackendUnavailable(Backend.ISSUE_TRACKER, 'a"b\\c\n\x01'))
+        == 'adapter "a\\"b\\\\c\\n\\u{1}" is unavailable'
+    )
+    assert (
+        refusal_label(DuplicateBackend(Backend.ISSUE_TRACKER, "a\u00a0b"))
+        == 'adapter "a\\u{a0}b" is already registered'
+    )
+
+
+def test_capability_label_is_the_text() -> None:
+    assert capability_label(Capability.READ_ISSUES) == "read issues"

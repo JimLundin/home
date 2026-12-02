@@ -3,7 +3,7 @@ from enum import Enum
 
 lazy from ordered import FrozenList
 
-from home.core.backend.kinds import Capability
+from home.core.backend.root import Capability
 
 
 class Source(Enum):
