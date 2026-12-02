@@ -1,5 +1,5 @@
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -20,6 +20,7 @@ from home.core.flow.command import (
     CommandWrong,
     Local,
     asked,
+    listed_name,
     needs,
     project_of,
 )
@@ -43,7 +44,7 @@ from home.core.flow.given import (
     Wanted,
 )
 from home.core.flow.run import Outcome, refusal, run
-from home.core.flow.snapshot import named
+from home.core.flow.snapshot import named, subject
 from home.core.github.mapping.root import selected
 from home.core.issue.tracking import ReadFailure
 from home.core.milestone import root as milestone
@@ -53,7 +54,8 @@ from home.shell import files, milestones
 from home.shell.credentials import HostCredentials
 from home.shell.github import canvases, issues, setup, write
 from home.shell.github import milestones as hosted
-from home.shell.github.tracker import cataloged
+from home.shell.github.tracker import cataloged, reusing
+from home.shell.github.write import Unfinished
 lazy from home.core.github.canvas import Found
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue.observation import Observation
@@ -130,10 +132,8 @@ def _milestone(
         case Refused(reason):
             return f"usage: {reason}\n", USAGE_EXIT
         case AskedList():
-            held, _ = cataloged(home, environment.connect)
-            return milestones.answered(
-                held, asked_milestone, environment.connect
-            )
+            held, _, built = cataloged(home, environment.connect)
+            return milestones.answered(held, asked_milestone, reusing(built))
         case _:
             return milestones.answered(
                 home, asked_milestone, environment.connect
@@ -181,7 +181,7 @@ def _found(
 
 def _stdin() -> str | Refused:
     try:
-        return sys.stdin.read()
+        return sys.stdin.buffer.read().decode("utf-8")
     except OSError as error:
         return Refused(f"stdin: {files.os_failure(error)}")
     except UnicodeDecodeError:
@@ -307,7 +307,10 @@ def _written(
     tracker = _tracker(home, environment, change.observation.project())
     if isinstance(tracker, Refused):
         return tracker
-    return write.write(tracker, home, change)
+    written = write.write(tracker, home, change)
+    if isinstance(written, Unfinished):
+        return _unfinished(home, change, written)
+    return written
 
 
 def _put(
@@ -317,6 +320,11 @@ def _put(
     if isinstance(tracker, Refused):
         return tracker
     return canvases.put(tracker.issues, put.key, put.file)
+
+
+def _unfinished(home: Snapshot, change: Change, written: Unfinished) -> Refused:
+    opened = subject(home, change.observation.project(), written.opened)
+    return Refused(f"opened {opened}, then {written.refused.reason}")
 
 
 def _kept(
@@ -341,18 +349,31 @@ def _flow(
     context = environment.context
     if isinstance(command, CommandUsage | CommandWrong | CommandCanvasSchema):
         return run(command, None, None, home, context).ended(None)
-    held, listings = cataloged(home, environment.connect)
+    held, listings, built = cataloged(home, environment.connect)
     unlisted = _unlisted(listings, project_of(command))
     if unlisted is not None:
         return _refused(unlisted)
+    reused = replace(environment, connect=reusing(built))
     outcome = run(
         command,
-        _given(held, command, environment, listings),
-        _found(held, command, environment),
+        _given(held, command, reused, listings),
+        _found(held, command, reused),
         held,
         context,
     )
-    return _kept(held, environment, outcome)
+    return _kept(held, reused, outcome)
+
+
+def _list_misused(
+    home: Snapshot, arguments: FrozenList[str]
+) -> tuple[str, int] | None:
+    match listed_name(arguments):
+        case Refused(reason):
+            return f"usage: {reason}\n", USAGE_EXIT
+        case str() as name if home.project(name) is None:
+            return _refused(milestones.unknown(home, name))
+        case _:
+            return None
 
 
 def answered(
@@ -367,6 +388,9 @@ def answered(
     board = board_requested(arguments)
     if board is not None:
         return _board(root, home, board, environment)
+    misused = _list_misused(home, arguments)
+    if misused is not None:
+        return misused
     asked_milestone = milestone.asked(arguments)
     if asked_milestone is not None:
         return _milestone(home, asked_milestone, environment)

@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING
-lazy from collections.abc import Callable
+lazy from collections.abc import Callable, Mapping
 
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 
 from home.core.flow.given import Listed
 from home.core.flow.snapshot import Snapshot, named
@@ -14,6 +14,7 @@ from home.core.tracker import Unread
 from home.shell.credentials import HostCredentials, connect, connect_board
 from home.shell.github import issues
 from home.shell.github.issues import Tracker
+lazy from home.core.ids import ProjectId
 lazy from home.core.issue.observation import Observation
 lazy from home.core.project import Project
 
@@ -69,9 +70,8 @@ def connected(
 
 
 def _listing(
-    home: Snapshot, connecting: Connect, project: Project
+    project: Project, tracker: Tracker | Refused
 ) -> FrozenList[Observation] | Refused:
-    tracker = connecting(home, project)
     if isinstance(tracker, Refused):
         return tracker
     found = issues.listing(tracker)
@@ -82,15 +82,35 @@ def _listing(
 
 def cataloged(
     home: Snapshot, connecting: Connect
-) -> tuple[Snapshot, FrozenList[Listed]]:
+) -> tuple[
+    Snapshot,
+    FrozenList[Listed],
+    FrozenOrderedDict[ProjectId, Tracker | Refused],
+]:
     held = home
     listed: list[Listed] = []
+    built: list[tuple[ProjectId, Tracker | Refused]] = []
     for project in home.listing.projects:
         if project.key in home.ids.tracked:
-            found = _listing(home, connecting, project)
+            tracker = connecting(home, project)
+            found = _listing(project, tracker)
             held = held.cataloged(project.key, found)
             listed.append(Listed(project.key, found))
-    return held, FrozenList(listed)
+            built.append((project.key, tracker))
+    return held, FrozenList(listed), FrozenOrderedDict(built)
+
+
+def reusing(built: Mapping[ProjectId, Tracker | Refused]) -> Connect:
+    def connect_built(_home: Snapshot, project: Project) -> Tracker | Refused:
+        match built.get(project.key):
+            case None:
+                return Refused(
+                    f"the tracker of {project.name} wasn't connected"
+                )
+            case found:
+                return found
+
+    return connect_built
 
 
 def connecting(host: HostCredentials | Refused) -> Connect:

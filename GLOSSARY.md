@@ -12,4 +12,4 @@
 
 **Canvas.** A structured explanation attached to an issue. The GitHub tracker stores an issue's canvases as comments.
 
-**Snapshot.** A captured state of project files used by version control operations such as comparison and installation.
+**Snapshot.** The state Home reads each run: `home.toml` and the listing of each project's tracker.

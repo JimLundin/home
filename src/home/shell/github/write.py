@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 lazy from collections.abc import Iterable
 
 lazy from ordered import FrozenList
@@ -31,6 +32,12 @@ lazy from home.shell.github.issues import Tracker
 MOST_RELATION_STEPS = 16
 
 UNKNOWN = "the outcome of the write is unknown; read the issue and rerun the command if it did not land"
+
+
+@dataclass(frozen=True, slots=True)
+class Unfinished:
+    opened: IssueId
+    refused: Refused
 
 
 def _unread(failure: ReadFailure) -> Refused:
@@ -153,17 +160,17 @@ def _finished(
     made: IssueId,
     change: Change,
     settled: FrozenList[IssueWrite],
-) -> IssueId | Refused:
+) -> IssueId | Unfinished:
     settling_refused = _settled(tracker, made, settled)
     refused = (
         settling_refused
         if settling_refused is not None
         else _relations(tracker, made, change)
     )
-    return refused if refused is not None else made
+    return Unfinished(made, refused) if refused is not None else made
 
 
-def _opened(tracker: Tracker, change: Change) -> IssueId | Refused:
+def _opened(tracker: Tracker, change: Change) -> IssueId | Refused | Unfinished:
     reading = tracker.reading
     create = opening(reading.flow, reading.config, change)
     if isinstance(create, Refused):
@@ -242,9 +249,18 @@ def _following(
     return failed
 
 
+def _afterwards(
+    tracker: Tracker, home: Snapshot, change: Change, made: IssueId
+) -> Refused | None:
+    noted = _noted(tracker, made, change)
+    if noted is not None:
+        return noted
+    return _following(tracker, home, change, made)
+
+
 def write(
     tracker: Tracker, home: Snapshot, change: Change
-) -> IssueId | Refused:
+) -> IssueId | Refused | Unfinished:
     repository = tracker.issues.repository
     if not tracker.issues.writes:
         return Refused(
@@ -253,10 +269,9 @@ def write(
     made = (
         _opened(tracker, change) if change.created else _edited(tracker, change)
     )
-    if isinstance(made, Refused):
+    if isinstance(made, Refused | Unfinished):
         return made
-    noted = _noted(tracker, made, change)
-    if noted is not None:
-        return noted
-    followed = _following(tracker, home, change, made)
-    return followed if followed is not None else made
+    failed = _afterwards(tracker, home, change, made)
+    if failed is None:
+        return made
+    return Unfinished(made, failed) if change.created else failed

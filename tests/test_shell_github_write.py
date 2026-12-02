@@ -25,7 +25,7 @@ from home.core.issue_ids import IssueId, IssueKey
 from home.core.project import listed
 from home.core.refusal import Refused
 from home.shell.github import edits
-from home.shell.github.write import write
+from home.shell.github.write import Unfinished, write
 from tests.fake_transport import reply
 from tests.github_mapping import HERE, OTHER
 from tests.helpers import ROOT
@@ -403,8 +403,11 @@ def test_an_opening_whose_settling_write_fails_says_how_many_landed() -> None:
     }
     subject, _ = tracker(script)
     change = _opening(MutationSet("milestone", Text("v1")))
-    assert write(subject, _home(), change) == Refused(
-        "the tracker rejected the write after 0 of its writes: tracker denied permission"
+    assert write(subject, _home(), change) == Unfinished(
+        IssueId("147"),
+        Refused(
+            "the tracker rejected the write after 0 of its writes: tracker denied permission"
+        ),
     )
 
 
@@ -416,8 +419,11 @@ def test_an_opening_that_cannot_read_what_it_made_stops_settling() -> None:
     }
     subject, _ = tracker(script)
     change = _opening(MutationSet("milestone", Text("v1")))
-    assert write(subject, _home(), change) == Refused(
-        "could not read the issue's comments: tracker denied permission"
+    assert write(subject, _home(), change) == Unfinished(
+        IssueId("147"),
+        Refused(
+            "could not read the issue's comments: tracker denied permission"
+        ),
     )
 
 
@@ -496,8 +502,11 @@ def test_followers_are_written_at_the_opened_number_and_the_first_failure_wins()
     subject, transport = tracker(script)
     change = _opening(MutationSet("milestone", Text("v1")))
     result = write(subject, _home(_child("23"), _child("24")), change)
-    assert result == Refused(
-        "the tracker rejected the write after 0 of its writes: tracker denied permission"
+    assert result == Unfinished(
+        IssueId("147"),
+        Refused(
+            "the tracker rejected the write after 0 of its writes: tracker denied permission"
+        ),
     )
     assert [sent.route for sent in writes(transport)] == [
         OPEN,

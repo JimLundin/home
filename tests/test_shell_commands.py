@@ -1,4 +1,5 @@
 import io
+import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy from collections.abc import Mapping, Sequence
@@ -17,12 +18,13 @@ from home.core.canvas.root import (
 )
 from home.core.clock import UnixMillis
 from home.core.flow.change import Context
+from home.core.flow.command import USAGE
 from home.core.github.canvas import canvas_comment
 from home.core.refusal import Refused
-from home.shell import cli
+from home.shell import cli, files
 from home.shell.commands import Environment
 from tests.fake_transport import reply
-from tests.github_mapping import FLOW_PATH, HERE
+from tests.github_mapping import FLOW_PATH, HERE, OTHER
 from tests.helpers import ROOT
 from tests.shell_tracker import (
     GRAPHQL,
@@ -72,6 +74,48 @@ SIGNER = "tester·cli"
 
 NO_DATA = Refused("no data dir")
 
+WROTE = "wrote work 146\n"
+
+LACKS_ACCEPTANCE = 'warn   work 146  lacks the section "Acceptance"\n'
+
+WARNINGS = f'warn   work 146  lacks the section "What"\n{LACKS_ACCEPTANCE}'
+
+STANDARDS_TABLE = f'\n[projects.{OTHER}]\nname = "standards"\ntitle = "Standards"\nroot = "{ROOT}"\n[projects.{OTHER}.backends.tracker]\nadapter = "github"\nresource = "owner/standards"\nboard = "PVT_standards"\ncredential = "host/standards"\n'
+
+UNFOUND = Refused("the tracker of standards: not connected here")
+
+FIND = one({
+    "data": {
+        "repository": {
+            "issue": {
+                "id": "I_146",
+                "projectItems": {
+                    "nodes": [{"id": "PVTI_1", "project": {"id": "PVT_work"}}]
+                },
+            }
+        },
+        "node": {
+            "field": {
+                "id": "F_1",
+                "options": [
+                    {
+                        "id": "O_ready",
+                        "name": "ready",
+                        "color": "BLUE",
+                        "description": "",
+                    }
+                ],
+            }
+        },
+    }
+})
+
+MOVED = one({
+    "data": {
+        "updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "PVTI_1"}}
+    }
+})
+
 
 @dataclass(frozen=True, slots=True)
 class Ran:
@@ -97,6 +141,68 @@ def _comment(identifier: int, body: str) -> dict[str, object]:
         "created_at": "2026-11-01T10:00:00Z",
         "updated_at": "2026-11-02T10:00:00Z",
     }
+
+
+def _stdin(data: bytes) -> io.TextIOWrapper:
+    return io.TextIOWrapper(io.BytesIO(data), encoding="utf-8")
+
+
+def _record() -> dict[str, object]:
+    return {
+        "state": {
+            "Valid": {
+                "issue": {
+                    "id": "146",
+                    "project": HERE.text,
+                    "created": 1767268800000,
+                    "title": "Native issue",
+                    "kind": "task",
+                    "status": "open",
+                    "stage": None,
+                    "fields": {
+                        "created": "2026-01-01T12:00:00Z",
+                        "labels": [],
+                        "priority": "normal",
+                    },
+                    "links": {},
+                    "body": "Visible human text",
+                    "sections": [{"heading": "", "text": "Visible human text"}],
+                    "checklist": [],
+                    "log": [],
+                    "notes": [],
+                    "branch": "issue/146",
+                },
+                "body": "Visible human text\n",
+            }
+        },
+        "locator": {
+            "repository": "owner/work",
+            "url": "https://github.com/owner/work/issues/146",
+            "addresses": {"id": "9146", "node_id": "I_146"},
+        },
+        "revision": "8230bf83fb01cdc4268bbf3ac1e08bbdd43cb967d458b75864feede9611427e6",
+        "findings": [],
+        "flow_findings": [
+            {
+                "severity": "warn",
+                "subject": "146",
+                "message": 'lacks the section "What"',
+            },
+            {
+                "severity": "warn",
+                "subject": "146",
+                "message": 'lacks the section "Acceptance"',
+            },
+        ],
+    }
+
+
+def _logged(entry: str) -> str:
+    return f'{{"body":"<!-- conductor-log\\n\\n-->\\n2027-01-15T08:00:00Z {SIGNER} {entry}\\n"}}'
+
+
+def _json(value: object) -> str:
+    return f"{json.dumps(value, indent=2, ensure_ascii=False)}\n"
 
 
 def _drawn(text: str) -> Canvas:
@@ -147,9 +253,7 @@ def test_issue_list_prints_every_issue_of_the_project(
 ) -> None:
     ran = _run(_home(tmp_path, TABLE), ("issue", "list", "work"), {}, capsys)
     assert ran.code == 0
-    assert ran.said.startswith('{\n  "records": [\n')
-    assert "Native issue" in ran.said
-    assert ran.said.endswith("}\n")
+    assert ran.said == _json({"records": [_record()]})
 
 
 def test_a_command_aimed_at_a_project_whose_listing_fails_is_refused(
@@ -182,8 +286,7 @@ def test_issue_show_reads_the_issue_afresh(
         _home(tmp_path, TABLE), ("issue", "show", "work", "146"), {}, capsys
     )
     assert ran.code == 0
-    assert ran.said.startswith('{\n  "record": {')
-    assert "Native issue" in ran.said
+    assert ran.said == _json({"record": _record()})
 
 
 def test_issue_note_posts_a_log_comment_and_says_so(
@@ -197,7 +300,7 @@ def test_issue_note_posts_a_log_comment_and_says_so(
         capsys,
     )
     assert ran.code == 0
-    assert ran.said.startswith("wrote work 146\n")
+    assert ran.said == WROTE + WARNINGS
     (posted,) = writes(ran.transport)
     assert posted.route == f"{ISSUE}/comments"
     assert posted.body is not None
@@ -248,9 +351,11 @@ def test_issue_body_reads_its_text_from_a_file(
         capsys,
     )
     assert ran.code == 0
+    assert ran.said == WROTE + LACKS_ACCEPTANCE
     (patched,) = writes(ran.transport)
-    assert patched.body is not None
-    assert "A new body" in patched.body
+    assert patched.method == "PATCH"
+    assert patched.route == ISSUE
+    assert patched.body == '{"body":"## What\\nA new body\\n"}'
 
 
 def test_a_file_that_cannot_be_read_is_named(
@@ -275,7 +380,8 @@ def test_a_canvas_comes_from_stdin_and_is_put_on_its_issue(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "sys.stdin", io.StringIO(canvas_encode(_drawn("The tracker keeps it.")))
+        "sys.stdin",
+        _stdin(canvas_encode(_drawn("The tracker keeps it.")).encode()),
     )
     ran = _run(
         _home(tmp_path, TABLE),
@@ -295,7 +401,7 @@ def test_a_canvas_that_is_not_json_is_refused_without_writing(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
+    monkeypatch.setattr("sys.stdin", _stdin(b"not json"))
     ran = _run(
         _home(tmp_path, TABLE),
         ("canvas", "put", "work", "146", "design"),
@@ -367,6 +473,9 @@ def test_canvas_show_of_a_canvas_comment_that_does_not_read_fails(
         capsys,
     )
     assert ran.code == 1
+    assert ran.said == (
+        "home: canvas design of work 146: not a canvas: it holds no canvas data\n"
+    )
 
 
 def test_canvas_schema_prints_the_schema_without_any_request(
@@ -384,7 +493,7 @@ def test_a_command_the_home_does_not_know_prints_its_usage(
 ) -> None:
     ran = _run(_home(tmp_path, TABLE), ("nonsense",), {}, capsys)
     assert ran.code == 1
-    assert ran.said.startswith("usage: home <command>")
+    assert ran.said == USAGE
     assert ran.transport.requests == []
 
 
@@ -395,7 +504,7 @@ def test_a_command_naming_no_issue_says_what_it_should_name(
         _home(tmp_path, TABLE), ("issue", "show", "work", "abc"), {}, capsys
     )
     assert ran.code == 1
-    assert ran.said.startswith("home: ")
+    assert ran.said == 'home: "abc" is no issue ID of work\n'
     assert ran.transport.requests == []
 
 
@@ -575,3 +684,312 @@ def test_a_home_whose_flow_does_not_load_says_so_for_every_flow_command(
     ran = _run(tmp_path, ("check",), {}, capsys)
     assert ran.code == 1
     assert ran.said.startswith("error  home.toml: ")
+
+
+def test_issue_move_sets_the_board_status_and_logs_the_move(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "move", "work", "146", "status", "ready", "triaged"),
+        {
+            GRAPHQL: [off_board() for _ in range(4)] + [FIND, MOVED],
+            f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
+        },
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == WROTE + WARNINGS
+    (posted,) = writes(ran.transport)
+    assert posted.route == f"{ISSUE}/comments"
+    assert posted.body == _logged("status open→ready: triaged")
+
+
+def test_issue_set_writes_the_labels_and_logs_the_change(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "set", "work", "146", "labels=a,b"),
+        {
+            f"POST {ISSUE}/labels": [one([]), one([])],
+            f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
+        },
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == WROTE + WARNINGS
+    assert [(sent.route, sent.body) for sent in writes(ran.transport)] == [
+        (f"{ISSUE}/labels", '{"labels":["a"]}'),
+        (f"{ISSUE}/labels", '{"labels":["b"]}'),
+        (f"{ISSUE}/comments", _logged("note: set labels=a,b.")),
+    ]
+
+
+def test_issue_checklist_add_appends_an_item_to_the_body(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "checklist", "work", "146", "add", "do", "it"),
+        {f"PATCH {ISSUE}": [one({})]},
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == WROTE + WARNINGS
+    (patched,) = writes(ran.transport)
+    assert patched.body == (
+        '{"body":"Visible human text\\n\\n## Checklist\\n- [ ] do it\\n"}'
+    )
+
+
+def test_issue_body_with_text_replaces_the_body(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "body", "work", "146", "Fresh", "text"),
+        {f"PATCH {ISSUE}": [one({})]},
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == WROTE + WARNINGS
+    (patched,) = writes(ran.transport)
+    assert patched.body == '{"body":"Fresh text\\n"}'
+
+
+def test_a_new_issue_with_fields_opens_it_with_them(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "new", "work", "task", "A fresh task", "labels=a"),
+        {
+            GRAPHQL: [off_board(), TYPES],
+            f"POST {OPEN}": [one(issue(147), 201)],
+            f"POST {OPEN}/147/comments": [one(_comment(9, "x"), 201)],
+        },
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == "wrote work 147\n"
+    opened, *_ = writes(ran.transport)
+    assert opened.route == OPEN
+    assert opened.body is not None
+    assert '"title":"A fresh task"' in opened.body
+    assert '"labels":["a"]' in opened.body
+
+
+def _milestone(number: int, title: str) -> dict[str, object]:
+    return {
+        "number": number,
+        "state": "open",
+        "title": title,
+        "description": "Ship it",
+        "due_on": "2026-12-01T08:00:00Z",
+    }
+
+
+def test_a_new_issue_whose_follow_up_fails_still_names_its_number(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "new", "work", "task", "A fresh task", "milestone=v1"),
+        {
+            GRAPHQL: [off_board(), TYPES, off_board()],
+            f"POST {OPEN}": [one(issue(147), 201)],
+            f"GET {OPEN}/147": [one(issue(147))],
+            MILESTONES: [one([_milestone(1, "v1")]), reply(403, "{}")],
+        },
+        capsys,
+    )
+    assert ran.code == 1
+    assert ran.said == (
+        "home: opened work 147, then the tracker rejected the write "
+        "after 0 of its writes: tracker denied permission\n"
+    )
+
+
+def test_milestone_new_opens_a_milestone_of_the_project(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("milestone", "new", "work", "Beta", "due=2026-12-01"),
+        {
+            MILESTONES: [one([])],
+            "POST /repos/owner/work/milestones": [
+                one(_milestone(3, "Beta"), 201)
+            ],
+        },
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == 'wrote work milestone "Beta"\n'
+    (posted,) = writes(ran.transport)
+    assert posted.route == "/repos/owner/work/milestones"
+    assert posted.body == (
+        '{"title":"Beta","state":"open","description":"",'
+        '"due_on":"2026-12-01T00:00:00Z"}'
+    )
+
+
+def test_milestone_show_prints_the_milestone_as_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("milestone", "show", "work", "Beta"),
+        {MILESTONES: [one([_milestone(3, "Beta")])]},
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == _json({
+        "title": "Beta",
+        "due": "2026-12-01",
+        "state": "open",
+        "description": "Ship it",
+    })
+
+
+def test_milestone_close_closes_the_milestone_of_the_project(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("milestone", "close", "work", "Beta"),
+        {
+            MILESTONES: [one([_milestone(3, "Beta")])],
+            "PATCH /repos/owner/work/milestones/3": [one({})],
+        },
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == 'closed work milestone "Beta"\n'
+    (patched,) = writes(ran.transport)
+    assert patched.body is not None
+    assert '"state":"closed"' in patched.body
+
+
+def test_canvas_put_reads_the_canvas_from_a_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    drawing = tmp_path / "design.json"
+    _ = drawing.write_text(canvas_encode(_drawn("From a file.")))
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("canvas", "put", "work", "146", "design", "--file", str(drawing)),
+        {f"POST {ISSUE}/comments": [one(_comment(8, "x"), 201)]},
+        capsys,
+    )
+    assert ran.code == 0
+    assert ran.said == "wrote canvas design of work 146\n"
+    (posted,) = writes(ran.transport)
+    assert posted.body is not None
+    assert "From a file." in posted.body
+
+
+def test_a_canvas_write_the_tracker_rejects_is_refused(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "sys.stdin", _stdin(canvas_encode(_drawn("Rejected.")).encode())
+    )
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("canvas", "put", "work", "146", "design"),
+        {f"POST {ISSUE}/comments": [reply(403, "{}")]},
+        capsys,
+    )
+    assert ran.code == 1
+    assert ran.said == (
+        "home: GitHub's canvases: the tracker rejected the write: tracker denied permission\n"
+    )
+
+
+def test_a_canvas_from_stdin_that_is_not_utf8_is_refused_without_writing(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("sys.stdin", _stdin(b"\xff\xfe"))
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("canvas", "put", "work", "146", "design"),
+        {},
+        capsys,
+    )
+    assert ran.code == 1
+    assert ran.said == "home: stdin: stream did not contain valid UTF-8\n"
+    assert writes(ran.transport) == []
+
+
+def test_a_file_keeps_its_carriage_returns(tmp_path: Path) -> None:
+    path = tmp_path / "lines.txt"
+    _ = path.write_bytes(b"one\r\ntwo\rthree\n")
+    assert files.text(path) == "one\r\ntwo\rthree\n"
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        ("issue", "list"),
+        ("issue", "list", "work", "--offline"),
+        ("issue", "list", "work", "--data-dir", "elsewhere"),
+        ("issue", "list", "--offline"),
+        ("issue", "list", "work", "extra"),
+    ],
+)
+def test_issue_list_of_the_wrong_shape_prints_its_usage(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], words: Sequence[str]
+) -> None:
+    ran = _run(_home(tmp_path, TABLE), words, {}, capsys)
+    assert ran.code == 2
+    assert ran.said == "usage: home issue list <project>\n"
+    assert ran.transport.requests == []
+
+
+def test_issue_list_of_an_unknown_project_names_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(_home(tmp_path, TABLE), ("issue", "list", "nowhere"), {}, capsys)
+    assert ran.code == 1
+    assert ran.said == 'home: unknown project "nowhere"\n'
+    assert ran.transport.requests == []
+
+
+def test_home_without_arguments_prints_its_usage(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(_home(tmp_path, TABLE), (), {}, capsys)
+    assert ran.code == 1
+    assert ran.said == USAGE
+    assert ran.transport.requests == []
+
+
+def test_each_tracked_project_is_connected_once_per_command(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    built, transport = tracker(
+        _script({f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)]})
+    )
+    connected: list[str] = []
+
+    def connect(_home: Snapshot, project: Project) -> Tracker | Refused:
+        connected.append(project.name)
+        assert project.name in {"work", "standards"}
+        return built if project.name == "work" else UNFOUND
+
+    environment = Environment(None, NO_DATA, Context(NOW, SIGNER), connect)
+    code = cli.main(
+        FrozenList(("issue", "note", "work", "146", "hello")),
+        _home(tmp_path, TABLE, STANDARDS_TABLE),
+        environment,
+    )
+    assert code == 0
+    assert capsys.readouterr().out == WROTE + WARNINGS
+    assert connected == ["standards", "work"]
+    assert len(writes(transport)) == 1

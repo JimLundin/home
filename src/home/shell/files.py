@@ -77,7 +77,7 @@ def os_failure(error: OSError) -> str:
 
 def text(path: Path) -> str | Refused:
     try:
-        return path.read_text(encoding="utf-8")
+        return path.read_bytes().decode("utf-8")
     except OSError as error:
         return Refused(os_failure(error))
     except UnicodeDecodeError:

@@ -175,7 +175,7 @@ def test_the_catalogue_lists_each_tracked_project_and_skips_the_rest(
     with serving([
         Exchange("GET", FIRST_PAGE, "[]", "Bearer issues-fixture")
     ]) as server:
-        held, found = cataloged(
+        held, found, _ = cataloged(
             home, connecting(_host(tmp_path, server.endpoint))
         )
     work = _named(home, "work").key
@@ -194,7 +194,7 @@ def test_a_listing_the_tracker_rejects_leaves_its_project_partial(
 ) -> None:
     home = _home(_project("work", BOARDED))
     with serving([]) as server:
-        held, found = cataloged(
+        held, found, _ = cataloged(
             home, connecting(_host(tmp_path, server.endpoint))
         )
     work = _named(home, "work").key
@@ -217,7 +217,7 @@ def test_a_tracker_with_an_unknown_option_is_refused_with_its_project(
     refused = connected(home, _host(tmp_path), work)
     assert isinstance(refused, Refused)
     assert refused.reason.startswith("the tracker of work: ")
-    held, found = cataloged(home, connecting(_host(tmp_path)))
+    held, found, _ = cataloged(home, connecting(_host(tmp_path)))
     assert found == FrozenList([Listed(work.key, refused)])
     assert list(held.partial) == [work.key]
 
@@ -227,6 +227,6 @@ def test_a_missing_data_dir_refuses_every_project_with_its_reason() -> None:
     work = _named(home, "work")
     lacking = Refused("no data dir")
     assert connecting(lacking)(home, work) == lacking
-    held, found = cataloged(home, connecting(lacking))
+    held, found, _ = cataloged(home, connecting(lacking))
     assert found == FrozenList([Listed(work.key, lacking)])
     assert list(held.partial) == [work.key]

@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from home.shell.github.tracker import Connect
 
 
-def _unknown(home: Snapshot, name: str) -> Refused:
+def unknown(home: Snapshot, name: str) -> Refused:
     first = next(iter(home.listing.problems), None)
     return Refused(
         first if first is not None else f"unknown project {debug_quoted(name)}"
@@ -125,7 +125,7 @@ def _dispatched(
 def _answer(home: Snapshot, asked: Asked, connect: Connect) -> str | Refused:
     project = home.project(asked.project)
     if project is None:
-        return _unknown(home, asked.project)
+        return unknown(home, asked.project)
     tracker = connect(home, project)
     if isinstance(tracker, Refused):
         return tracker

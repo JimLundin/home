@@ -6,7 +6,7 @@ See the [glossary](GLOSSARY.md) and [architecture decisions](docs/adr/README.md)
 
 ## Python and Rust
 
-Home is moving from Rust to Python, as [decision 2](docs/adr/0002-home-is-written-in-python.md) records. The Python package at the repository root runs `home repos`, `home repos sync`, `home repos scan` and `home skills`. The Rust workspace under `rust/` runs every command and stays until the Python package does too.
+Home is moving from Rust to Python, as [decision 2](docs/adr/0002-home-is-written-in-python.md) records. The Python package at the repository root runs every command except `home repos --verify`. The Rust workspace under `rust/` runs that one too and stays until the Python package does; [decision 3](docs/adr/0003-what-home-leaves-behind.md) lists what the Python build leaves behind.
 
 ## Install
 
@@ -27,19 +27,17 @@ Run the installed `home` from your home checkout or any directory below it.
 ```sh
 home check
 home repos
-home issue list my-project --offline
-home project capabilities my-project
+home issue list my-project
+home project access my-project
 ```
 
 Running `home` without arguments prints the command list from a home checkout. The [flow fixture](rust/crates/home/src/flow/test-flow.toml) shows the tables a home can use to define its issue flow.
 
 ## GitHub credentials
 
-Home uses the host data directory already used by Conductor. On Linux this defaults to `${XDG_DATA_HOME:-$HOME/.local/share}/conductor`. Some commands accept an explicit directory. Use `home project access my-project [data-dir]` to check access.
+Home uses the host data directory already used by Conductor. On Linux this defaults to `${XDG_DATA_HOME:-$HOME/.local/share}/conductor`. Use `home project access my-project [data-dir]` to check access.
 
-On a standalone Unix host, store credentials in `project-credentials.toml` in that directory. The process user must own the file and limit its permissions to that user. On Windows, use Windows Credential Manager under the service `Conductor project credential`. The account is the canonical host data directory, a vertical bar and the credential reference.
-
-On a Conductor fleet member, Home uses the `orchestrator` executable on `PATH` for commands that use the fleet data directory. Install or update Conductor to a version that provides `orchestrator home`. Conductor resolves the project credentials while running the command.
+Store credentials in `project-credentials.toml` in that directory. The process user must own the file and limit its permissions to that user.
 
 ## Checks
 

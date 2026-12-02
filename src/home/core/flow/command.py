@@ -69,7 +69,7 @@ USAGE = """usage: home <command>, from anywhere in the home
   home check
       Checks every project and issue against the flow; fails only on errors.
   home issue list <project>
-      Lists the project's issues as JSON, from its tracker or the home.
+      Lists the project's issues as JSON, from its tracker.
   home issue show <project> <id>
       Reads one issue of the project as JSON, by its tracker's ID.
   home issue new <project> <kind> <title> [<field>=<value>...]
@@ -140,6 +140,8 @@ is written with a warning.
 """
 
 HOMELESS_EXIT = 2
+
+LIST_USAGE = "home issue list <project>"
 
 
 class Local(Enum):
@@ -273,6 +275,16 @@ def project_of(command: Command) -> ProjectId | None:
 
 
 VERIFY_UNPORTED = "home: `home repos --verify` is not in the Python build yet; run it with the Rust build under rust/\n"
+
+
+def listed_name(arguments: Sequence[str]) -> str | Refused | None:
+    match list(arguments):
+        case ["issue", "list", name] if name and not name.startswith("--"):
+            return name
+        case ["issue", "list", *_]:
+            return Refused(LIST_USAGE)
+        case _:
+            return None
 
 
 def homeless() -> tuple[str, int]:
