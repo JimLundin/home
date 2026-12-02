@@ -32,9 +32,13 @@ type Native = Here | Elsewhere
 
 def _u64(text: str) -> int | None:
     figures = text.removeprefix("+")
-    if figures.isascii() and figures.isdigit() and int(figures) <= U64_MAX:
-        return int(figures)
-    return None
+    if not (figures.isascii() and figures.isdigit()):
+        return None
+    significant = figures.lstrip("0")
+    if len(significant) > len(str(U64_MAX)):
+        return None
+    value = int(significant or "0")
+    return value if value <= U64_MAX else None
 
 
 def native_read(text: str) -> Native | None:

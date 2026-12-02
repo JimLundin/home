@@ -53,3 +53,8 @@ def test_a_native_reference_keys_into_the_project_that_owns_its_repository() -> 
         is None
     )
     assert native_key(Here(0), ONE, repositories) is None
+
+
+def test_a_reference_of_thousands_of_digits_reads_as_none() -> None:
+    assert native_read("9" * 5000) is None
+    assert native_read("0" * 5000 + "7") == Here(7)

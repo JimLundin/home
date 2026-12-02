@@ -183,8 +183,7 @@ class Read(Enum):
     CHECKS = "checks"
     WORKFLOWS = "workflow runs"
 
-    @override
-    def __str__(self) -> str:
+    def label(self) -> str:
         return self.value
 
 
@@ -208,7 +207,7 @@ def _result_line(observation: Observation) -> str:
     result = (
         observation.result if observation.result is not None else "accessible"
     )
-    return f"{observation.read}: {result}\n"
+    return f"{observation.read.label()}: {result}\n"
 
 
 def report(observations: Sequence[Observation]) -> str:

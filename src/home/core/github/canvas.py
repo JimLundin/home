@@ -95,7 +95,7 @@ def _field(marker: str, key: str) -> str | None:
     return next(
         (
             line.removeprefix(f"{key}: ")
-            for line in marker.splitlines()
+            for line in (part.removesuffix("\r") for part in marker.split("\n"))
             if line.startswith(f"{key}: ")
         ),
         None,

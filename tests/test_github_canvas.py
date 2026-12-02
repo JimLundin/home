@@ -231,3 +231,7 @@ def test_found_for_one_issue_ignores_the_others() -> None:
     held = canvas_found(comments, ISSUE)
     assert [each.issue for each in held.canvases] == [ISSUE]
     assert held.strays == FrozenList()
+
+
+def test_a_signer_with_unicode_line_separators_reads_back() -> None:
+    assert canvas_read(written("a\u2028b\u0085c")) == kept("a\u2028b\u0085c")
