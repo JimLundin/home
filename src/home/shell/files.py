@@ -84,8 +84,8 @@ def text(path: Path) -> str | Refused:
         return path.read_text(encoding="utf-8")
     except OSError as error:
         return Refused(os_failure(error))
-    except UnicodeDecodeError as error:
-        return Refused(str(error))
+    except UnicodeDecodeError:
+        return Refused("stream did not contain valid UTF-8")
 
 
 def write(path: Path, content: str) -> None:

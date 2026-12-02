@@ -15,7 +15,7 @@ from home.core.refusal import Refused
 from home.shell import milestones
 from tests.fake_transport import reply
 from tests.shell_tracker import tracker
-from tests.test_milestone_membership import FLOW_TEXT, TABLE, flow, home
+from tests.test_milestone_membership import FLOW_TEXT, TABLE, flow, home, issue
 lazy from home.shell.github.issues import Tracker
 
 if TYPE_CHECKING:
@@ -100,12 +100,13 @@ def test_an_unknown_project_is_refused() -> None:
 
 def test_an_unknown_project_names_the_first_listing_problem() -> None:
     broken = snapshot_of(
-        Inputs(flow(), listed(f"{FLOW_TEXT}\n{TABLE}\n[projects.Bad]\n"))
+        Inputs(
+            flow(),
+            listed(f"{FLOW_TEXT}\n{TABLE}\n[projects.Bad]\n[projects.Worse]\n"),
+        )
     )
-    said, code = _answer(AskedList("nowhere"), {}, broken)
-    assert code == 1
-    assert said.startswith("home: ")
-    assert "unknown project" not in said
+    first = next(iter(broken.listing.problems))
+    assert _answer(AskedList("nowhere"), {}, broken) == (f"home: {first}\n", 1)
 
 
 def test_a_project_the_connection_refuses_is_refused() -> None:
@@ -124,14 +125,12 @@ def test_a_failed_milestone_read_is_refused() -> None:
 
 def test_milestone_list_prints_the_listing_with_tallies() -> None:
     said, code = _answer(
-        AskedList("conductor"), {LISTING: [reply(200, TABLES)]}
+        AskedList("conductor"),
+        {LISTING: [reply(200, TABLES)]},
+        home(issue("40", "task", "open", "1. Tables")),
     )
     assert code == 0
-    assert said.startswith(
-        '{\n  "milestones": [\n    {\n      "title": "2. Loading",'
-    )
-    assert '"open": 0' in said
-    assert said.endswith("}\n")
+    assert said == ""
 
 
 def test_milestone_list_without_a_flow_is_refused() -> None:
@@ -191,7 +190,17 @@ def test_milestone_new_names_an_unreadable_file(tmp_path: Path) -> None:
         {LISTING: [reply(200, TABLES)]},
     )
     assert code == 1
-    assert said.startswith(f"home: {missing}: ")
+    assert said == f"home: {missing}: No such file or directory (os error 2)\n"
+
+
+def test_milestone_new_names_a_file_that_is_not_utf8(tmp_path: Path) -> None:
+    path = tmp_path / "binary.md"
+    _ = path.write_bytes(b"\xff")
+    said = _answer(
+        AskedNew("conductor", "3. Sound", None, str(path)),
+        {LISTING: [reply(200, TABLES)]},
+    )
+    assert said == (f"home: {path}: stream did not contain valid UTF-8\n", 1)
 
 
 def test_milestone_new_refuses_a_title_already_held() -> None:
@@ -212,9 +221,19 @@ def test_milestone_new_names_a_rejected_write() -> None:
 
 
 def test_milestone_close_closes_the_milestone() -> None:
-    script = {LISTING: [reply(200, TABLES)], SAVE: [reply(200, "{}")]}
-    said = _answer(AskedClose("conductor", "1. Tables"), script)
+    built, transport = tracker({
+        LISTING: [reply(200, TABLES)],
+        SAVE: [reply(200, "{}")],
+    })
+    said = milestones.answered(
+        home(), AskedClose("conductor", "1. Tables"), _connecting(built)
+    )
     assert said == ('closed conductor milestone "1. Tables"\n', 0)
+    patched = next(
+        sent for sent in transport.requests if sent.method == "PATCH"
+    )
+    assert patched.body is not None
+    assert '"state":"closed"' in patched.body
 
 
 def test_milestone_close_refuses_an_unknown_milestone() -> None:
