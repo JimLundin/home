@@ -12,12 +12,10 @@ from home.core.canvas.root import (
     CanvasName,
     CodeBlock,
     Json,
-    LongLabel,
     OptionsBlock,
     ProgressBlock,
     ProseBlock,
     ProseText,
-    Twice,
     block_checked,
     canvas_encode,
     canvas_entry_of,
@@ -28,11 +26,16 @@ from home.core.canvas.root import (
     canvas_new,
     canvas_parse,
     canvas_schema,
+)
+from home.core.canvas.rules import (
+    LongLabel,
+    Twice,
     distinct,
     line,
     quoted,
     short,
 )
+from home.core.canvas.statechart import UnknownTo
 from home.core.clock import UnixMillis
 from home.core.ids import ProjectId
 from home.core.issue_ids import IssueId
@@ -149,7 +152,7 @@ def test_a_block_is_named_by_exactly_one_kind() -> None:
     assert isinstance(canvas_parse(both), Json)
 
 
-def test_a_canvas_file_whose_canvas_breaks_a_drawing_rule_is_refused_as_a_canvas_is() -> (
+def test_a_canvas_file_whose_progress_breaks_a_drawing_rule_is_refused_as_a_canvas_is() -> (
     None
 ):
     canvas = '{"title": "t", "blocks": [{"progress": {"label": "Build", "bar": {"count": {"done": 3, "total": 2}}}}]}'
@@ -157,6 +160,29 @@ def test_a_canvas_file_whose_canvas_breaks_a_drawing_rule_is_refused_as_a_canvas
     refused = OverTotal("Build", 3, 2)
     assert canvas_file_parse(file) == refused
     assert canvas_parse(canvas) == refused
+
+
+def test_a_canvas_file_whose_canvas_breaks_a_drawing_rule_is_refused_as_a_canvas_is() -> (
+    None
+):
+    canvas = '{"title": "t", "blocks": [{"statechart": {"states": [{"id": "open", "label": "Open"}], "start": "open", "transitions": [{"from": "open", "to": "gone", "event": "go"}], "path": []}}]}'
+    file = f'{{"written": 5, "by": "devbox·claude", "canvas": {canvas}}}'
+    refused = UnknownTo("gone")
+    assert canvas_file_parse(file) == refused
+    assert canvas_parse(canvas) == refused
+
+
+CROWDED = '{"title": "t", "blocks": [{"diagram": {"nodes": [{"id": "a", "label": "A", "step": 1}, {"id": "a", "label": "B", "step": 1}], "edges": [], "groups": []}}]}'
+
+
+def test_decoding_a_canvas_or_a_canvas_file_that_breaks_a_drawing_rule_refuses_it_by_any_path() -> (
+    None
+):
+    said = "two nodes are called `a`: give each node its own id"
+    file = f'{{"written": 5, "by": "devbox·claude", "canvas": {CROWDED}}}'
+    assert canvas_parse(CROWDED) == Twice("node", "a")
+    assert canvas_file_parse(file) == Twice("node", "a")
+    assert str(canvas_file_parse(file)) == said
 
 
 def test_a_canvas_built_with_a_block_that_breaks_a_drawing_rule_is_refused_as_decoding_it_is() -> (
@@ -263,3 +289,15 @@ def test_a_quoted_label_is_one_line_with_quotes_escaped() -> None:
 
 def test_a_json_refusal_says_the_input_is_not_a_canvas() -> None:
     assert str(Json("why")) == "not a canvas: why"
+
+
+def test_a_canvas_of_every_block_kind_reads_back_and_is_marked_down() -> None:
+    text = '{"title": "t", "blocks": [{"diagram": {"nodes": [{"id": "a", "label": "A", "step": 1}], "edges": [{"from": "a", "to": "a", "step": 1}]}}, {"statechart": {"states": [{"id": "s", "label": "S"}], "start": "s", "transitions": []}}, {"changes": {"groups": [{"kind": "core", "entries": [{"code": {"path": "a.py"}, "note": "n", "tag": "perf"}]}]}}]}'
+    built = canvas_parse(text)
+    assert isinstance(built, Canvas)
+    assert canvas_parse(canvas_encode(built)) == built
+    assert canvas_markdown(built) == (
+        '# t\n\n```mermaid\nflowchart LR\n    n0["A"]\n    n0 --> n0\n```\n\n'
+        '```mermaid\nstateDiagram-v2\n    state "S" as s0\n    [*] --> s0\n```\n\n'
+        "**Core**\n\n- [a.py](a.py): n (perf)\n"
+    )

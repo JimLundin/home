@@ -103,3 +103,19 @@ reason = "pydantic_core builds the core schema of the ordered list and prints th
 path = "src/home/core/scan.py"
 rule = "PUR001:tomlkit"
 reason = "tomlkit serializes an in-memory project table to TOML text without file I/O"
+[[exception]]
+path = "src/home/core/canvas/changes.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+[[exception]]
+path = "src/home/core/canvas/changes.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+[[exception]]
+path = "src/home/core/canvas/diagram.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
+[[exception]]
+path = "src/home/core/canvas/statechart.py"
+rule = "PUR001:pydantic"
+reason = "the frozen models validate and encode the canvas JSON wire format at the input boundary"
