@@ -1,8 +1,11 @@
+from typing import NoReturn
+lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pygit2
 from ordered import FrozenList
 from pygit2.enums import FileStatus
+lazy import pytest
 
 from home.core.ids import DRAWS
 from home.core.refusal import Refused
@@ -145,7 +148,7 @@ def test_prior_remembers_bytes_and_the_folders_a_write_would_create(
     )
     folder = record.prior(tmp_path, "a")
     assert isinstance(folder, Refused)
-    assert folder.reason.startswith(str(tmp_path / "a"))
+    assert folder.reason == f"{tmp_path / 'a'}: Is a directory (os error 21)"
 
 
 def test_restoring_puts_back_bytes_and_removes_what_was_made(
@@ -174,7 +177,10 @@ def test_a_restore_that_cannot_write_says_so_after_the_original_failure(
     stuck = record.Prior("blocked", b"x", None)
     done = record.restored(tmp_path, FrozenList((stuck,)), Refused("boom"))
     assert isinstance(done, Refused)
-    assert done.reason.startswith("boom; restoring the home: ")
+    assert (
+        done.reason
+        == f"boom; restoring the home: {tmp_path / 'blocked'}: Is a directory (os error 21)"
+    )
 
 
 def test_the_writer_is_named_by_home_by_or_the_host() -> None:
@@ -183,3 +189,29 @@ def test_the_writer_is_named_by_home_by_or_the_host() -> None:
     assert record.author({"COMPUTERNAME": "PC", "HOSTNAME": "x"}) == "pc·cli"
     assert record.author({}) == "host·cli"
     assert len(record.draws()) == DRAWS
+
+
+def test_a_missing_home_cannot_be_opened(tmp_path: Path) -> None:
+    done = record.open_home(tmp_path / "missing")
+    assert done == Refused(
+        "opening the home's repository: No such file or directory (os error 2)"
+    )
+
+
+def _fail(reason: str) -> Callable[..., NoReturn]:
+    def raiser(*_: object) -> NoReturn:
+        raise pygit2.GitError(reason)
+
+    return raiser
+
+
+def test_a_commit_and_its_undoing_that_both_fail_say_the_commit_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = _repository(tmp_path)
+    _ = (tmp_path / "issues" / "two.md").write_text("two")
+    home = _opened(tmp_path)
+    monkeypatch.setattr(record, "_signed", _fail("commit failed"))
+    monkeypatch.setattr(record, "_unstage", _fail("undo failed"))
+    done = record.commit(home, FrozenList(("issues/two.md",)), "a", "m")
+    assert done == Refused("commit failed: undo failed")

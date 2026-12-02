@@ -11,6 +11,7 @@ from ordered import FrozenList
 
 from home.core.ids import DRAWS, Draws
 from home.core.refusal import Refused
+from home.shell.files import os_failure
 
 EMAIL = "home@conductor.invalid"
 
@@ -45,6 +46,10 @@ def author(environment: Mapping[str, str]) -> str:
 
 
 def open_home(root: Path) -> Home | Refused:
+    try:
+        resolved = root.resolve(strict=True)
+    except OSError as error:
+        return Refused(f"opening the home's repository: {os_failure(error)}")
     found = pygit2.discover_repository(str(root))
     if found is None:
         return Refused(
@@ -56,9 +61,12 @@ def open_home(root: Path) -> Home | Refused:
             "opening the home's repository: the home's repository has no working tree"
         )
     try:
-        prefix = root.resolve().relative_to(Path(repo.workdir).resolve())
-    except ValueError as error:
-        return Refused(f"opening the home's repository: {error}")
+        workdir = Path(repo.workdir).resolve(strict=True)
+        prefix = resolved.relative_to(workdir)
+    except OSError as error:
+        return Refused(f"opening the home's repository: {os_failure(error)}")
+    except ValueError:
+        return Refused("opening the home's repository: prefix not found")
     return Home(repo, prefix)
 
 
@@ -135,7 +143,7 @@ def commit(
         try:
             _unstage(index, staged, before)
         except (pygit2.GitError, OSError, KeyError) as undone:
-            return Refused(f"{undone}: {failed}")
+            return Refused(f"{failed}: {undone}")
         return Refused(str(failed))
 
 
@@ -158,7 +166,7 @@ def prior(root: Path, place: str) -> Prior | Refused:
     except FileNotFoundError:
         data = None
     except OSError as error:
-        return Refused(f"{path}: {error}")
+        return Refused(f"{path}: {os_failure(error)}")
     return Prior(place, data, _made(root, place))
 
 
@@ -179,7 +187,7 @@ def restore(root: Path, kept: Prior) -> Refused | None:
         else:
             _ = path.write_bytes(kept.data)
     except OSError as error:
-        return Refused(f"{path}: {error}")
+        return Refused(f"{path}: {os_failure(error)}")
     if kept.made is None:
         return None
     try:
@@ -187,7 +195,7 @@ def restore(root: Path, kept: Prior) -> Refused | None:
     except FileNotFoundError:
         return None
     except OSError as error:
-        return Refused(f"{kept.made}: {error}")
+        return Refused(f"{kept.made}: {os_failure(error)}")
     return None
 
 

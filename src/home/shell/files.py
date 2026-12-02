@@ -81,10 +81,20 @@ def names(path: Path) -> FrozenList[str]:
         return FrozenList()
 
 
+def os_failure(error: OSError) -> str:
+    match error.strerror:
+        case str() as reason:
+            return f"{reason} (os error {error.errno})"
+        case _:
+            return str(error)
+
+
 def text(path: Path) -> str | Refused:
     try:
         return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
+    except OSError as error:
+        return Refused(os_failure(error))
+    except UnicodeDecodeError as error:
         return Refused(str(error))
 
 
@@ -137,7 +147,9 @@ def _members(table: _Container) -> MutableMapping[str, object]:
 type _Container = Table | InlineTable | TOMLDocument
 
 
-def _table_at(table: _Container, keys: Sequence[str]) -> _Container | None:
+def _table_at(
+    table: _Container, keys: Sequence[str], *, implicit_leaf: bool
+) -> _Container | None:
     if not keys:
         return table
     key, *rest = keys
@@ -145,12 +157,12 @@ def _table_at(table: _Container, keys: Sequence[str]) -> _Container | None:
         made = (
             tomlkit.inline_table()
             if isinstance(table, InlineTable)
-            else tomlkit.table(is_super_table=bool(rest))
+            else tomlkit.table(is_super_table=bool(rest) or implicit_leaf)
         )
         _members(table).update({key: made})
     match _members(table).get(key):
         case Table() | InlineTable() as inner:
-            return _table_at(inner, rest)
+            return _table_at(inner, rest, implicit_leaf=implicit_leaf)
         case _:
             return None
 
@@ -167,14 +179,14 @@ def record(root: Path, table: Sequence[str], entries: str) -> Refused | None:
         added = tomlkit.parse(entries)
     except TOMLKitError as error:
         return Refused(f"{path}: {error}")
-    target = _table_at(document, table)
+    target = _table_at(document, table, implicit_leaf=not added)
     if target is None:
         return Refused(f"{path}: {'.'.join(table)} is not a table")
     _members(target).update(_members(added))
     try:
         _ = path.write_text(tomlkit.dumps(document), encoding="utf-8")
     except OSError as error:
-        return Refused(f"{path}: {error}")
+        return Refused(f"{path}: {os_failure(error)}")
     return None
 
 

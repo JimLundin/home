@@ -98,7 +98,9 @@ def test_record_reaches_into_inline_tables(tmp_path: Path) -> None:
 def test_record_refuses_what_it_cannot_write(tmp_path: Path) -> None:
     missing = files.record(tmp_path, ("projects",), "k = 1\n")
     assert isinstance(missing, Refused)
-    assert missing.reason.startswith(str(tmp_path / "home.toml"))
+    assert missing == Refused(
+        f"{tmp_path / 'home.toml'}: No such file or directory (os error 2)"
+    )
     _home(tmp_path, "projects = 3\n")
     scalar = files.record(tmp_path, ("projects", "a"), "k = 1\n")
     assert scalar == Refused(
@@ -112,3 +114,11 @@ def test_record_refuses_what_it_cannot_write(tmp_path: Path) -> None:
 def test_record_project_raises_when_the_file_is_missing(tmp_path: Path) -> None:
     with pytest.raises(OSError, match=r"home\.toml"):
         files.record_project(tmp_path, "a", "k = 1\n")
+
+
+def test_record_with_nothing_to_add_leaves_no_empty_header(
+    tmp_path: Path,
+) -> None:
+    _home(tmp_path, "[projects.a]\ntitle = 'A'\n")
+    assert files.record(tmp_path, ("projects", "b"), "") is None
+    assert "projects.b" not in (tmp_path / "home.toml").read_text("utf-8")
