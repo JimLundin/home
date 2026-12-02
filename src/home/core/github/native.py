@@ -45,7 +45,7 @@ class Record:
     blocked_by: FrozenList[Native] | None
 
 
-def _u64(text: str) -> int | None:
+def u64_read(text: str) -> int | None:
     figures = text.removeprefix("+")
     if not (figures.isascii() and figures.isdigit()):
         return None
@@ -59,9 +59,9 @@ def _u64(text: str) -> int | None:
 def native_read(text: str) -> Native | None:
     resource, separator, number_text = text.partition("#")
     if not separator:
-        number = _u64(text)
+        number = u64_read(text)
         return Here(number) if number is not None else None
-    number = _u64(number_text)
+    number = u64_read(number_text)
     repository = repository_parse(resource)
     if number is not None and isinstance(repository, Repository):
         return Elsewhere(repository, number)

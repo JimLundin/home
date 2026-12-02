@@ -433,3 +433,23 @@ reason = "ported ahead of the commands that call it; remove when one does"
 path = "src/home/core/github/mapping/relate.py"
 rule = "slop:dataclass-count-explosion"
 reason = "each variant of Change and Request is its own frozen dataclass, as the porting convention for data-carrying enums requires, and they cannot be fewer than the Rust variants"
+
+[[exception]]
+path = "src/home/shell/github/issues.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "src/home/shell/github/comments.py"
+rule = "unused"
+reason = "ported ahead of the commands that call it; remove when one does"
+
+[[exception]]
+path = "tests/scripted_transport.py"
+rule = "IMM001"
+reason = "the scripted transport stands in for a server that answers each request once and records what it was sent"
+
+[[exception]]
+path = "tests/scripted_transport.py"
+rule = "IMM002"
+reason = "the scripted transport stands in for a server that answers each request once and records what it was sent"
