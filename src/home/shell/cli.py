@@ -9,7 +9,6 @@ lazy from collections.abc import Mapping
 from ordered import FrozenList, FrozenOrderedDict
 
 from home.core import configuration, repos, scan
-from home.core.checkout import candidates
 from home.core.clock import UnixMillis, secs
 from home.core.flow.change import Context
 from home.core.flow.command import VERIFY_UNPORTED, Local, homeless
@@ -33,14 +32,8 @@ REFUSED = 2
 NANOS_PER_MILLI = 1_000_000
 
 
-def _probes(root: Path) -> FrozenList[Probe]:
-    shown = str(root)
-    paths = candidates(FrozenList((files.root(root),)), FrozenList((shown,)))
-    return repos.local(shown, checkouts.probes(paths))
-
-
 def _status(root: Path, listing: Listing) -> int:
-    placed = repos.placed(listing.projects, _probes(root))
+    placed = repos.placed(listing.projects, checkouts.found(root))
     states = FrozenOrderedDict(
         (path, checkouts.status(root / path))
         for path in repos.checkouts(placed)
@@ -64,7 +57,7 @@ def _cloned(root: Path, fetch: repos.Fetch) -> str | None:
 
 
 def _sync(root: Path, listing: Listing) -> int:
-    placed = repos.placed(listing.projects, _probes(root))
+    placed = repos.placed(listing.projects, checkouts.found(root))
     failures = FrozenList(
         failure
         for fetch in repos.sync(placed)
@@ -129,7 +122,9 @@ def _scan(
             listing.projects,
             FrozenList(
                 _new(probe, chance, environment)
-                for probe in scan.unmatched(listing.projects, _probes(root))
+                for probe in scan.unmatched(
+                    listing.projects, checkouts.found(root)
+                )
             ),
             listing.problems,
             files.text(root / scan.DOC),

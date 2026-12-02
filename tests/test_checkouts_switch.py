@@ -19,6 +19,8 @@ def test_switching_makes_the_origin_branch_current(tmp_path: Path) -> None:
     state = checkouts.status(copy)
     assert state is not None
     assert state.branch == "issue/7-x"
+    assert state.upstream is not None
+    assert state.upstream.name == "origin/issue/7-x"
 
 
 def test_switching_to_a_branch_origin_lacks_says_so(tmp_path: Path) -> None:

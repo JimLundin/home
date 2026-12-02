@@ -10,7 +10,6 @@ from home.core import repos
 from home.core.backend.root import access_requested
 from home.core.canvas.root import Canvas, CanvasFile, CanvasKey
 from home.core.canvas.stray import Held
-from home.core.checkout import candidates
 from home.core.clock import secs
 from home.core.flow.command import (
     AskedFlow,
@@ -335,11 +334,7 @@ def _checkout(
 ) -> Path | None:
     if root is None:
         return None
-    shown = str(root)
-    paths = candidates(FrozenList((files.root(root),)), FrozenList((shown,)))
-    found = repos.placed(
-        home.listing.projects, repos.local(shown, checkouts.probes(paths))
-    )
+    found = repos.placed(home.listing.projects, checkouts.found(root))
     first = next(
         (
             path

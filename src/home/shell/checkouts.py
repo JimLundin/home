@@ -5,7 +5,10 @@ import pygit2
 from ordered import FrozenList
 from pygit2.enums import CredentialType, RepositoryOpenFlag
 
+from home.core import repos
+from home.core.checkout import candidates
 from home.core.vcs import Checkout, Distance, Probe, Upstream
+from home.shell import files
 
 HEAD = "HEAD"
 
@@ -63,6 +66,12 @@ def _probe(path: str) -> Probe | None:
         if root is not None
         else None
     )
+
+
+def found(root: Path) -> FrozenList[Probe]:
+    shown = str(root)
+    paths = candidates(FrozenList((files.root(root),)), FrozenList((shown,)))
+    return repos.local(shown, probes(paths))
 
 
 def probes(paths: FrozenList[str]) -> FrozenList[Probe]:
@@ -165,6 +174,18 @@ def _checking(repo: pygit2.Repository) -> Switching:
     return cast("Switching", repo.checkout)
 
 
+def _tracking(
+    repo: pygit2.Repository, origin: pygit2.Remote, branch: str
+) -> pygit2.Branch:
+    _ = origin.fetch(callbacks=Ambient())
+    tracked = repo.lookup_reference(f"{REMOTES}{ORIGIN}/{branch}")
+    local = repo.branches.local.create(branch, tracked.peel(pygit2.Commit))
+    remote = repo.branches.remote.get(f"{ORIGIN}/{branch}")
+    if remote is not None:
+        local.upstream = remote
+    return local
+
+
 def switch(at: Path, branch: str) -> str | None:
     repo = _opened(at, RepositoryOpenFlag.DEFAULT)
     if repo is None:
@@ -173,10 +194,7 @@ def switch(at: Path, branch: str) -> str | None:
     if origin is None:
         return f"{at} has no origin to fetch the branch from"
     try:
-        _ = origin.fetch(callbacks=Ambient())
-        tracked = repo.lookup_reference(f"{REMOTES}{ORIGIN}/{branch}")
-        local = repo.branches.local.create(branch, tracked.peel(pygit2.Commit))
-        _checking(repo)(local.name)
+        _checking(repo)(_tracking(repo, origin, branch).name)
     except (pygit2.GitError, ValueError, KeyError) as error:
         return str(error)
     return None

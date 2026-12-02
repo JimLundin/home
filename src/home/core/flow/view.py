@@ -103,7 +103,9 @@ def _aligned(rows: FrozenList[FrozenList[str]]) -> str:
     )
 
 
-def table(home: Snapshot, records: FrozenList[Observation]) -> str:
+def table(
+    home: Snapshot, records: FrozenList[Observation], project: ProjectId | None
+) -> str:
     header = FrozenList((
         "project",
         "number",
@@ -113,7 +115,11 @@ def table(home: Snapshot, records: FrozenList[Observation]) -> str:
         "title",
     ))
     rows = FrozenList((header, *(_row(home, record) for record in records)))
-    unread = ", ".join(named(home, project) for project in home.partial)
+    unread = ", ".join(
+        named(home, each)
+        for each in home.partial
+        if project is None or each == project
+    )
     missed = f"not read: {unread}\n" if unread else ""
     return (_aligned(rows) if records else "no issues\n") + missed
 

@@ -262,6 +262,11 @@ def test_a_listing_names_the_projects_that_were_not_read() -> None:
     assert listed.output == "no issues\nnot read: home\n"
 
 
+def test_a_project_listing_omits_other_projects_not_read() -> None:
+    seen = home().cataloged(FOLDER, Refused("denied"))
+    assert "not read" not in ran("issue list other", snapshot=seen).output
+
+
 def test_unreadable_issues_are_listed_unless_the_listing_is_narrowed() -> None:
     record = Unreadable(TASK, FOLDER, None, None, None, "gone dark")
     seen = home().with_(Observation(Invalid(record)))

@@ -148,7 +148,11 @@ def _issue_shown(
 
 def _issues_listed(home: Snapshot, filters: Filters, *, json: bool) -> Outcome:
     chosen = selected(home, filters)
-    return Outcome(output=wire.listing(chosen) if json else table(home, chosen))
+    return Outcome(
+        output=wire.listing(chosen)
+        if json
+        else table(home, chosen, filters.project)
+    )
 
 
 def _issue_started(
