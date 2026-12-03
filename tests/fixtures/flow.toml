@@ -1,12 +1,12 @@
-# A flow for the home crate's tests. It began as the home's
-# docs/agents/flow.toml and is kept apart on purpose: the tests pin its
-# names, and the home changes its own flow without changing these.
+# A flow for the tests. It is kept apart from src/home/starter.toml on
+# purpose: the tests pin its names, and the starter flow changes without
+# changing these.
 # Lists are arrays of tables, so their order is the order shown.
 
 # Issues written before kinds existed read as this kind.
 default_kind = "task"
 
-# Statuses. Conductor keys on the role, never the name; each role needs at
+# Statuses. Home keys on the role, never the name; each role needs at
 # least one status: idle, startable, active, review, terminal, dropped.
 [[status]]
 name = "open"
@@ -38,11 +38,11 @@ name = "dropped"
 role = "dropped"
 colour = "gray"
 
-# Fields every kind has, beyond id, title, kind, status, stage and the log.
+# Fields every kind has, beyond id, title, kind, status and stage.
 # A type is enum (with values), text, texts, time or bool; a reference to
 # another issue is a relation. A default is a value of the field's type.
-# Conductor keys on a field's role, never its name: labels (texts) are
-# shown and edited beside the title, branch (text) is where sessions land,
+# Home keys on a field's role, never its name: labels (texts) are
+# shown and edited beside the title, branch (text) is where work lands,
 # created (time) is written when an issue opens.
 [[field]]
 name = "priority"
@@ -66,9 +66,9 @@ type = "time"
 role = "created"
 
 # Kinds. `sections` are the headings a body is expected to have; a missing
-# one warns. `order` is what the app shows first. Specs and standalone
-# tasks and bugs name a milestone of their project by its title in
-# `milestone`; a spec's children follow their spec and take none.
+# one warns. Specs and standalone tasks and bugs name a milestone of their
+# project by its title in `milestone`; a spec's children follow their spec
+# and take none.
 [[kind]]
 name = "spec"
 sections = ["Problem", "Intended design", "Acceptance"]
@@ -113,7 +113,7 @@ shape = "dependency"
 reverse = "blocks"
 
 # Stages, in their usual order. A move to a stage outside `next` is allowed
-# and logged as unusual. `skills` serve the stage, the first one leading.
+# and commented as unusual. `skills` serve the stage, the first one leading.
 [[stage]]
 name = "intake"
 next = ["shape", "build"]
