@@ -18,4 +18,4 @@ Tests build their Git fixtures with the same library.
 - Home runs without a `git` executable on `PATH`.
 - A checkout's state is computed from the repository, so it does not depend on the installed Git's output format.
 - Cloning uses the credentials the library can reach. [Decision 2](0002-home-is-written-in-python.md) lists what that leaves out in Python.
-- Home starts no other program.
+- Home starts no other program, except the web browser that `home issue show --web` opens.

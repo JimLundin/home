@@ -124,16 +124,13 @@ USAGE = """usage: home <command>, from anywhere in the home
   home repos
       Shows each project's checkouts on this machine and their state.
   home repos --verify
-      Shows the same, then each project whose default branch head lacks a
-      recorded Standards pass, with the command that runs it.
-      Exits 1 when it shows any, and 0 when every project has its pass.
+      Not available yet: it waits on the Standards verification API.
   home repos sync
       Clones each project with a remote and no checkout here.
   home repos scan
       Registers each repository here that matches no project, under a fresh
-      id, with a tracker for each GitHub one, and a board when a token is set, and
-      rewrites the
-      project list in AGENTS.md.
+      id, with a tracker for each GitHub one, and a board when a token is
+      set, and rewrites the project list in AGENTS.md.
   home skills
       Installs the home's skills for every harness, at user level, keeping
       any skill installed some other way.
