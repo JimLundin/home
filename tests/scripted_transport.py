@@ -10,6 +10,22 @@ GRAPHQL = "graphql"
 
 LISTED = "graphql:issues"
 
+FAMILY = "graphql:family"
+
+NUMBERED = "graphql:numbered"
+
+
+MARKERS = (
+    ("issues(first: 100", LISTED),
+    ("subIssues(first: 100", FAMILY),
+    (": issue(number: ", NUMBERED),
+)
+
+
+def _graphql_key(payload: str) -> str:
+    return next((key for marker, key in MARKERS if marker in payload), GRAPHQL)
+
+
 UNSCRIPTED = reply(404, '{"message":"unscripted"}')
 
 
@@ -43,7 +59,7 @@ class ScriptedTransport:
 
     def graphql(self, payload: str) -> Response | AccessError:
         self.requests.append(Sent("POST", "/graphql", {}, payload))
-        return self._next(LISTED if "issues(first: 100" in payload else GRAPHQL)
+        return self._next(_graphql_key(payload))
 
     def _next(self, key: str) -> Response | AccessError:
         waiting = self.script.get(key, [])

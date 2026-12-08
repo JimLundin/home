@@ -1,6 +1,7 @@
 import sys
 import webbrowser
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -51,7 +52,7 @@ from home.core.issue.tracking import ReadFailure
 from home.core.milestone import root as milestone
 from home.core.milestone.root import AskedList, Record
 from home.core.refusal import Refused
-from home.shell import checkouts, files, milestones
+from home.shell import checkouts, files, milestones, parallel
 from home.shell.github import canvases, issues, setup, work, write
 from home.shell.github import milestones as hosted
 from home.shell.github.tracker import around, cataloged, neighboured, reusing
@@ -235,22 +236,31 @@ def _merged(
     )
 
 
+def _project_canvases(
+    home: Snapshot, environment: Environment, listed: Listed
+) -> tuple[ProjectId, Held[Found] | Refused] | None:
+    tracker = _tracker(home, environment, listed.project)
+    listed_ids = _listed_ids(listed)
+    if isinstance(tracker, Refused) or listed_ids is None:
+        return None
+    return listed.project, canvases.every(tracker.issues, listed_ids)
+
+
 def _checked(
     home: Snapshot, environment: Environment, listings: FrozenList[Listed]
 ) -> Checked:
+    read = parallel.each(
+        partial(_project_canvases, home, environment), listings
+    )
+    found = FrozenList(each for each in read if each is not None)
     fetched: Held[Fetched] = Held()
-    unavailable: list[str] = []
-    for listed in listings:
-        tracker = _tracker(home, environment, listed.project)
-        listed_ids = _listed_ids(listed)
-        if isinstance(tracker, Refused) or listed_ids is None:
-            continue
-        every = canvases.every(tracker.issues, listed_ids)
-        if isinstance(every, Refused):
-            unavailable.append(every.reason)
-        else:
-            fetched = _merged(fetched, listed.project, every)
-    return Checked(fetched, FrozenList(unavailable), listings)
+    for project, every in found:
+        if not isinstance(every, Refused):
+            fetched = _merged(fetched, project, every)
+    unavailable = FrozenList(
+        every.reason for _, every in found if isinstance(every, Refused)
+    )
+    return Checked(fetched, unavailable, listings)
 
 
 def _given(

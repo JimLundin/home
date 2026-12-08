@@ -77,10 +77,6 @@ def issue_native(
     )
 
 
-def children_route(repository: Repository, number: int) -> str:
-    return f"{issues_route(repository)}/{number}/sub_issues"
-
-
 def blockers_route(repository: Repository, number: int) -> str:
     return f"{issues_route(repository)}/{number}/dependencies/blocked_by"
 

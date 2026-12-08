@@ -1,3 +1,4 @@
+from functools import partial
 from typing import TYPE_CHECKING
 lazy from collections.abc import Callable, Mapping
 
@@ -18,12 +19,13 @@ from home.core.github.mapping.root import TrackerMapping, selected
 from home.core.issue.tracking import ReadFailure
 from home.core.refusal import Refused
 from home.core.tracker import Unread
-from home.shell.github import comments, issues
+from home.shell import parallel
+from home.shell.github import issues
 from home.shell.github.client import Host, connect, connect_board
 from home.shell.github.issues import Tracker
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue.observation import Observation
-lazy from home.core.issue_ids import IssueKey
+lazy from home.core.issue_ids import IssueId, IssueKey
 lazy from home.core.project import Project
 
 if TYPE_CHECKING:
@@ -85,6 +87,13 @@ def _listing(
 NOT_AIMED = "not read: the command names another project"
 
 
+def _catalogue_entry(
+    home: Snapshot, connecting: Connect, project: Project
+) -> tuple[Project, Tracker | Refused, FrozenList[Observation] | Refused]:
+    tracker = connecting(home, project)
+    return project, tracker, _listing(project, tracker)
+
+
 def cataloged(
     home: Snapshot, connecting: Connect, aimed: ProjectId | None = None
 ) -> tuple[
@@ -96,15 +105,16 @@ def cataloged(
     held = home
     for key in skipped:
         held = held.cataloged(key, Refused(NOT_AIMED))
-    listed: list[Listed] = []
-    built: list[tuple[ProjectId, Tracker | Refused]] = []
-    for project in read:
-        tracker = connecting(home, project)
-        found = _listing(project, tracker)
+    entries = parallel.each(partial(_catalogue_entry, home, connecting), read)
+    for project, _, found in entries:
         held = held.cataloged(project.key, found)
-        listed.append(Listed(project.key, found))
-        built.append((project.key, tracker))
-    return held, FrozenList(listed), FrozenOrderedDict(built)
+    return (
+        held,
+        FrozenList(Listed(project.key, found) for project, _, found in entries),
+        FrozenOrderedDict(
+            (project.key, tracker) for project, tracker, _ in entries
+        ),
+    )
 
 
 def _linked(
@@ -113,10 +123,7 @@ def _linked(
     key: IssueKey,
     first: FrozenList[Observation],
 ) -> FrozenList[Observation] | ReadFailure:
-    linked = comments.collected(
-        issues.read(tracker, each)
-        for each in linked_within(home.with_each(first), key)
-    )
+    linked = issues.numbered(tracker, linked_within(home.with_each(first), key))
     if isinstance(linked, ReadFailure):
         return linked
     return first + linked
@@ -129,13 +136,10 @@ def _unread(failure: ReadFailure) -> FrozenList[Observation] | ReadFailure:
 def _gathered(
     home: Snapshot, tracker: Tracker, key: IssueKey
 ) -> FrozenList[Observation] | ReadFailure:
-    target = issues.read(tracker, key.id)
-    if isinstance(target, ReadFailure):
-        return _unread(target)
-    kids = issues.children(tracker, key.id)
-    if isinstance(kids, ReadFailure):
-        return kids
-    return _linked(home, tracker, key, FrozenList((target, *kids)))
+    found = issues.family(tracker, key.id)
+    if isinstance(found, ReadFailure):
+        return _unread(found)
+    return _linked(home, tracker, key, found)
 
 
 def _around_listing(
@@ -175,29 +179,26 @@ def _kept(found: FrozenList[Observation] | Refused) -> FrozenList[Observation]:
     return FrozenList() if isinstance(found, Refused) else found
 
 
-def _neighbour(
-    home: Snapshot, connecting: Connect, project: Project, target: IssueKey
-) -> Observation | ReadFailure | Refused:
+def _neighbours(
+    home: Snapshot,
+    connecting: Connect,
+    group: tuple[Project, FrozenList[IssueId]],
+) -> FrozenList[Observation]:
+    project, wanted = group
     tracker = connecting(home, project)
     if isinstance(tracker, Refused):
-        return tracker
-    return issues.read(tracker, target.id)
+        return FrozenList()
+    found = issues.numbered(tracker, wanted)
+    return FrozenList() if isinstance(found, ReadFailure) else found
 
 
 def neighboured(
     home: Snapshot, connecting: Connect, aimed: ProjectId
 ) -> Snapshot:
-    found = (
-        _neighbour(home, connecting, project, target)
-        for project, target in linked_elsewhere(home, aimed)
+    found = parallel.each(
+        partial(_neighbours, home, connecting), linked_elsewhere(home, aimed)
     )
-    return home.with_each(
-        FrozenList(
-            each
-            for each in found
-            if not isinstance(each, ReadFailure | Refused)
-        )
-    )
+    return home.with_each(FrozenList(each for part in found for each in part))
 
 
 def reusing(

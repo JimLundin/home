@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
-lazy from collections.abc import Mapping
+lazy from collections.abc import Iterable, Mapping
 
 from ordered import FrozenList, FrozenOrderedDict
 from pydantic import AwareDatetime, BaseModel, Field, JsonValue, TypeAdapter
@@ -15,7 +15,6 @@ from home.core.github.routes import (
     address_returned,
     address_route,
     blockers_route,
-    children_route,
     issue_native,
 )
 from home.core.issue.native import NativeIssue
@@ -49,7 +48,6 @@ from home.shell.github.client import (
     fetch,
     graphql,
     has_next,
-    pages,
 )
 lazy from home.core.github.board import Held
 lazy from home.core.github.mapping.read import Reading
@@ -100,7 +98,21 @@ class Returned(BaseModel, frozen=True):
     issue_dependencies_summary: Dependencies | None = None
 
 
-LISTING_QUERY = "query($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { issues(first: 100, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) { pageInfo { hasNextPage endCursor } nodes { databaseId id number state stateReason title body createdAt issueType { name } milestone { title } labels(first: 20) { totalCount nodes { name } } assignees(first: 10) { totalCount nodes { login } } parent { number repository { nameWithOwner } } blockedBy(first: 50) { totalCount nodes { number repository { nameWithOwner } } } projectItems(first: 10) { nodes { project { id } fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } } } } } } } } }"
+NODE_FIELDS = "databaseId id number state stateReason title body createdAt issueType { name } milestone { title } labels(first: 20) { totalCount nodes { name } } assignees(first: 10) { totalCount nodes { login } } parent { number repository { nameWithOwner } } blockedBy(first: 50) { totalCount nodes { number repository { nameWithOwner } } } projectItems(first: 10) { nodes { project { id } fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } } } } }"
+
+LISTING_QUERY = (
+    "query($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { issues(first: 100, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) { pageInfo { hasNextPage endCursor } nodes { "
+    + NODE_FIELDS
+    + " } } } }"
+)
+
+FAMILY_QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { "
+    + NODE_FIELDS
+    + " subIssues(first: 100) { totalCount nodes { "
+    + NODE_FIELDS
+    + " } } } } }"
+)
 
 
 class Named(BaseModel, frozen=True):
@@ -200,11 +212,39 @@ class ListedIssues(BaseModel, frozen=True):
 LISTED = Envelope[ListedIssues]
 
 
+class Family(IssueNode, frozen=True):
+    sub_issues: Counted[IssueNode] = Field(alias="subIssues")
+
+
+class FamilyRepository(BaseModel, frozen=True):
+    issue: Family | None = None
+
+
+class FamilyData(BaseModel, frozen=True):
+    repository: FamilyRepository | None = None
+
+
+FAMILY = Envelope[FamilyData]
+
+
+class NumberedData(BaseModel, frozen=True):
+    repository: Mapping[str, IssueNode | None] | None = None
+
+
+NUMBERED = Envelope[NumberedData]
+
+
+def numbered_query(numbers: Sequence[int]) -> str:
+    aliased = " ".join(
+        f"i{number}: issue(number: {number}) {{ {NODE_FIELDS} }}"
+        for number in numbers
+    )
+    return f"query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{ {aliased} }} }}"
+
+
 class Blocker(BaseModel, frozen=True):
     url: str
 
-
-ISSUES = TypeAdapter(Sequence[Returned])
 
 ISSUE = TypeAdapter(Returned)
 
@@ -349,25 +389,6 @@ def _page_observations(
     return FrozenList(observe(tracker.reading, record) for record in records)
 
 
-def _children_at(
-    tracker: Tracker, number: int
-) -> FrozenList[Observation] | ReadFailure:
-    client = tracker.issues
-    items = pages(client, children_route(client.repository, number), {}, ISSUES)
-    if isinstance(items, ReadFailure):
-        return items
-    return _page_observations(tracker, items)
-
-
-def children(
-    tracker: Tracker, issue: IssueId
-) -> FrozenList[Observation] | ReadFailure:
-    address = address_of(issue)
-    if isinstance(address, ReadFailure):
-        return address
-    return _children_at(tracker, address)
-
-
 def _graph_page(tracker: Tracker, after: str | None) -> IssuePage | ReadFailure:
     client = tracker.issues
     repository = client.repository
@@ -435,15 +456,81 @@ def _node_observations(
     return FrozenList((observe(tracker.reading, record),))
 
 
-def _graph_observations(
-    tracker: Tracker, page: IssuePage
+def _nodes_observations(
+    tracker: Tracker, nodes: Sequence[IssueNode]
 ) -> FrozenList[Observation] | ReadFailure:
     each = comments.collected(
-        _node_observations(tracker, node) for node in page.nodes
+        _node_observations(tracker, node) for node in nodes
     )
     if isinstance(each, ReadFailure):
         return each
     return FrozenList(observed for part in each for observed in part)
+
+
+def _graph_observations(
+    tracker: Tracker, page: IssuePage
+) -> FrozenList[Observation] | ReadFailure:
+    return _nodes_observations(tracker, page.nodes)
+
+
+def _family_at(
+    tracker: Tracker, number: int
+) -> FrozenList[Observation] | ReadFailure:
+    client = tracker.issues
+    repository = client.repository
+    reply = graphql(
+        client,
+        FAMILY_QUERY,
+        {"owner": repository.owner, "name": repository.name, "number": number},
+        FAMILY,
+    )
+    if isinstance(reply, AccessError):
+        return read_failure(reply)
+    found = reply.repository.issue if reply.repository is not None else None
+    if found is None:
+        return FrozenList()
+    return _nodes_observations(tracker, (found, *found.sub_issues.nodes))
+
+
+def family(
+    tracker: Tracker, issue: IssueId
+) -> FrozenList[Observation] | ReadFailure:
+    address = address_of(issue)
+    if isinstance(address, ReadFailure):
+        return address
+    return _family_at(tracker, address)
+
+
+def _numbered_at(
+    tracker: Tracker, numbers: FrozenList[int]
+) -> FrozenList[Observation] | ReadFailure:
+    client = tracker.issues
+    repository = client.repository
+    reply = graphql(
+        client,
+        numbered_query(numbers),
+        {"owner": repository.owner, "name": repository.name},
+        NUMBERED,
+    )
+    if isinstance(reply, AccessError):
+        return read_failure(reply)
+    found: Iterable[IssueNode | None] = (
+        reply.repository.values() if reply.repository is not None else ()
+    )
+    return _nodes_observations(
+        tracker, FrozenList(node for node in found if node is not None)
+    )
+
+
+def numbered(
+    tracker: Tracker, wanted: Sequence[IssueId]
+) -> FrozenList[Observation] | ReadFailure:
+    numbers = FrozenList(
+        number
+        for number in (address_of(each) for each in wanted)
+        if isinstance(number, int)
+    )
+    return _numbered_at(tracker, numbers) if numbers else FrozenList()
 
 
 def listing(tracker: Tracker) -> FrozenList[Observation] | ReadFailure:

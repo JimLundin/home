@@ -13,8 +13,14 @@ from home.shell.github.client import Client, Response
 from home.shell.github.issues import Tracker
 from tests.fake_transport import reply
 from tests.github_mapping import HERE, OTHER, configured, flow_of, ids
-from tests.scripted_transport import LISTED, ScriptedTransport, scripted
-from tests.shell_tracker import listed
+from tests.scripted_transport import (
+    FAMILY,
+    LISTED,
+    NUMBERED,
+    ScriptedTransport,
+    scripted,
+)
+from tests.shell_tracker import family, listed, numbered
 
 API = "https://api.github.com"
 
@@ -384,3 +390,38 @@ def test_current_returns_the_record_beside_its_observation() -> None:
     assert all(
         not sent.route.endswith("/comments") for sent in transport.requests
     )
+
+
+def test_an_issue_and_its_sub_issues_come_back_in_one_query() -> None:
+    child = {
+        **_issue(8, 908),
+        "parent_issue_url": f"{API}/repos/owner/work/issues/7",
+    }
+    tracker, transport = _tracker({FAMILY: [family(_issue(7, 901), child)]})
+    found = issues.family(tracker, IssueId("7"))
+    assert isinstance(found, FrozenList)
+    assert [str(each.id()) for each in found] == ["7", "8"]
+    assert len(transport.requests) == 1
+
+
+def test_the_family_of_an_issue_github_lacks_is_empty() -> None:
+    tracker, _ = _tracker({
+        FAMILY: [_one({"data": {"repository": {"issue": None}}})]
+    })
+    assert issues.family(tracker, IssueId("7")) == FrozenList()
+
+
+def test_linked_issues_come_back_in_one_query() -> None:
+    tracker, transport = _tracker({
+        NUMBERED: [numbered(_issue(5, 905), _issue(6, 906))]
+    })
+    found = issues.numbered(tracker, (IssueId("5"), IssueId("6")))
+    assert isinstance(found, FrozenList)
+    assert [str(each.id()) for each in found] == ["5", "6"]
+    assert len(transport.requests) == 1
+
+
+def test_no_linked_issues_send_no_query() -> None:
+    tracker, transport = _tracker({})
+    assert issues.numbered(tracker, ()) == FrozenList()
+    assert transport.requests == []

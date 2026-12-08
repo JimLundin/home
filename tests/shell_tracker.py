@@ -107,6 +107,22 @@ def listed(*issues: Mapping[str, object], more: bool = False) -> Response:
     return one({"data": {"repository": {"issues": page}}})
 
 
+def family(
+    rest: Mapping[str, object], *children: Mapping[str, object]
+) -> Response:
+    sub_issues = [node_of(child) for child in children]
+    issue = {
+        **node_of(rest),
+        "subIssues": {"totalCount": len(sub_issues), "nodes": sub_issues},
+    }
+    return one({"data": {"repository": {"issue": issue}}})
+
+
+def numbered(*issues: Mapping[str, object]) -> Response:
+    found = {f"i{each.get('number')}": node_of(each) for each in issues}
+    return one({"data": {"repository": found}})
+
+
 def one(body: object, status: int = 200, **headers: str) -> Response:
     return reply(status, json.dumps(body), **headers)
 

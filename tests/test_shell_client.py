@@ -171,20 +171,37 @@ def test_a_body_that_does_not_fit_the_schema_is_a_failed_request() -> None:
     )
 
 
-def test_pages_follow_the_next_link_until_it_is_gone() -> None:
+def test_pages_read_every_page_up_to_the_last_in_order() -> None:
     more = reply(
         200,
         "[1,2]",
-        link='<https://x/?page=2>; rel="next", <https://x/?page=9>; rel="last"',
+        link='<https://x/?page=2>; rel="next", <https://x/?page=3>; rel="last"',
     )
     client = _client(**{
         "GET /items#1": more,
         "GET /items#2": reply(200, "[3]"),
+        "GET /items#3": reply(200, "[4]"),
     })
     assert github_client.pages(client, "/items", {}, NUMBERS) == FrozenList((
         1,
         2,
         3,
+        4,
+    ))
+
+
+def test_pages_without_a_last_link_follow_the_next_link_until_it_is_gone() -> (
+    None
+):
+    client = _client(**{
+        "GET /items#1": reply(
+            200, "[1]", link='<https://x/?page=2>; rel="next"'
+        ),
+        "GET /items#2": reply(200, "[2]"),
+    })
+    assert github_client.pages(client, "/items", {}, NUMBERS) == FrozenList((
+        1,
+        2,
     ))
 
 
