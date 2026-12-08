@@ -53,7 +53,7 @@ from home.core.refusal import Refused
 from home.shell import checkouts, files, milestones
 from home.shell.github import canvases, issues, setup, work, write
 from home.shell.github import milestones as hosted
-from home.shell.github.tracker import cataloged, reusing
+from home.shell.github.tracker import cataloged, neighboured, reusing
 from home.shell.github.write import Unfinished
 lazy from home.core.github.canvas import Found
 lazy from home.core.ids import ProjectId
@@ -105,9 +105,16 @@ def _milestone(
     match asked_milestone:
         case Refused(reason):
             return f"usage: {reason}\n", USAGE_EXIT
-        case AskedList():
-            held, _, built = cataloged(home, environment.connect)
-            return milestones.answered(held, asked_milestone, reusing(built))
+        case AskedList(project=name):
+            aimed = home.project(name)
+            held, _, built = cataloged(
+                home,
+                environment.connect,
+                aimed.key if aimed is not None else None,
+            )
+            return milestones.answered(
+                held, asked_milestone, reusing(built, environment.connect)
+            )
         case _:
             return milestones.answered(
                 home, asked_milestone, environment.connect
@@ -387,11 +394,17 @@ def _flow(
     context = environment.context
     if isinstance(command, CommandUsage | CommandWrong | CommandCanvasSchema):
         return run(command, None, None, home, context).ended(None)
-    held, listings, built = cataloged(home, environment.connect)
-    unlisted = _unlisted(listings, project_of(command))
+    aimed = project_of(command)
+    listed, listings, built = cataloged(home, environment.connect, aimed)
+    unlisted = _unlisted(listings, aimed)
     if unlisted is not None:
         return _refused(unlisted)
-    reused = replace(environment, connect=reusing(built))
+    reused = replace(environment, connect=reusing(built, environment.connect))
+    held = (
+        neighboured(listed, reused.connect, aimed)
+        if aimed is not None
+        else listed
+    )
     outcome = run(
         command,
         _given(held, command, reused, listings),

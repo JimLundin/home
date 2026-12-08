@@ -4,7 +4,7 @@ lazy from collections.abc import Callable, Mapping
 from ordered import FrozenList, FrozenOrderedDict
 
 from home.core.flow.given import Listed
-from home.core.flow.snapshot import Snapshot, named
+from home.core.flow.snapshot import Snapshot, aimed_at, linked_elsewhere, named
 from home.core.github.access import AccessError, read_failure, repositories_of
 from home.core.github.mapping.read import Reading
 from home.core.github.mapping.root import TrackerMapping, selected
@@ -16,6 +16,7 @@ from home.shell.github.client import Host, connect, connect_board
 from home.shell.github.issues import Tracker
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue.observation import Observation
+lazy from home.core.issue_ids import IssueKey
 lazy from home.core.project import Project
 
 if TYPE_CHECKING:
@@ -74,29 +75,64 @@ def _listing(
     return found
 
 
+NOT_AIMED = "not read: the command names another project"
+
+
 def cataloged(
-    home: Snapshot, connecting: Connect
+    home: Snapshot, connecting: Connect, aimed: ProjectId | None = None
 ) -> tuple[
     Snapshot,
     FrozenList[Listed],
     FrozenOrderedDict[ProjectId, Tracker | Refused],
 ]:
+    read, skipped = aimed_at(home, aimed)
     held = home
+    for key in skipped:
+        held = held.cataloged(key, Refused(NOT_AIMED))
     listed: list[Listed] = []
     built: list[tuple[ProjectId, Tracker | Refused]] = []
-    for project in home.listing.projects:
-        if project.key in home.ids.tracked:
-            tracker = connecting(home, project)
-            found = _listing(project, tracker)
-            held = held.cataloged(project.key, found)
-            listed.append(Listed(project.key, found))
-            built.append((project.key, tracker))
+    for project in read:
+        tracker = connecting(home, project)
+        found = _listing(project, tracker)
+        held = held.cataloged(project.key, found)
+        listed.append(Listed(project.key, found))
+        built.append((project.key, tracker))
     return held, FrozenList(listed), FrozenOrderedDict(built)
 
 
-def reusing(built: Mapping[ProjectId, Tracker | Refused]) -> Connect:
-    def connect_built(_home: Snapshot, project: Project) -> Tracker | Refused:
+def _neighbour(
+    home: Snapshot, connecting: Connect, project: Project, target: IssueKey
+) -> Observation | ReadFailure | Refused:
+    tracker = connecting(home, project)
+    if isinstance(tracker, Refused):
+        return tracker
+    return issues.read(tracker, target.id)
+
+
+def neighboured(
+    home: Snapshot, connecting: Connect, aimed: ProjectId
+) -> Snapshot:
+    found = (
+        _neighbour(home, connecting, project, target)
+        for project, target in linked_elsewhere(home, aimed)
+    )
+    return home.with_each(
+        FrozenList(
+            each
+            for each in found
+            if not isinstance(each, ReadFailure | Refused)
+        )
+    )
+
+
+def reusing(
+    built: Mapping[ProjectId, Tracker | Refused],
+    connecting: Connect | None = None,
+) -> Connect:
+    def connect_built(home: Snapshot, project: Project) -> Tracker | Refused:
         match built.get(project.key):
+            case None if connecting is not None:
+                return connecting(home, project)
             case None:
                 return Refused(
                     f"the tracker of {project.name} wasn't connected"

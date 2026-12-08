@@ -23,7 +23,7 @@ from home.core.issue.observation import (
     Unreadable,
     Valid,
 )
-from home.core.issue_ids import IssueId
+from home.core.issue_ids import IssueId, IssueKey
 from home.core.refusal import Refused
 from home.core.tracker import Unread, ids_of
 lazy from home.core.issue.model import Issue
@@ -143,6 +143,18 @@ class Snapshot:
         )
         return self._holding(others + FrozenList((observation,)), self.partial)
 
+    def with_each(self, observations: FrozenList[Observation]) -> Snapshot:
+        kept = FrozenOrderedSet(
+            (observation.project(), observation.id())
+            for observation in observations
+        )
+        others = FrozenList(
+            record
+            for record in self.records
+            if (record.project(), record.id()) not in kept
+        )
+        return self._holding(others + observations, self.partial)
+
     def cataloged(
         self, project: ProjectId, records: FrozenList[Observation] | Refused
     ) -> Snapshot:
@@ -259,4 +271,45 @@ def issue_id_named(
     other, identity = pair
     return Refused(
         f'{said_so}: name another project\'s issue as <project> <id>, like "{other} {identity}"'
+    )
+
+
+def aimed_at(
+    home: Snapshot, aimed: ProjectId | None
+) -> tuple[FrozenList[Project], FrozenList[ProjectId]]:
+    tracked = FrozenList(
+        project
+        for project in home.listing.projects
+        if project.key in home.ids.tracked
+    )
+    return (
+        FrozenList(
+            project
+            for project in tracked
+            if aimed is None or project.key == aimed
+        ),
+        FrozenList(
+            project.key
+            for project in tracked
+            if aimed is not None and project.key != aimed
+        ),
+    )
+
+
+def linked_elsewhere(
+    home: Snapshot, aimed: ProjectId
+) -> FrozenList[tuple[Project, IssueKey]]:
+    targets = dict.fromkeys(
+        target
+        for issue in home.graph.issues
+        if issue.project == aimed
+        for keys in issue.links.values()
+        for target in keys
+        if target.project != aimed
+    )
+    return FrozenList(
+        (project, target)
+        for target in targets
+        for project in home.listing.projects
+        if project.key == target.project
     )
