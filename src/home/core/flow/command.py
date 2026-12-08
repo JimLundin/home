@@ -301,6 +301,18 @@ def issue(command: Command) -> IssueKey | None:
             return None
 
 
+def _sets_a_field(command: Command) -> bool:
+    match command:
+        case CommandEdit(EditChange(changes=changes)):
+            return any(isinstance(change, SetField) for change in changes)
+        case _:
+            return False
+
+
+def neighbourhood_of(command: Command) -> IssueKey | None:
+    return None if _sets_a_field(command) else issue(command)
+
+
 def project_of(command: Command) -> ProjectId | None:
     match command:
         case CommandEdit(EditNew(issue=new)):

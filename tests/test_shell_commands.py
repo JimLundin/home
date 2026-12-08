@@ -59,6 +59,8 @@ LISTING = "GET /repos/owner/work/issues?state=all&sort=created&direction=asc&per
 
 COMMENTS = f"GET {ISSUE}/comments?per_page=100&page=1"
 
+CHILDREN = f"GET {ISSUE}/sub_issues?per_page=100&page=1"
+
 EVERY_COMMENT = "GET /repos/owner/work/issues/comments?per_page=100&page=1"
 
 MILESTONES = "GET /repos/owner/work/milestones?state=all&per_page=100&page=1"
@@ -232,6 +234,7 @@ def _script(
         GRAPHQL: [off_board() for _ in range(8)],
         f"GET {ISSUE}": [one(issue(146)) for _ in range(4)],
         COMMENTS: [one([]) for _ in range(4)],
+        CHILDREN: [one([]) for _ in range(4)],
         **extra,
     }
 
@@ -474,7 +477,10 @@ def test_a_canvas_on_an_issue_the_listing_lacks_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     ran = _run(
-        _home(tmp_path, TABLE), ("canvas", "show", "work", "999"), {}, capsys
+        _home(tmp_path, TABLE),
+        ("canvas", "show", "work", "999"),
+        {"GET /repos/owner/work/issues/999": [one({}, 404)]},
+        capsys,
     )
     assert ran.code == 1
     assert ran.said == "home: no issue 999 in work\n"
@@ -486,7 +492,7 @@ def test_canvas_show_prints_what_the_issue_holds_as_markdown(
     ran = _run(
         _home(tmp_path, TABLE),
         ("canvas", "show", "work", "146"),
-        {COMMENTS: [one([_canvas_comment(100)])]},
+        {COMMENTS: [one([_canvas_comment(100)]) for _ in range(2)]},
         capsys,
     )
     assert ran.code == 0
@@ -499,7 +505,7 @@ def test_canvas_show_of_a_named_canvas_the_issue_lacks_says_so(
     ran = _run(
         _home(tmp_path, TABLE),
         ("canvas", "show", "work", "146", "plan"),
-        {COMMENTS: [one([_canvas_comment(100)])]},
+        {COMMENTS: [one([_canvas_comment(100)]) for _ in range(2)]},
         capsys,
     )
     assert ran.code == 1
@@ -512,7 +518,7 @@ def test_canvas_show_of_one_name_skips_the_others(
     ran = _run(
         _home(tmp_path, TABLE),
         ("canvas", "show", "work", "146", "design"),
-        {COMMENTS: [one([_canvas_comment(100)])]},
+        {COMMENTS: [one([_canvas_comment(100)]) for _ in range(2)]},
         capsys,
     )
     assert ran.code == 0
@@ -526,7 +532,7 @@ def test_canvas_show_of_a_canvas_comment_that_does_not_read_fails(
     ran = _run(
         _home(tmp_path, TABLE),
         ("canvas", "show", "work", "146"),
-        {COMMENTS: [one([_comment(100, broken)])]},
+        {COMMENTS: [one([_comment(100, broken)]) for _ in range(2)]},
         capsys,
     )
     assert ran.code == 1
@@ -1193,3 +1199,39 @@ def test_a_link_into_another_project_reads_only_that_issue(
     )
     assert not any("state=all" in sent.route for sent in elsewhere.requests)
     assert len(writes(transport)) == 1
+
+
+def _listed(transport: ScriptedTransport) -> bool:
+    return any(sent.query.get("state") == "all" for sent in transport.requests)
+
+
+def test_a_move_reads_the_issue_and_its_children_not_the_listing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "move", "work", "146", "status", "ready", "triaged"),
+        {
+            GRAPHQL: [off_board() for _ in range(3)] + [FIND, MOVED],
+            f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
+        },
+        capsys,
+    )
+    assert ran.code == 0
+    assert not _listed(ran.transport)
+    assert any(
+        sent.route == f"{ISSUE}/sub_issues" for sent in ran.transport.requests
+    )
+
+
+def test_setting_a_field_still_lists_the_project(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _run(
+        _home(tmp_path, TABLE),
+        ("issue", "set", "work", "146", "labels=a,b"),
+        {f"POST {ISSUE}/labels": [one([]), one([])]},
+        capsys,
+    )
+    assert ran.code == 0
+    assert _listed(ran.transport)

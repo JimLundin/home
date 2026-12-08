@@ -15,6 +15,7 @@ from home.core.github.routes import (
     address_returned,
     address_route,
     blockers_route,
+    children_route,
     issue_native,
     issues_route,
 )
@@ -40,6 +41,7 @@ from home.shell.github.client import (
     decoded,
     fetch,
     has_next,
+    pages,
 )
 lazy from home.core.github.board import Held
 lazy from home.core.github.mapping.read import Reading
@@ -259,6 +261,25 @@ def _page_observations(
     if isinstance(records, ReadFailure):
         return records
     return FrozenList(observe(tracker.reading, record) for record in records)
+
+
+def _children_at(
+    tracker: Tracker, number: int
+) -> FrozenList[Observation] | ReadFailure:
+    client = tracker.issues
+    items = pages(client, children_route(client.repository, number), {}, ISSUES)
+    if isinstance(items, ReadFailure):
+        return items
+    return _page_observations(tracker, items)
+
+
+def children(
+    tracker: Tracker, issue: IssueId
+) -> FrozenList[Observation] | ReadFailure:
+    address = address_of(issue)
+    if isinstance(address, ReadFailure):
+        return address
+    return _children_at(tracker, address)
 
 
 def listing(tracker: Tracker) -> FrozenList[Observation] | ReadFailure:

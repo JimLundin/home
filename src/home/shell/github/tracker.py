@@ -4,14 +4,21 @@ lazy from collections.abc import Callable, Mapping
 from ordered import FrozenList, FrozenOrderedDict
 
 from home.core.flow.given import Listed
-from home.core.flow.snapshot import Snapshot, aimed_at, linked_elsewhere, named
+from home.core.flow.snapshot import (
+    Snapshot,
+    aimed_at,
+    linked_elsewhere,
+    linked_within,
+    named,
+    tracked_keys,
+)
 from home.core.github.access import AccessError, read_failure, repositories_of
 from home.core.github.mapping.read import Reading
 from home.core.github.mapping.root import TrackerMapping, selected
 from home.core.issue.tracking import ReadFailure
 from home.core.refusal import Refused
 from home.core.tracker import Unread
-from home.shell.github import issues
+from home.shell.github import comments, issues
 from home.shell.github.client import Host, connect, connect_board
 from home.shell.github.issues import Tracker
 lazy from home.core.ids import ProjectId
@@ -98,6 +105,74 @@ def cataloged(
         listed.append(Listed(project.key, found))
         built.append((project.key, tracker))
     return held, FrozenList(listed), FrozenOrderedDict(built)
+
+
+def _linked(
+    home: Snapshot,
+    tracker: Tracker,
+    key: IssueKey,
+    first: FrozenList[Observation],
+) -> FrozenList[Observation] | ReadFailure:
+    linked = comments.collected(
+        issues.read(tracker, each)
+        for each in linked_within(home.with_each(first), key)
+    )
+    if isinstance(linked, ReadFailure):
+        return linked
+    return first + linked
+
+
+def _unread(failure: ReadFailure) -> FrozenList[Observation] | ReadFailure:
+    return FrozenList() if failure is ReadFailure.UNAVAILABLE else failure
+
+
+def _gathered(
+    home: Snapshot, tracker: Tracker, key: IssueKey
+) -> FrozenList[Observation] | ReadFailure:
+    target = issues.read(tracker, key.id)
+    if isinstance(target, ReadFailure):
+        return _unread(target)
+    kids = issues.children(tracker, key.id)
+    if isinstance(kids, ReadFailure):
+        return kids
+    return _linked(home, tracker, key, FrozenList((target, *kids)))
+
+
+def _around_listing(
+    home: Snapshot, project: Project, tracker: Tracker | Refused, key: IssueKey
+) -> FrozenList[Observation] | Refused:
+    if isinstance(tracker, Refused):
+        return tracker
+    found = _gathered(home, tracker, key)
+    if isinstance(found, ReadFailure):
+        return _refused(project.name, found)
+    return found
+
+
+def around(
+    home: Snapshot, connecting: Connect, key: IssueKey
+) -> tuple[
+    Snapshot,
+    FrozenList[Listed],
+    FrozenOrderedDict[ProjectId, Tracker | Refused],
+]:
+    read, _ = aimed_at(home, key.project)
+    held = home
+    for each in tracked_keys(home):
+        held = held.cataloged(each, Refused(NOT_AIMED))
+    listed: list[Listed] = []
+    built: list[tuple[ProjectId, Tracker | Refused]] = []
+    for project in read:
+        tracker = connecting(home, project)
+        found = _around_listing(home, project, tracker, key)
+        held = held.with_each(_kept(found))
+        listed.append(Listed(project.key, found))
+        built.append((project.key, tracker))
+    return held, FrozenList(listed), FrozenOrderedDict(built)
+
+
+def _kept(found: FrozenList[Observation] | Refused) -> FrozenList[Observation]:
+    return FrozenList() if isinstance(found, Refused) else found
 
 
 def _neighbour(
