@@ -1,6 +1,6 @@
 import io
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
@@ -23,12 +23,16 @@ from home.core.github.canvas import canvas_comment
 from home.core.refusal import Refused
 from home.shell import cli, files
 from home.shell.commands import Environment
+from home.shell.github.client import Client
 from tests.fake_transport import reply
 from tests.github_mapping import FLOW_PATH, HERE, OTHER
 from tests.helpers import ROOT, repository
+from tests.scripted_transport import scripted
 from tests.shell_tracker import (
+    API,
     GRAPHQL,
     ISSUE,
+    STANDARDS,
     issue,
     off_board,
     one,
@@ -1120,7 +1124,7 @@ def test_home_without_arguments_prints_its_usage(
     assert ran.transport.requests == []
 
 
-def test_each_tracked_project_is_connected_once_per_command(
+def test_a_command_on_one_issue_connects_only_its_project(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     built, transport = tracker(
@@ -1141,5 +1145,51 @@ def test_each_tracked_project_is_connected_once_per_command(
     )
     assert code == 0
     assert capsys.readouterr().out == WROTE + WARNINGS
-    assert connected == ["standards", "work"]
+    assert connected == ["work"]
+    assert len(writes(transport)) == 1
+
+
+def test_a_link_into_another_project_reads_only_that_issue(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    parent = f"{API}/repos/owner/standards/issues/9"
+    built, transport = tracker(
+        _script({
+            LISTING: [one([issue(146, parent_issue_url=parent)])],
+            f"GET {ISSUE}": [
+                one(issue(146, parent_issue_url=parent)) for _ in range(4)
+            ],
+            f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
+        })
+    )
+    standards_issue = "/repos/owner/standards/issues/9"
+    elsewhere = scripted({
+        f"GET {standards_issue}": [
+            one(issue(9, url=f"{API}{standards_issue}", type={"name": "Spec"}))
+        ],
+        f"GET {standards_issue}/comments?per_page=100&page=1": [one([])],
+        GRAPHQL: [off_board()],
+    })
+    standards = replace(
+        built,
+        issues=Client(STANDARDS, elsewhere),
+        boards=Client(STANDARDS, elsewhere),
+        reading=replace(built.reading, project=OTHER),
+    )
+
+    def connect(_home: Snapshot, project: Project) -> Tracker | Refused:
+        return built if project.name == "work" else standards
+
+    environment = Environment(None, NO_TOKEN, Context(NOW, SIGNER), connect)
+    code = cli.main(
+        FrozenList(("issue", "comment", "work", "146", "hello")),
+        _home(tmp_path, TABLE, STANDARDS_TABLE),
+        environment,
+    )
+    assert code == 0, capsys.readouterr()
+    assert (
+        next(sent.route for sent in elsewhere.requests if sent.method == "GET")
+        == standards_issue
+    )
+    assert not any("state=all" in sent.route for sent in elsewhere.requests)
     assert len(writes(transport)) == 1

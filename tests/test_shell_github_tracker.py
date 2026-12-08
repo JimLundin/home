@@ -153,3 +153,18 @@ def test_a_missing_token_refuses_every_project_with_its_reason() -> None:
     held, found, _ = cataloged(home, connecting(lacking))
     assert found == FrozenList([Listed(work.key, lacking)])
     assert list(held.partial) == [work.key]
+
+
+def test_a_catalogue_aimed_at_one_project_leaves_the_others_unread() -> None:
+    home = _home(_project("work", BOARDED), _project("other", BOARDED))
+    with serving([
+        Exchange("GET", FIRST_PAGE, "[]", f"Bearer {BEARER}")
+    ]) as server:
+        held, found, built = cataloged(
+            home, connecting(_host(server.endpoint)), _named(home, "work").key
+        )
+    work = _named(home, "work").key
+    other = _named(home, "other").key
+    assert found == FrozenList([Listed(work, FrozenList())])
+    assert list(built) == [work]
+    assert list(held.partial) == [other]
