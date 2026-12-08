@@ -27,14 +27,16 @@ from home.shell.github.client import Client
 from tests.fake_transport import reply
 from tests.github_mapping import FLOW_PATH, HERE, OTHER
 from tests.helpers import ROOT, repository
-from tests.scripted_transport import LISTED, scripted
+from tests.scripted_transport import FAMILY, LISTED, NUMBERED, scripted
 from tests.shell_tracker import (
     API,
     GRAPHQL,
     ISSUE,
     STANDARDS,
+    family,
     issue,
     listed,
+    numbered,
     off_board,
     one,
     tracker,
@@ -59,8 +61,6 @@ BARE = f'\n[projects.000072]\nname = "bare"\ntitle = "Bare"\nroot = "{ROOT}"\n'
 LISTING = LISTED
 
 COMMENTS = f"GET {ISSUE}/comments?per_page=100&page=1"
-
-CHILDREN = f"GET {ISSUE}/sub_issues?per_page=100&page=1"
 
 EVERY_COMMENT = "GET /repos/owner/work/issues/comments?per_page=100&page=1"
 
@@ -235,7 +235,7 @@ def _script(
         GRAPHQL: [off_board() for _ in range(8)],
         f"GET {ISSUE}": [one(issue(146)) for _ in range(4)],
         COMMENTS: [one([]) for _ in range(4)],
-        CHILDREN: [one([]) for _ in range(4)],
+        FAMILY: [family(issue(146)) for _ in range(4)],
         **extra,
     }
 
@@ -725,7 +725,7 @@ def test_issue_move_sets_the_board_status_and_posts_the_move(
         _home(tmp_path, TABLE),
         ("issue", "move", "work", "146", "status", "ready", "triaged"),
         {
-            GRAPHQL: [off_board() for _ in range(3)] + [FIND, MOVED],
+            GRAPHQL: [off_board() for _ in range(2)] + [FIND, MOVED],
             f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
         },
         capsys,
@@ -992,15 +992,7 @@ ACTIVE_FIND = one({
 
 def _start() -> dict[str, Sequence[Response | AccessError]]:
     return {
-        GRAPHQL: [
-            off_board(),
-            off_board(),
-            HEAD,
-            LINKED,
-            off_board(),
-            ACTIVE_FIND,
-            MOVED,
-        ],
+        GRAPHQL: [off_board(), HEAD, LINKED, off_board(), ACTIVE_FIND, MOVED],
         "GET /user": [one({"login": "jim"})],
         ASSIGN: [one({}, 201)],
     }
@@ -1166,16 +1158,17 @@ def test_a_link_into_another_project_reads_only_that_issue(
             f"GET {ISSUE}": [
                 one(issue(146, parent_issue_url=parent)) for _ in range(4)
             ],
+            FAMILY: [family(issue(146, parent_issue_url=parent))],
             f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
         })
     )
     standards_issue = "/repos/owner/standards/issues/9"
     elsewhere = scripted({
-        f"GET {standards_issue}": [
-            one(issue(9, url=f"{API}{standards_issue}", type={"name": "Spec"}))
-        ],
-        f"GET {standards_issue}/comments?per_page=100&page=1": [one([])],
-        GRAPHQL: [off_board()],
+        NUMBERED: [
+            numbered(
+                issue(9, url=f"{API}{standards_issue}", type={"name": "Spec"})
+            )
+        ]
     })
     standards = replace(
         built,
@@ -1194,10 +1187,8 @@ def test_a_link_into_another_project_reads_only_that_issue(
         environment,
     )
     assert code == 0, capsys.readouterr()
-    assert (
-        next(sent.route for sent in elsewhere.requests if sent.method == "GET")
-        == standards_issue
-    )
+    (asked,) = elsewhere.requests
+    assert "i9: issue(number: 9)" in (asked.body or "")
     assert not _listed(elsewhere)
     assert len(writes(transport)) == 1
 
@@ -1215,7 +1206,7 @@ def test_a_move_reads_the_issue_and_its_children_not_the_listing(
         _home(tmp_path, TABLE),
         ("issue", "move", "work", "146", "status", "ready", "triaged"),
         {
-            GRAPHQL: [off_board() for _ in range(3)] + [FIND, MOVED],
+            GRAPHQL: [off_board() for _ in range(2)] + [FIND, MOVED],
             f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
         },
         capsys,
@@ -1223,7 +1214,8 @@ def test_a_move_reads_the_issue_and_its_children_not_the_listing(
     assert ran.code == 0
     assert not _listed(ran.transport)
     assert any(
-        sent.route == f"{ISSUE}/sub_issues" for sent in ran.transport.requests
+        "subIssues(first: 100" in (sent.body or "")
+        for sent in ran.transport.requests
     )
 
 

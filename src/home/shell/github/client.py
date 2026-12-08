@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import partial
 from typing import Protocol, cast
 lazy from collections.abc import Mapping, Sequence
 
@@ -18,7 +19,9 @@ from home.core.github.access import (
     validate_bearer,
 )
 from home.core.github.number import ADAPTER
+from home.core.github.paging import last_page
 from home.core.issue.tracking import ReadFailure
+from home.shell import parallel
 lazy from home.core.backend.root import Selection
 lazy from home.core.issue.comment import SendFailure
 
@@ -256,26 +259,80 @@ def has_next(response: Response) -> bool:
     return any(NEXT_PAGE in text.replace(" ", "") for text in parameters)
 
 
+def _page[T](
+    client: Client,
+    route: str,
+    filters: Mapping[str, str],
+    schema: TypeAdapter[Sequence[T]],
+    page: int,
+) -> tuple[FrozenList[T], Response] | ReadFailure:
+    query = {**filters, "per_page": PAGE_SIZE, "page": str(page)}
+    reply = fetch(client, "GET", route, query)
+    if isinstance(reply, AccessError):
+        return read_failure(reply)
+    items = decoded(reply, schema)
+    if isinstance(items, AccessError):
+        return ReadFailure.INVALID_RESPONSE
+    return FrozenList(items), reply
+
+
+def _joined[T](
+    read: FrozenList[tuple[FrozenList[T], Response] | ReadFailure],
+) -> FrozenList[T] | ReadFailure:
+    failure = next(
+        (each for each in read if isinstance(each, ReadFailure)), None
+    )
+    if failure is not None:
+        return failure
+    return FrozenList(
+        item
+        for found in read
+        if not isinstance(found, ReadFailure)
+        for item in _items_of(found)
+    )
+
+
+def _items_of[T](page: tuple[FrozenList[T], Response]) -> FrozenList[T]:
+    items, _ = page
+    return items
+
+
+def _followed[T](
+    client: Client,
+    route: str,
+    filters: Mapping[str, str],
+    schema: TypeAdapter[Sequence[T]],
+    first: tuple[FrozenList[T], Response],
+) -> FrozenList[T] | ReadFailure:
+    found, reply = first
+    page = 1
+    while has_next(reply):
+        page += 1
+        read = _page(client, route, filters, schema, page)
+        if isinstance(read, ReadFailure):
+            return read
+        items, reply = read
+        found = FrozenList((*found, *items))
+    return found
+
+
 def pages[T](
     client: Client,
     route: str,
     filters: Mapping[str, str],
     schema: TypeAdapter[Sequence[T]],
 ) -> FrozenList[T] | ReadFailure:
-    found: FrozenList[T] = FrozenList()
-    page = 1
-    while True:
-        query = {**filters, "per_page": PAGE_SIZE, "page": str(page)}
-        reply = fetch(client, "GET", route, query)
-        if isinstance(reply, AccessError):
-            return read_failure(reply)
-        items = decoded(reply, schema)
-        if isinstance(items, AccessError):
-            return ReadFailure.INVALID_RESPONSE
-        found = FrozenList((*found, *items))
-        if not has_next(reply):
-            return found
-        page += 1
+    first = _page(client, route, filters, schema, 1)
+    if isinstance(first, ReadFailure):
+        return first
+    _, reply = first
+    last = last_page(reply.headers.get("link", ""))
+    if last is None:
+        return _followed(client, route, filters, schema, first)
+    later = parallel.each(
+        partial(_page, client, route, filters, schema), range(2, last + 1)
+    )
+    return _joined(FrozenList((first, *later)))
 
 
 def graphql_failure(kind: str | None) -> AccessError:

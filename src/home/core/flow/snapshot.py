@@ -298,7 +298,7 @@ def aimed_at(
 
 def linked_elsewhere(
     home: Snapshot, aimed: ProjectId
-) -> FrozenList[tuple[Project, IssueKey]]:
+) -> FrozenList[tuple[Project, FrozenList[IssueId]]]:
     targets = dict.fromkeys(
         target
         for issue in home.graph.issues
@@ -308,10 +308,14 @@ def linked_elsewhere(
         if target.project != aimed
     )
     return FrozenList(
-        (project, target)
-        for target in targets
+        (
+            project,
+            FrozenList(
+                target.id for target in targets if target.project == project.key
+            ),
+        )
         for project in home.listing.projects
-        if project.key == target.project
+        if any(target.project == project.key for target in targets)
     )
 
 
