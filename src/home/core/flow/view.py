@@ -6,14 +6,13 @@ from ordered import FrozenList
 from home.core.flow.snapshot import Snapshot, named, subject
 from home.core.issue.model import Issue, issue_text
 from home.core.refusal import Refused
+from home.core.table import aligned
 lazy from home.core.ids import ProjectId
 lazy from home.core.issue.observation import Observation
 
 MILESTONE = "milestone"
 
 UNREADABLE = "unreadable"
-
-SEPARATOR = "  "
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,19 +89,6 @@ def _row(home: Snapshot, record: Observation) -> FrozenList[str]:
     ))
 
 
-def _aligned(rows: FrozenList[FrozenList[str]]) -> str:
-    widths = FrozenList(
-        max(map(len, column)) for column in zip(*rows, strict=True)
-    )
-    return "".join(
-        SEPARATOR.join(
-            cell.ljust(width) for cell, width in zip(row, widths, strict=True)
-        ).rstrip()
-        + "\n"
-        for row in rows
-    )
-
-
 def table(
     home: Snapshot, records: FrozenList[Observation], project: ProjectId | None
 ) -> str:
@@ -121,7 +107,7 @@ def table(
         if project is None or each == project
     )
     missed = f"not read: {unread}\n" if unread else ""
-    return (_aligned(rows) if records else "no issues\n") + missed
+    return (aligned(rows) if records else "no issues\n") + missed
 
 
 def _links(home: Snapshot, issue: Issue) -> FrozenList[str]:

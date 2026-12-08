@@ -22,6 +22,7 @@ from home.shell.commands import Environment
 from home.shell.github import setup
 from home.shell.github.client import Host
 from home.shell.github.tracker import connecting
+from home.shell.stats import run as stats
 lazy from home.core.flow.snapshot import Snapshot
 lazy from home.core.github.board import View
 lazy from home.core.project import Listing
@@ -192,6 +193,8 @@ def main(
     match arguments:
         case ["init"]:
             return _init(start.resolve(), environment)
+        case ["stats", *rest]:
+            return _said(*stats.answered(rest, environment.user))
         case _:
             pass
     root = files.root_from(start.resolve())

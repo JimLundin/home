@@ -53,3 +53,10 @@ def decode_toml[T](text: str, schema: type[T]) -> T | Invalid:
             f"invalid TOML at line {error.lineno}, column {error.colno}"
         )
     return validate(contents, schema)
+
+
+def decode_json[T](text: bytes, schema: type[T]) -> T | Invalid:
+    try:
+        return _adapter(schema).validate_json(text, strict=True)
+    except ValidationError as error:
+        return Invalid(reason(error))

@@ -87,6 +87,8 @@ COMMANDS = (
     "home repos --verify",
     "home repos sync",
     "home repos scan",
+    "home stats collect",
+    'home stats query "<sql>"',
     "home skills",
 )
 
