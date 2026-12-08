@@ -1,75 +1,55 @@
-from dataclasses import replace
 from pathlib import Path
 
 from ordered import FrozenList
 
-from home.core.lane import AskedBase, Opened, answered, base_requested
+from home.core.lane import Queue, answered, base_requested
 from home.core.refusal import Refused
-from home.shell.github.pulls import PULLS
+from home.shell.github.merge_queue import QUEUED
 
-RECORDED = (Path(__file__).parent / "fixtures/pull-requests.json").read_text()
-
-SHARED = FrozenList(["checks/src/checks/gates/shared.py"])
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _afternoon() -> Opened:
-    read = PULLS.model_validate_json(RECORDED).data
+def _recorded(name: str) -> Queue:
+    read = QUEUED.model_validate_json((FIXTURES / name).read_text()).data
     assert read is not None
-    return read.opened()
+    return read.queue()
 
 
-def _stacked() -> Opened:
-    afternoon = _afternoon()
-    older, newer = afternoon.pulls
-    return replace(
-        afternoon, pulls=FrozenList([older, replace(newer, base=older.head)])
+def test_a_lane_starts_from_the_newest_entry_with_its_queue_branch() -> None:
+    assert answered(_recorded("merge-queue.json")) == (
+        "gh-readonly-queue/main/pr-486-df2e1ececb057e334ef1efc2e0329dd721a5c606\n",
+        0,
     )
 
 
-def test_a_lane_touching_no_open_pull_request_starts_from_the_default() -> None:
-    assert answered(_afternoon(), FrozenList(["docs/unrelated.md"])) == (
+def test_a_lane_starts_from_the_newest_entry_once_its_branch_exists() -> None:
+    queue = _recorded("merge-queue.json")
+    refs = FrozenList((*queue.refs, "main/pr-503-0a1b"))
+    assert answered(Queue(queue.default, queue.entries, refs)) == (
+        "gh-readonly-queue/main/pr-503-0a1b\n",
+        0,
+    )
+
+
+def test_a_project_without_a_queue_starts_from_the_default_branch() -> None:
+    assert answered(_recorded("merge-queue-empty.json")) == ("main\n", 0)
+
+
+def test_a_queue_without_branches_leaves_the_default_branch() -> None:
+    queue = _recorded("merge-queue.json")
+    assert answered(Queue(queue.default, queue.entries, FrozenList())) == (
         "main\n",
         0,
     )
 
 
-def test_two_unstacked_pull_requests_on_one_file_are_refused() -> None:
-    text, code = answered(_afternoon(), SHARED)
-    assert code == 1
-    assert text.endswith(
-        "#470 306f-policy-readers onto main\n#489 480-walk-from-rule onto main\n"
-    )
-
-
-def test_a_stacked_chain_starts_from_its_newest_head() -> None:
-    said = (
-        "#470 306f-policy-readers onto main\n"
-        "#489 480-walk-from-rule onto 306f-policy-readers\n"
-        "480-walk-from-rule\n"
-    )
-    assert answered(_stacked(), SHARED) == (said, 0)
-
-
-def test_a_chain_overlapping_only_its_lower_entry_starts_from_it() -> None:
-    text, _ = answered(_stacked(), FrozenList(["checks/pyproject.toml"]))
-    assert text.endswith("\n306f-policy-readers\n")
-
-
-def test_globs_and_folders_match_the_files_below_them() -> None:
-    for pattern in ("checks/**/judging.py", "checks/src/checks/gates/"):
-        text, _ = answered(_stacked(), FrozenList([pattern]))
-        assert text.endswith("\n480-walk-from-rule\n")
-
-
-def test_an_unread_listing_is_refused() -> None:
-    assert answered(Refused("pull requests: denied"), SHARED) == (
-        "home: pull requests: denied\n",
+def test_an_unread_queue_is_refused() -> None:
+    assert answered(Refused("merge queue: denied")) == (
+        "home: merge queue: denied\n",
         1,
     )
 
 
-def test_lane_base_takes_a_project_and_at_least_one_path() -> None:
-    assert base_requested(["lane", "base", "standards", "a", "b"]) == (
-        AskedBase("standards", FrozenList(["a", "b"]))
-    )
-    assert base_requested(["lane", "base", "standards"]) is None
+def test_lane_base_takes_only_a_project() -> None:
+    assert base_requested(["lane", "base", "standards"]) == "standards"
+    assert base_requested(["lane", "base", "standards", "a"]) is None

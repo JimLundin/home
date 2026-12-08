@@ -131,12 +131,10 @@ USAGE = """usage: home <command>, from anywhere in the home
       Registers each repository here that matches no project, under a fresh
       id, with a tracker for each GitHub one, and a board when a token is
       set, and rewrites the project list in AGENTS.md.
-  home lane base <project> <path>...
-      Names the open pull requests of the project's repository that change
-      a file matching a path, a folder or a glob, then prints the branch a
-      new lane starts from: the default branch when none does, else the
-      head of the newest in their stacked chain. Refuses when two of them
-      are not stacked on each other.
+  home lane base <project>
+      Prints the branch a new lane starts from: the merge queue branch of
+      the newest entry in the project's merge queue, or the default branch
+      when the queue is empty.
   home skills
       Installs the home's skills for every harness, at user level, keeping
       any skill installed some other way.

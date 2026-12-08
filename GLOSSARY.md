@@ -14,7 +14,7 @@
 
 **Lane.** One agent's line of work on a branch, from its base to its pull request.
 
-**Lane base.** `home lane base`: the branch a new lane starts from. It is the project's default branch, or the head of the newest open pull request in the stacked chain that changes the lane's paths.
+**Lane base.** `home lane base`: the branch a new lane starts from. It is the merge queue branch of the newest entry in the project's merge queue, or the default branch when the queue is empty.
 
 **Canvas.** A structured explanation attached to an issue. The GitHub tracker stores an issue's canvases as comments.
 

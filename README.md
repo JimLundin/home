@@ -24,11 +24,11 @@ home repos
 home issue list --status active
 home issue show my-project 12 --web
 home issue start my-project 12
-home lane base my-project src/parser.py 'docs/**'
+home lane base my-project
 home project access my-project
 ```
 
-Run `home init` in the folder that becomes the home. It writes `home.toml` with a [starter flow](src/home/starter.toml) and a project for each repository below the folder, and gives each GitHub repository its tracker, and its board when a GitHub token is set. `home repos scan` does the same for repositories added later. `home issue list` shows the issues of every project as a table, `home issue show` reads one, `home issue assign` assigns it, and `home issue start` creates its GitHub branch, assigns you and moves it to the flow's active status. `home lane base` prints the branch a new lane starts from: the default branch, or the head of the open pull request that already changes the lane's paths. Running `home` without arguments prints the command list from a home checkout.
+Run `home init` in the folder that becomes the home. It writes `home.toml` with a [starter flow](src/home/starter.toml) and a project for each repository below the folder, and gives each GitHub repository its tracker, and its board when a GitHub token is set. `home repos scan` does the same for repositories added later. `home issue list` shows the issues of every project as a table, `home issue show` reads one, `home issue assign` assigns it, and `home issue start` creates its GitHub branch, assigns you and moves it to the flow's active status. `home lane base` prints the branch a new lane starts from: the tip of the project's merge queue, or the default branch when the queue is empty. Running `home` without arguments prints the command list from a home checkout.
 
 ## GitHub token
 
