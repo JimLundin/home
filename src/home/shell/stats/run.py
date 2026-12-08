@@ -5,7 +5,7 @@ from ordered import FrozenList
 
 from home.core.refusal import Refused
 from home.core.stats.command import Collect, Query, asked, rendered
-from home.shell.stats import agents, store
+from home.shell.stats import agents, github, store
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -20,6 +20,7 @@ NO_HOME = "home: no home folder: set HOME\n"
 
 COLLECTORS: FrozenList[Callable[[Store, Path], str]] = FrozenList((
     agents.collect,
+    github.collect,
 ))
 
 

@@ -29,7 +29,8 @@ LATER = (
 )
 
 
-def _home(tmp_path: Path) -> Path:
+def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
     projects = tmp_path / ".claude" / "projects"
     for fixture in FIXTURES.rglob("*.json*"):
         copy = projects / fixture.relative_to(FIXTURES)
@@ -45,11 +46,16 @@ def _stats(home: Path, *arguments: str) -> int:
 
 
 def test_collect_adds_each_session_and_sub_agent_and_query_prints_them(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    home = _home(tmp_path)
+    home = _home(tmp_path, monkeypatch)
     assert _stats(home, "collect") == 0
-    assert capsys.readouterr().out == "agent_sessions: 2 transcripts read\n"
+    assert capsys.readouterr().out == (
+        "agent_sessions: 2 transcripts read\n"
+        "runs, jobs, pulls, queue_events: skipped, not inside a home\n"
+    )
     assert _stats(home, "query", SESSIONS) == 0
     assert capsys.readouterr().out == (
         "session_id                            parent_session                        project                     description      started_at                 ended_at                   tool_calls  input_tokens  output_tokens  cache_read_tokens\n"
@@ -59,9 +65,11 @@ def test_collect_adds_each_session_and_sub_agent_and_query_prints_them(
 
 
 def test_collect_reads_on_from_its_cursor_and_leaves_a_partial_line(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    home = _home(tmp_path)
+    home = _home(tmp_path, monkeypatch)
     transcript = (
         home / ".claude" / "projects" / "-home-tester" / f"{SESSION}.jsonl"
     )
