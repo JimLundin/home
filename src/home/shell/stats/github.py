@@ -1,10 +1,9 @@
-import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
-from pathlib import Path
 lazy from collections.abc import Callable, Mapping
+lazy from pathlib import Path
 
 from ordered import FrozenList, FrozenOrderedDict
 from pydantic import TypeAdapter
@@ -29,9 +28,9 @@ from home.shell.github.client import (
     decoded,
     fetch,
     has_next,
-    host_of,
 )
 from home.shell.stats import store
+lazy from home.shell.stats.sources import Sources
 lazy from home.shell.stats.store import Store
 
 TABLES = "runs, jobs, pulls, queue_events"
@@ -271,11 +270,9 @@ def gathered(target: Store, root: Path, host: Host) -> str:
     )
 
 
-def collect(target: Store, _home: Path) -> str:
-    root = files.root_from(Path.cwd().resolve())
-    if root is None:
-        return f"{TABLES}: skipped, not inside a home\n"
-    host = host_of(os.environ)
-    if isinstance(host, Refused):
-        return f"{TABLES}: skipped, {host.reason}\n"
-    return gathered(target, root, host)
+def collect(target: Store, sources: Sources) -> str:
+    if sources.root is None:
+        return f"{TABLES}: skipped, not in a home\n"
+    if isinstance(sources.host, Refused):
+        return f"{TABLES}: skipped, {sources.host.reason}\n"
+    return gathered(target, sources.root, sources.host)

@@ -192,7 +192,14 @@ def main(
         case ["init"]:
             return _init(start.resolve(), environment)
         case ["stats", *rest]:
-            return _said(*stats.answered(rest, environment.user))
+            return _said(
+                *stats.answered(
+                    rest,
+                    environment.user,
+                    files.root_from(start.resolve()),
+                    environment.host,
+                )
+            )
         case _:
             pass
     root = files.root_from(start.resolve())

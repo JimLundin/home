@@ -5,6 +5,7 @@ from home.core.stats import sessions
 from home.shell import files
 from home.shell.stats import store
 lazy from home.core.stats.sessions import Transcript
+lazy from home.shell.stats.sources import Sources
 lazy from home.shell.stats.store import Store
 
 PROJECTS = Path(".claude", "projects")
@@ -37,8 +38,8 @@ def _read(target: Store, path: Path, found: Transcript, cursor: str) -> int:
     return 1
 
 
-def collect(target: Store, home: Path) -> str:
-    root = home / PROJECTS
+def collect(target: Store, sources: Sources) -> str:
+    root = sources.home / PROJECTS
     read = 0
     for pattern in PATTERNS:
         for path in sorted(root.glob(pattern)):

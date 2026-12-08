@@ -221,4 +221,4 @@ reason = "the retired display keys are declared so that flow files still carryin
 [[exception]]
 path = "src/home/shell/stats/github.py"
 rule = "banned-api"
-reason = "a stats collector gets only the store and the user's home folder, so the GitHub collector reads its token and the time where it starts"
+reason = "the GitHub collector reads the clock once, to start its first collect at the start of the current UTC day"

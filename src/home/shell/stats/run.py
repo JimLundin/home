@@ -6,10 +6,12 @@ from ordered import FrozenList
 from home.core.refusal import Refused
 from home.core.stats.command import Collect, Query, asked, rendered
 from home.shell.stats import agents, github, store
+from home.shell.stats.sources import Sources
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
+    from home.shell.github.client import Host
     from home.shell.stats.store import Store
 
 FAILED = 1
@@ -18,7 +20,7 @@ USAGE_EXIT = 2
 
 NO_HOME = "home: no home folder: set HOME\n"
 
-COLLECTORS: FrozenList[Callable[[Store, Path], str]] = FrozenList((
+COLLECTORS: FrozenList[Callable[[Store, Sources], str]] = FrozenList((
     agents.collect,
     github.collect,
 ))
@@ -32,7 +34,12 @@ def _query(target: Store, sql: str) -> tuple[str, int]:
             return rendered(columns, rows), 0
 
 
-def answered(arguments: Sequence[str], user: str | None) -> tuple[str, int]:
+def answered(
+    arguments: Sequence[str],
+    user: str | None,
+    root: Path | None,
+    host: Host | Refused,
+) -> tuple[str, int]:
     if user is None:
         return NO_HOME, USAGE_EXIT
     wanted = asked(arguments)
@@ -44,6 +51,7 @@ def answered(arguments: Sequence[str], user: str | None) -> tuple[str, int]:
             case Query(sql):
                 return _query(target, sql)
             case Collect():
+                sources = Sources(home, root, host)
                 return "".join(
-                    collector(target, home) for collector in COLLECTORS
+                    collector(target, sources) for collector in COLLECTORS
                 ), 0
