@@ -87,6 +87,7 @@ COMMANDS = (
     "home repos --verify",
     "home repos sync",
     "home repos scan",
+    "home lane base <project> <path>...",
     "home skills",
 )
 

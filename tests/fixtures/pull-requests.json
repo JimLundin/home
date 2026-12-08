@@ -1,0 +1,45 @@
+{
+  "data": {
+    "repository": {
+      "defaultBranchRef": {
+        "name": "main"
+      },
+      "pullRequests": {
+        "nodes": [
+          {
+            "number": 470,
+            "headRefName": "306f-policy-readers",
+            "baseRefName": "main",
+            "createdAt": "2026-12-08T15:56:56Z",
+            "files": {
+              "nodes": [
+                {
+                  "path": "checks/pyproject.toml"
+                },
+                {
+                  "path": "checks/src/checks/gates/shared.py"
+                }
+              ]
+            }
+          },
+          {
+            "number": 489,
+            "headRefName": "480-walk-from-rule",
+            "baseRefName": "main",
+            "createdAt": "2026-12-08T18:18:05Z",
+            "files": {
+              "nodes": [
+                {
+                  "path": "checks/src/checks/gates/judging.py"
+                },
+                {
+                  "path": "checks/src/checks/gates/shared.py"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
