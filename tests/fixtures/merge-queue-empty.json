@@ -1,0 +1,13 @@
+{
+  "data": {
+    "repository": {
+      "defaultBranchRef": {
+        "name": "main"
+      },
+      "mergeQueue": null,
+      "refs": {
+        "nodes": []
+      }
+    }
+  }
+}

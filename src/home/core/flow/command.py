@@ -132,12 +132,16 @@ USAGE = """usage: home <command>, from anywhere in the home
       id, with a tracker for each GitHub one, and a board when a token is
       set, and rewrites the project list in AGENTS.md.
   home stats collect
-      Reads this machine's Claude Code transcripts from where the last run
-      stopped and adds each session's and sub-agent's counts to the stats
-      store, ~/.local/share/home/stats.duckdb. Works from any folder.
+      Reads each source from where the last run stopped, agent sessions
+      on this machine and every project's runs, jobs, pull requests, merge
+      queue and issue changes, into ~/.local/share/home/stats.duckdb.
   home stats query "<sql>"
       Runs the SQL against the stats store and prints the result as a
       table.
+  home lane base <project>
+      Prints the branch a new lane starts from: the merge queue branch of
+      the newest entry in the project's merge queue, or the default branch
+      when the queue is empty.
   home skills
       Installs the home's skills for every harness, at user level, keeping
       any skill installed some other way.

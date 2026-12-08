@@ -12,6 +12,10 @@
 
 **Start.** `home issue start`: creates the issue's GitHub branch, `issue/<number>-<title>` unless the flow declares a branch, assigns the current user and moves the issue to the flow's active status.
 
+**Lane.** One agent's line of work on a branch, from its base to its pull request.
+
+**Lane base.** `home lane base`: the branch a new lane starts from. It is the merge queue branch of the newest entry in the project's merge queue, or the default branch when the queue is empty.
+
 **Canvas.** A structured explanation attached to an issue. The GitHub tracker stores an issue's canvases as comments.
 
 **Stats store.** The DuckDB file of workflow metrics on this machine that `home stats collect` adds to. Each collector keeps a cursor there, the point its last run read to.
