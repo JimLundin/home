@@ -5,11 +5,12 @@ from ordered import FrozenList
 
 from home.core.refusal import Refused
 from home.core.stats.command import Collect, Query, asked, rendered
-from home.shell.stats import agents, github, store
+from home.shell.stats import agents, github, issues, store
 from home.shell.stats.sources import Sources
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from datetime import datetime
 
     from home.shell.github.client import Host
     from home.shell.stats.store import Store
@@ -23,6 +24,7 @@ NO_HOME = "home: no home folder: set HOME\n"
 COLLECTORS: FrozenList[Callable[[Store, Sources], str]] = FrozenList((
     agents.collect,
     github.collect,
+    issues.collect,
 ))
 
 
@@ -39,6 +41,7 @@ def answered(
     user: str | None,
     root: Path | None,
     host: Host | Refused,
+    now: datetime,
 ) -> tuple[str, int]:
     if user is None:
         return NO_HOME, USAGE_EXIT
@@ -51,7 +54,7 @@ def answered(
             case Query(sql):
                 return _query(target, sql)
             case Collect():
-                sources = Sources(home, root, host)
+                sources = Sources(home, root, host, now)
                 return "".join(
                     collector(target, sources) for collector in COLLECTORS
                 ), 0

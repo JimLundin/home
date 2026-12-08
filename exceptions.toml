@@ -217,8 +217,3 @@ path = "src/home/core/flow/root.py"
 rule = "unused"
 names = ["KindEntry.icon", "KindEntry.order"]
 reason = "the retired display keys are declared so that flow files still carrying them load, while any other unknown key is refused"
-
-[[exception]]
-path = "src/home/shell/stats/github.py"
-rule = "banned-api"
-reason = "the GitHub collector reads the clock once, to start its first collect at the start of the current UTC day"

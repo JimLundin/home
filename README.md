@@ -31,7 +31,12 @@ Run `home init` in the folder that becomes the home. It writes `home.toml` with 
 
 ## Stats
 
-`home stats collect` adds workflow metrics to one DuckDB store, `~/.local/share/home/stats.duckdb`, and `home stats query "<sql>"` prints a query's result as a table. Both work from any folder. Each collector reads on from where its last run stopped. The agent collector reads this machine's Claude Code transcripts into `agent_sessions`: one row per session and sub-agent with its project, task description, first and last timestamps, tool calls and token counts, and none of the messages. Run from inside a home, the GitHub collector reads every GitHub project's workflow runs into `runs`, the jobs of each newly completed run into `jobs`, its changed pull requests into `pulls`, and each one's merge-queue entries, exits and merge into `queue_events`. Its first run starts at the beginning of the current UTC day; later runs re-read each run still in progress until it completes. A merge-queue run's `pr` comes from its `gh-readonly-queue/<base>/pr-<n>-<sha>` branch. GitHub's REST timeline gives no reason for leaving the queue, so `reason` stays empty.
+```sh
+home stats collect
+home stats query "select repo, event, count(*) from runs group by 1, 2"
+```
+
+`collect` reads Claude Code transcripts and, run from inside a home, each GitHub project's runs, jobs, pull requests, queue events and issue changes into `~/.local/share/home/stats.duckdb`. Each run reads on from where the last one stopped. `query` prints the result of any SQL query against that store.
 
 ## GitHub token
 

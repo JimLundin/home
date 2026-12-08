@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from functools import partial
 lazy from collections.abc import Callable, Mapping
 lazy from pathlib import Path
@@ -261,9 +261,8 @@ def _repository(
     return collected(target, client, now)
 
 
-def gathered(target: Store, root: Path, host: Host) -> str:
+def gathered(target: Store, root: Path, host: Host, now: datetime) -> str:
     listing = configuration.read(files.configured(root)).projects
-    now = datetime.now(UTC)
     return "".join(
         _repository(target, now, connect_board(host, repository))
         for repository in repositories_of(listing.projects).known.values()
@@ -275,4 +274,4 @@ def collect(target: Store, sources: Sources) -> str:
         return f"{TABLES}: skipped, not in a home\n"
     if isinstance(sources.host, Refused):
         return f"{TABLES}: skipped, {sources.host.reason}\n"
-    return gathered(target, sources.root, sources.host)
+    return gathered(target, sources.root, sources.host, sources.now)

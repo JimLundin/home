@@ -9,7 +9,7 @@ lazy from collections.abc import Mapping
 from ordered import FrozenList, FrozenOrderedDict
 
 from home.core import configuration, repos, scan
-from home.core.clock import UnixMillis
+from home.core.clock import UnixMillis, instant
 from home.core.flow.change import Context
 from home.core.flow.command import VERIFY_UNPORTED, Local, homeless
 from home.core.flow.snapshot import Inputs, snapshot_of
@@ -198,6 +198,7 @@ def main(
                     environment.user,
                     files.root_from(start.resolve()),
                     environment.host,
+                    instant(environment.context.now),
                 )
             )
         case _:

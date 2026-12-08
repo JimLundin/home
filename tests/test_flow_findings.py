@@ -147,8 +147,7 @@ def test_the_text_lists_each_finding_and_the_counts() -> None:
         findings_of(declared, FrozenList((spec(), done)), done)
     )
     assert report.text() == (
-        'warn   conductor 23  lacks the section "Verdict"\n'
-        "0 errors, 1 warnings\n"
+        'warn   conductor 23  lacks the section "Verdict"\n0 errors, 1 warnings\n'
     )
     assert not report.failed()
 

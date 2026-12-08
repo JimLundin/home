@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import PurePath
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -15,6 +16,18 @@ SUB_AGENT = "agent-"
 TOOL_CALL = "tool_use"
 
 TURN = "assistant"
+
+PROJECTS = "projects"
+
+WORKTREES = "/.claude/worktrees/"
+
+COUNTED = " "
+
+PROJECTS_HELD = (
+    "select distinct project from agent_sessions where project is not null"
+)
+
+PROJECT_MOVE = "update agent_sessions set project = ? where project = ?"
 
 UPSERT = """insert into agent_sessions values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 on conflict (session_id) do update set
@@ -72,6 +85,12 @@ class Transcript:
 
 
 @dataclass(frozen=True, slots=True)
+class Position:
+    offset: int
+    counted: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Tally:
     project: str | None
     started: datetime | None
@@ -80,6 +99,7 @@ class Tally:
     input_tokens: int
     output_tokens: int
     cache_read_tokens: int
+    counted: str | None
 
 
 def transcript(parts: Sequence[str]) -> Transcript | None:
@@ -100,8 +120,33 @@ def source(relative: str) -> str:
     return SOURCE + relative
 
 
-def offset(position: str | None) -> int:
-    return int(position) if position is not None else 0
+def position_read(text: str | None) -> Position:
+    if text is None:
+        return Position(0, None)
+    offset, _, counted = text.partition(COUNTED)
+    return Position(int(offset), counted or None)
+
+
+def position_text(position: Position) -> str:
+    return f"{position.offset}{COUNTED}{position.counted or ''}"
+
+
+def repository(cwd: str, home: PurePath) -> str:
+    within, _, _ = cwd.partition(WORKTREES)
+    path = PurePath(within)
+    projects = home / PROJECTS
+    if path.is_relative_to(projects) and path != projects:
+        first, *_ = path.relative_to(projects).parts
+        return str(projects / first)
+    return within
+
+
+def moved(held: Sequence[str], home: PurePath) -> FrozenList[tuple[str, str]]:
+    return FrozenList(
+        (found, project)
+        for project in held
+        if (found := repository(project, home)) != project
+    )
 
 
 def complete(chunk: bytes) -> bytes:
@@ -130,7 +175,7 @@ def _messages(entries: FrozenList[tuple[bytes, Entry]]) -> FrozenList[Message]:
     )
 
 
-def tallied(chunk: bytes) -> Tally:
+def tallied(chunk: bytes, counted: str | None, home: PurePath) -> Tally:
     entries = _entries(FrozenList(chunk.splitlines()))
     times = FrozenList(
         datetime.fromisoformat(entry.timestamp)
@@ -139,12 +184,15 @@ def tallied(chunk: bytes) -> Tally:
     )
     messages = _messages(entries)
     usages = FrozenOrderedDict(
-        (message.id, message.usage) for message in messages
+        (message.id, message.usage)
+        for message in messages
+        if message.id != counted
     ).values()
+    cwd = next(
+        (entry.cwd for _, entry in entries if entry.cwd is not None), None
+    )
     return Tally(
-        next(
-            (entry.cwd for _, entry in entries if entry.cwd is not None), None
-        ),
+        repository(cwd, home) if cwd is not None else None,
         min(times, default=None),
         max(times, default=None),
         sum(
@@ -155,6 +203,7 @@ def tallied(chunk: bytes) -> Tally:
         sum(usage.input_tokens for usage in usages),
         sum(usage.output_tokens for usage in usages),
         sum(usage.cache_read_input_tokens for usage in usages),
+        next((message.id for message in reversed(messages)), counted),
     )
 
 

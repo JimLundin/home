@@ -4,6 +4,7 @@ from ordered import FrozenList
 lazy import pytest
 
 from home.shell import cli
+from home.shell.stats import store
 from tests.test_cli import environment
 
 FIXTURES = Path(__file__).parent / "fixtures" / "claude"
@@ -29,6 +30,13 @@ LATER = (
 )
 
 
+COLLECTED = (
+    "agent_sessions: {} transcripts read\n"
+    "runs, jobs, pulls, queue_events: skipped, not in a home\n"
+    "issue_events: skipped, not in a home\n"
+)
+
+
 def _home(tmp_path: Path) -> Path:
     projects = tmp_path / ".claude" / "projects"
     for fixture in FIXTURES.rglob("*.json*"):
@@ -49,10 +57,7 @@ def test_collect_adds_each_session_and_sub_agent_and_query_prints_them(
 ) -> None:
     home = _home(tmp_path)
     assert _stats(home, "collect") == 0
-    assert capsys.readouterr().out == (
-        "agent_sessions: 2 transcripts read\n"
-        "runs, jobs, pulls, queue_events: skipped, not in a home\n"
-    )
+    assert capsys.readouterr().out == COLLECTED.format(2)
     assert _stats(home, "query", SESSIONS) == 0
     assert capsys.readouterr().out == (
         "session_id                            parent_session                        project                     description      started_at                 ended_at                   tool_calls  input_tokens  output_tokens  cache_read_tokens\n"
@@ -78,6 +83,52 @@ def test_collect_reads_on_from_its_cursor_and_leaves_a_partial_line(
     assert capsys.readouterr().out == (
         "project                     ended_at                   tool_calls  input_tokens\n"
         "/home/tester/projects/demo  2026-12-01 11:00:00+00:00  2           16\n"
+    )
+
+
+def test_a_message_read_in_part_counts_its_usage_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _home(tmp_path)
+    transcript = (
+        home / ".claude" / "projects" / "-home-tester" / f"{SESSION}.jsonl"
+    )
+    lines = transcript.read_bytes().splitlines(keepends=True)
+    _ = transcript.write_bytes(b"".join(lines[:3]))
+    assert _stats(home, "collect") == 0
+    with transcript.open("ab") as stream:
+        _ = stream.write(b"".join(lines[3:]))
+    assert _stats(home, "collect") == 0
+    _ = capsys.readouterr()
+    assert _stats(home, "query", MAIN_SESSION) == 0
+    assert capsys.readouterr().out == (
+        "project                     ended_at                   tool_calls  input_tokens\n"
+        "/home/tester/projects/demo  2026-12-01 10:01:00+00:00  1           15\n"
+    )
+
+
+def test_collect_moves_a_worktree_session_to_its_repository(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _home(tmp_path)
+    worktree = home / "projects" / "demo" / ".claude" / "worktrees" / "one"
+    with store.opened(home) as held:
+        _ = held.execute(
+            "insert into agent_sessions (session_id, project) values (?, ?)",
+            ("old", str(worktree / "src")),
+        )
+    assert _stats(home, "collect") == 0
+    _ = capsys.readouterr()
+    assert (
+        _stats(
+            home,
+            "query",
+            "select project from agent_sessions where session_id = 'old'",
+        )
+        == 0
+    )
+    assert capsys.readouterr().out == (
+        f"project\n{home / 'projects' / 'demo'}\n"
     )
 
 

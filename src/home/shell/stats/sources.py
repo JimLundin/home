@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+lazy from datetime import datetime
 lazy from pathlib import Path
 
 lazy from home.core.refusal import Refused
@@ -10,3 +11,4 @@ class Sources:
     home: Path
     root: Path | None
     host: Host | Refused
+    now: datetime

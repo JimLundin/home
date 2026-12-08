@@ -1,9 +1,8 @@
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from home.core.clock import MILLIS_PER_SEC, UnixMillis, subsec_millis
+from home.core.clock import UnixMillis, instant, subsec_millis
 from home.core.flow.findings import Finding
 from home.core.flow.vocabulary import Field, Flow, Role, Severity
 from home.core.github import board
@@ -46,13 +45,13 @@ def warning(subject: str, message: str) -> Finding:
     return Finding(Severity.WARN, subject, message)
 
 
-def kind(flow: Flow, native: NativeIssue) -> str:
-    named = (
-        board.kind_of(flow, native.issue_type)
-        if native.issue_type is not None
-        else None
-    )
+def kind_named(flow: Flow, issue_type: str | None) -> str:
+    named = board.kind_of(flow, issue_type) if issue_type is not None else None
     return named if named is not None else flow.default_kind
+
+
+def kind(flow: Flow, native: NativeIssue) -> str:
+    return kind_named(flow, native.issue_type)
 
 
 def stage(native: NativeIssue) -> str | None:
@@ -60,7 +59,7 @@ def stage(native: NativeIssue) -> str | None:
 
 
 def creation_time(created: UnixMillis) -> str:
-    moment = datetime.fromtimestamp(created.value / MILLIS_PER_SEC, UTC)
+    moment = instant(created)
     precision = "milliseconds" if subsec_millis(created) else "seconds"
     return moment.isoformat(timespec=precision).replace("+00:00", "Z")
 
