@@ -1,0 +1,34 @@
+{
+  "data": {
+    "repository": {
+      "defaultBranchRef": {
+        "name": "main"
+      },
+      "mergeQueue": {
+        "entries": {
+          "nodes": [
+            {
+              "position": 1,
+              "pullRequest": {
+                "number": 486
+              }
+            },
+            {
+              "position": 2,
+              "pullRequest": {
+                "number": 503
+              }
+            }
+          ]
+        }
+      },
+      "refs": {
+        "nodes": [
+          {
+            "name": "main/pr-486-df2e1ececb057e334ef1efc2e0329dd721a5c606"
+          }
+        ]
+      }
+    }
+  }
+}

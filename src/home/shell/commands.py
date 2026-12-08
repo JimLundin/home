@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from home.core import repos
+from home.core import lane, repos
 from home.core.backend.root import access_requested
 from home.core.canvas.root import Canvas, CanvasFile, CanvasKey
 from home.core.canvas.stray import Held
@@ -49,11 +49,12 @@ from home.core.flow.run import Outcome, Work, refusal, run
 from home.core.flow.snapshot import named, subject
 from home.core.github.mapping.root import selected
 from home.core.issue.tracking import ReadFailure
+from home.core.lane import base_requested, lane_selection
 from home.core.milestone import root as milestone
 from home.core.milestone.root import AskedList, Record
 from home.core.refusal import Refused
 from home.shell import checkouts, files, milestones, parallel
-from home.shell.github import canvases, issues, setup, work, write
+from home.shell.github import canvases, issues, merge_queue, setup, work, write
 from home.shell.github import milestones as hosted
 from home.shell.github.tracker import around, cataloged, neighboured, reusing
 from home.shell.github.write import Unfinished
@@ -97,6 +98,18 @@ def _access(
     if isinstance(chosen, Refused):
         return _refused(chosen)
     return setup.access(chosen, hosted)
+
+
+def _base(
+    home: Snapshot, project: str, environment: Environment
+) -> tuple[str, int]:
+    hosted = environment.host
+    if isinstance(hosted, Refused):
+        return _refused(hosted)
+    selection = lane_selection(home, project)
+    if isinstance(selection, Refused):
+        return _refused(selection)
+    return lane.answered(merge_queue.queued(hosted, selection))
 
 
 def _milestone(
@@ -439,6 +452,9 @@ def answered(
     access = access_requested(arguments)
     if access is not None:
         return _access(home, access, environment)
+    lane_project = base_requested(arguments)
+    if lane_project is not None:
+        return _base(home, lane_project, environment)
     asked_milestone = milestone.asked(arguments)
     if asked_milestone is not None:
         return _milestone(home, asked_milestone, environment)
