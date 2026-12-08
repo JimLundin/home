@@ -22,6 +22,7 @@ from home.core.flow.command import (
     Local,
     asked,
     needs,
+    neighbourhood_of,
     project_of,
 )
 from home.core.flow.command import issue as issue_of
@@ -53,7 +54,7 @@ from home.core.refusal import Refused
 from home.shell import checkouts, files, milestones
 from home.shell.github import canvases, issues, setup, work, write
 from home.shell.github import milestones as hosted
-from home.shell.github.tracker import cataloged, neighboured, reusing
+from home.shell.github.tracker import around, cataloged, neighboured, reusing
 from home.shell.github.write import Unfinished
 lazy from home.core.github.canvas import Found
 lazy from home.core.ids import ProjectId
@@ -395,7 +396,12 @@ def _flow(
     if isinstance(command, CommandUsage | CommandWrong | CommandCanvasSchema):
         return run(command, None, None, home, context).ended(None)
     aimed = project_of(command)
-    listed, listings, built = cataloged(home, environment.connect, aimed)
+    near = neighbourhood_of(command)
+    listed, listings, built = (
+        around(home, environment.connect, near)
+        if near is not None
+        else cataloged(home, environment.connect, aimed)
+    )
     unlisted = _unlisted(listings, aimed)
     if unlisted is not None:
         return _refused(unlisted)

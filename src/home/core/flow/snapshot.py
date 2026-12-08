@@ -313,3 +313,28 @@ def linked_elsewhere(
         for project in home.listing.projects
         if project.key == target.project
     )
+
+
+def linked_within(home: Snapshot, key: IssueKey) -> FrozenList[IssueId]:
+    held = FrozenOrderedSet(
+        record.id()
+        for record in home.records
+        if record.project() == key.project
+    )
+    targets = dict.fromkeys(
+        target.id
+        for issue in home.graph.issues
+        if issue.project == key.project and issue.id == key.id
+        for keys in issue.links.values()
+        for target in keys
+        if target.project == key.project and target.id not in held
+    )
+    return FrozenList(targets)
+
+
+def tracked_keys(home: Snapshot) -> FrozenList[ProjectId]:
+    return FrozenList(
+        project.key
+        for project in home.listing.projects
+        if project.key in home.ids.tracked
+    )
