@@ -13,7 +13,8 @@ from home.shell.github.client import Client, Response
 from home.shell.github.issues import Tracker
 from tests.fake_transport import reply
 from tests.github_mapping import HERE, OTHER, configured, flow_of, ids
-from tests.scripted_transport import ScriptedTransport, scripted
+from tests.scripted_transport import LISTED, ScriptedTransport, scripted
+from tests.shell_tracker import listed
 
 API = "https://api.github.com"
 
@@ -21,9 +22,6 @@ WORK = Repository("owner", "work")
 
 BOARD = "PVT_work"
 
-FIRST = "GET /repos/owner/work/issues?state=all&sort=created&direction=asc&per_page=100&page=1"
-
-SECOND = "GET /repos/owner/work/issues?state=all&sort=created&direction=asc&per_page=100&page=2"
 
 NUMBER = "GET /repos/owner/work/issues/7"
 
@@ -122,21 +120,18 @@ def _targets(observed: Observation, relation: str) -> list[str]:
     ]
 
 
-def test_all_issue_pages_are_authenticated_and_pull_requests_are_excluded() -> (
+def test_every_page_of_the_listing_is_read_and_a_pull_request_is_no_issue() -> (
     None
 ):
-    link = f'<{API}/repositories/88/issues?page=2>; rel="next"'
-    tracker, _ = _tracker({
-        FIRST: [_ok(_pull(), link=link)],
-        SECOND: [_ok(_issue(9, 802))],
-        GRAPHQL: [_off_board()],
+    tracker, transport = _tracker({
+        LISTED: [listed(_issue(7, 901), more=True), listed(_issue(9, 802))],
         NUMBER: [_one(_pull())],
     })
-    listed = issues.listing(tracker)
-    assert isinstance(listed, FrozenList)
-    record = next(iter(listed))
-    assert str(record.id()) == "9"
-    assert record.issue() is not None
+    found = issues.listing(tracker)
+    assert isinstance(found, FrozenList)
+    assert [str(record.id()) for record in found] == ["7", "9"]
+    _, second = transport.requests[:2]
+    assert '"after":"next"' in (second.body or "")
     assert issues.read(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE
 
 
@@ -154,7 +149,7 @@ def test_permission_rate_limits_and_confirmed_deletion_remain_distinct() -> (
     error = '{"message":"fixture response"}'
     tracker, _ = _tracker({
         NUMBER: [reply(404, error), reply(410, error)],
-        FIRST: [
+        LISTED: [
             reply(403, error),
             reply(403, error, **{"x-ratelimit-remaining": "0"}),
             reply(403, error, **{"retry-after": "30"}),
@@ -183,19 +178,23 @@ def test_permission_rate_limits_and_confirmed_deletion_remain_distinct() -> (
 def test_a_failed_request_is_a_read_failure() -> None:
     tracker, _ = _tracker({
         NUMBER: [AccessError.REQUEST_FAILED],
-        FIRST: [AccessError.AUTHENTICATION_REFUSED],
+        LISTED: [AccessError.AUTHENTICATION_REFUSED],
     })
     assert issues.read(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE
     assert issues.listing(tracker) is ReadFailure.AUTHENTICATION_REFUSED
 
 
-def test_a_body_that_is_not_an_issue_is_an_invalid_response() -> None:
+def test_a_body_that_is_not_an_issue_is_a_read_failure() -> None:
     tracker, _ = _tracker({
         NUMBER: [reply(200, '{"number":7}')],
-        FIRST: [reply(200, '{"number":7}')],
+        LISTED: [
+            _one({
+                "data": {"repository": {"issues": {"nodes": [{"number": 7}]}}}
+            })
+        ],
     })
     assert issues.read(tracker, IssueId("7")) is ReadFailure.INVALID_RESPONSE
-    assert issues.listing(tracker) is ReadFailure.INVALID_RESPONSE
+    assert issues.listing(tracker) is ReadFailure.UNAVAILABLE
 
 
 def test_an_unrecognized_native_reason_preserves_the_issue_and_its_diagnostic() -> (
@@ -268,25 +267,37 @@ def test_a_sub_issue_reads_its_parent_issue_as_its_parent() -> None:
 def test_an_issue_with_blocked_by_dependencies_reads_them_in_blocked_by() -> (
     None
 ):
-    blocked = _blocked(2)
+    blocked = {
+        **_blocked(2),
+        "blockers": [
+            f"{API}/repos/owner/work/issues/5",
+            f"{API}/repos/owner/work/issues/6",
+        ],
+    }
+    tracker, transport = _tracker({LISTED: [listed(blocked)]})
+    found = issues.listing(tracker)
+    assert isinstance(found, FrozenList)
+    assert _targets(next(iter(found)), "blocked_by") == ["5", "6"]
+    assert len(transport.requests) == 1
+
+
+def test_an_issue_with_more_blockers_than_the_page_holds_is_read_alone() -> (
+    None
+):
+    overflowing = {
+        **_blocked(2),
+        "blockers": [f"{API}/repos/owner/work/issues/5"],
+        "blocked_total": 2,
+    }
     tracker, _ = _tracker({
-        FIRST: [_ok(blocked)],
+        LISTED: [listed(overflowing)],
+        NUMBER: [_one(_blocked(2))],
         BLOCKERS: [_ok(_issue(5, 905), _issue(6, 906))],
         GRAPHQL: [_off_board()],
     })
-    listed = issues.listing(tracker)
-    assert isinstance(listed, FrozenList)
-    assert _targets(next(iter(listed)), "blocked_by") == ["5", "6"]
-
-
-def test_blockers_spanning_pages_are_an_invalid_response() -> None:
-    blocked = _blocked(2)
-    link = f'<{API}/repos/owner/work/issues/7/dependencies/blocked_by?page=2>; rel="next"'
-    tracker, _ = _tracker({
-        FIRST: [_ok(blocked)],
-        BLOCKERS: [_ok(_issue(5, 905), link=link)],
-    })
-    assert issues.listing(tracker) is ReadFailure.INVALID_RESPONSE
+    found = issues.listing(tracker)
+    assert isinstance(found, FrozenList)
+    assert _targets(next(iter(found)), "blocked_by") == ["5", "6"]
 
 
 def test_a_footer_relation_reads_beside_the_native_relations() -> None:
