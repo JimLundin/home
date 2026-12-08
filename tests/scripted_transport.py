@@ -8,6 +8,8 @@ lazy from home.shell.github.client import Response
 
 GRAPHQL = "graphql"
 
+LISTED = "graphql:issues"
+
 UNSCRIPTED = reply(404, '{"message":"unscripted"}')
 
 
@@ -41,7 +43,7 @@ class ScriptedTransport:
 
     def graphql(self, payload: str) -> Response | AccessError:
         self.requests.append(Sent("POST", "/graphql", {}, payload))
-        return self._next(GRAPHQL)
+        return self._next(LISTED if "issues(first: 100" in payload else GRAPHQL)
 
     def _next(self, key: str) -> Response | AccessError:
         waiting = self.script.get(key, [])

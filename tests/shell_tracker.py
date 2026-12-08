@@ -52,6 +52,61 @@ def issue(number: int, **extra: object) -> dict[str, object]:
     }
 
 
+def _linked(url: str) -> dict[str, object]:
+    resource, _, number = url.removeprefix(f"{API}/repos/").rpartition(
+        "/issues/"
+    )
+    return {"number": int(number), "repository": {"nameWithOwner": resource}}
+
+
+def _counted(nodes: Sequence[object], total: int) -> object:
+    return {"totalCount": total, "nodes": list(nodes)}
+
+
+def _texts(rest: Mapping[str, object], key: str) -> Sequence[object]:
+    found = rest.get(key, ())
+    assert isinstance(found, Sequence)
+    return found
+
+
+def node_of(rest: Mapping[str, object]) -> dict[str, object]:
+    blockers = [str(url) for url in _texts(rest, "blockers")]
+    total = rest.get("blocked_total", len(blockers))
+    labels = _texts(rest, "labels")
+    assignees = _texts(rest, "assignees")
+    parent = rest.get("parent_issue_url")
+    reason = rest.get("state_reason")
+    assert isinstance(total, int)
+    return {
+        "databaseId": rest.get("id"),
+        "id": rest.get("node_id"),
+        "number": rest.get("number"),
+        "state": str(rest.get("state")).upper(),
+        "stateReason": str(reason).upper() if reason is not None else None,
+        "title": rest.get("title"),
+        "body": rest.get("body"),
+        "createdAt": rest.get("created_at"),
+        "issueType": rest.get("type"),
+        "milestone": rest.get("milestone"),
+        "labels": _counted(labels, len(labels)),
+        "assignees": _counted(assignees, len(assignees)),
+        "parent": _linked(parent) if isinstance(parent, str) else None,
+        "blockedBy": _counted([_linked(url) for url in blockers], total),
+        "projectItems": {"nodes": []},
+    }
+
+
+def listed(*issues: Mapping[str, object], more: bool = False) -> Response:
+    page = {
+        "pageInfo": {
+            "hasNextPage": more,
+            "endCursor": "next" if more else None,
+        },
+        "nodes": [node_of(each) for each in issues],
+    }
+    return one({"data": {"repository": {"issues": page}}})
+
+
 def one(body: object, status: int = 200, **headers: str) -> Response:
     return reply(status, json.dumps(body), **headers)
 

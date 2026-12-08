@@ -27,13 +27,14 @@ from home.shell.github.client import Client
 from tests.fake_transport import reply
 from tests.github_mapping import FLOW_PATH, HERE, OTHER
 from tests.helpers import ROOT, repository
-from tests.scripted_transport import scripted
+from tests.scripted_transport import LISTED, scripted
 from tests.shell_tracker import (
     API,
     GRAPHQL,
     ISSUE,
     STANDARDS,
     issue,
+    listed,
     off_board,
     one,
     tracker,
@@ -55,7 +56,7 @@ TABLE = f'\n[projects.{HERE}]\nname = "work"\ntitle = "Work"\nroot = "{ROOT}"\n[
 
 BARE = f'\n[projects.000072]\nname = "bare"\ntitle = "Bare"\nroot = "{ROOT}"\n'
 
-LISTING = "GET /repos/owner/work/issues?state=all&sort=created&direction=asc&per_page=100&page=1"
+LISTING = LISTED
 
 COMMENTS = f"GET {ISSUE}/comments?per_page=100&page=1"
 
@@ -230,7 +231,7 @@ def _script(
     extra: Mapping[str, Sequence[Response | AccessError]],
 ) -> dict[str, Sequence[Response | AccessError]]:
     return {
-        LISTING: [one([issue(146)])],
+        LISTING: [listed(issue(146))],
         GRAPHQL: [off_board() for _ in range(8)],
         f"GET {ISSUE}": [one(issue(146)) for _ in range(4)],
         COMMENTS: [one([]) for _ in range(4)],
@@ -389,7 +390,7 @@ def test_a_new_issue_is_named_by_the_number_its_tracker_gives_it(
         _home(tmp_path, TABLE),
         ("issue", "new", "work", "task", "A fresh task"),
         {
-            GRAPHQL: [off_board(), TYPES],
+            GRAPHQL: [TYPES],
             f"POST {OPEN}": [one(issue(147), 201)],
             f"POST {OPEN}/147/comments": [one(_comment(9, "x"), 201)],
         },
@@ -775,7 +776,7 @@ def test_a_new_issue_with_fields_opens_it_with_them(
         _home(tmp_path, TABLE),
         ("issue", "new", "work", "task", "A fresh task", "labels=a"),
         {
-            GRAPHQL: [off_board(), TYPES],
+            GRAPHQL: [TYPES],
             f"POST {OPEN}": [one(issue(147), 201)],
             f"POST {OPEN}/147/comments": [one(_comment(9, "x"), 201)],
         },
@@ -1161,7 +1162,7 @@ def test_a_link_into_another_project_reads_only_that_issue(
     parent = f"{API}/repos/owner/standards/issues/9"
     built, transport = tracker(
         _script({
-            LISTING: [one([issue(146, parent_issue_url=parent)])],
+            LISTING: [listed(issue(146, parent_issue_url=parent))],
             f"GET {ISSUE}": [
                 one(issue(146, parent_issue_url=parent)) for _ in range(4)
             ],
@@ -1197,12 +1198,14 @@ def test_a_link_into_another_project_reads_only_that_issue(
         next(sent.route for sent in elsewhere.requests if sent.method == "GET")
         == standards_issue
     )
-    assert not any("state=all" in sent.route for sent in elsewhere.requests)
+    assert not _listed(elsewhere)
     assert len(writes(transport)) == 1
 
 
 def _listed(transport: ScriptedTransport) -> bool:
-    return any(sent.query.get("state") == "all" for sent in transport.requests)
+    return any(
+        "issues(first: 100" in (sent.body or "") for sent in transport.requests
+    )
 
 
 def test_a_move_reads_the_issue_and_its_children_not_the_listing(

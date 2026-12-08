@@ -418,9 +418,14 @@ def held_on_board(
     if len(reply.nodes) != len(issues):
         return ReadFailure.INVALID_RESPONSE
     return FrozenList(
-        held(flow.board(project), _values(node, items.id))
-        for node in reply.nodes
+        held_in(node, items, flow, project) for node in reply.nodes
     )
+
+
+def held_in(
+    node: OnBoards | None, items: Items, flow: Flow, project: ProjectId
+) -> Held:
+    return held(flow.board(project), _values(node, items.id))
 
 
 def _unsent(error: AccessError) -> SendFailure:

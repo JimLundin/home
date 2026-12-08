@@ -11,7 +11,7 @@ from home.shell.github.tracker import cataloged, connected, connecting
 from tests.github_mapping import FLOW_PATH
 from tests.scripted_server import Exchange, serving
 
-FIRST_PAGE = "/repos/owner/work/issues?state=all&sort=created&direction=asc&per_page=100&page=1"
+EMPTY_LISTING = '{"data": {"repository": {"issues": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}}}}'
 
 BEARER = "bearer-fixture"
 
@@ -110,7 +110,13 @@ def test_a_project_the_home_does_not_know_is_refused() -> None:
 def test_the_catalogue_lists_each_tracked_project_and_skips_the_rest() -> None:
     home = _home(_project("bare"), _project("work", BOARDED))
     with serving([
-        Exchange("GET", FIRST_PAGE, "[]", f"Bearer {BEARER}")
+        Exchange(
+            "POST",
+            "/graphql",
+            EMPTY_LISTING,
+            f"Bearer {BEARER}",
+            "issues(first: 100",
+        )
     ]) as server:
         held, found, _ = cataloged(home, connecting(_host(server.endpoint)))
     work = _named(home, "work").key
@@ -158,7 +164,13 @@ def test_a_missing_token_refuses_every_project_with_its_reason() -> None:
 def test_a_catalogue_aimed_at_one_project_leaves_the_others_unread() -> None:
     home = _home(_project("work", BOARDED), _project("other", BOARDED))
     with serving([
-        Exchange("GET", FIRST_PAGE, "[]", f"Bearer {BEARER}")
+        Exchange(
+            "POST",
+            "/graphql",
+            EMPTY_LISTING,
+            f"Bearer {BEARER}",
+            "issues(first: 100",
+        )
     ]) as server:
         held, found, built = cataloged(
             home, connecting(_host(server.endpoint)), _named(home, "work").key

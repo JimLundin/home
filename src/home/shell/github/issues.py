@@ -4,9 +4,9 @@ from typing import Literal
 lazy from collections.abc import Mapping
 
 from ordered import FrozenList, FrozenOrderedDict
-from pydantic import AwareDatetime, BaseModel, JsonValue, TypeAdapter
+from pydantic import AwareDatetime, BaseModel, Field, JsonValue, TypeAdapter
 
-from home.core.github.access import AccessError, read_failure
+from home.core.github.access import AccessError, Repository, read_failure
 from home.core.github.mapping.root import noted, observe
 from home.core.github.native import Native, Record
 from home.core.github.number import issue_number
@@ -17,7 +17,6 @@ from home.core.github.routes import (
     blockers_route,
     children_route,
     issue_native,
-    issues_route,
 )
 from home.core.issue.native import NativeIssue
 from home.core.issue.observation import (
@@ -29,17 +28,26 @@ from home.core.issue.observation import (
 from home.core.issue.tracking import ReadFailure
 from home.core.issue_ids import IssueId
 from home.shell.github import comments
-from home.shell.github.board import Items, held_on_board
+from home.shell.github.board import (
+    ItemNode,
+    Items,
+    Nodes,
+    OnBoards,
+    held_in,
+    held_on_board,
+)
 from home.shell.github.client import (
     AUTHORITY,
     FIRST_SUCCESS,
     LAST_SUCCESS,
     NO_PARAMETERS,
     Client,
+    Envelope,
     Response,
     classify,
     decoded,
     fetch,
+    graphql,
     has_next,
     pages,
 )
@@ -92,6 +100,106 @@ class Returned(BaseModel, frozen=True):
     issue_dependencies_summary: Dependencies | None = None
 
 
+LISTING_QUERY = "query($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { issues(first: 100, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) { pageInfo { hasNextPage endCursor } nodes { databaseId id number state stateReason title body createdAt issueType { name } milestone { title } labels(first: 20) { totalCount nodes { name } } assignees(first: 10) { totalCount nodes { login } } parent { number repository { nameWithOwner } } blockedBy(first: 50) { totalCount nodes { number repository { nameWithOwner } } } projectItems(first: 10) { nodes { project { id } fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } } } } } } } } }"
+
+
+class Named(BaseModel, frozen=True):
+    name: str = Field(alias="nameWithOwner")
+
+
+class Linked(BaseModel, frozen=True):
+    number: int
+    repository: Named
+
+    def url(self, endpoint: str) -> str:
+        return f"{endpoint}/repos/{self.repository.name}/issues/{self.number}"
+
+
+class Counted[T](BaseModel, frozen=True):
+    total: int = Field(alias="totalCount")
+    nodes: Sequence[T]
+
+    def whole(self) -> bool:
+        return self.total == len(self.nodes)
+
+
+def _lowered(text: str | None) -> str | None:
+    return text.lower() if text is not None else None
+
+
+def _url_of(linked: Linked | None, endpoint: str) -> str | None:
+    return linked.url(endpoint) if linked is not None else None
+
+
+class IssueNode(BaseModel, frozen=True):
+    database_id: int = Field(alias="databaseId")
+    id: str
+    number: int
+    state: Literal["OPEN", "CLOSED"]
+    state_reason: str | None = Field(default=None, alias="stateReason")
+    title: str
+    body: str | None = None
+    created_at: AwareDatetime = Field(alias="createdAt")
+    issue_type: Label | None = Field(default=None, alias="issueType")
+    milestone: Milestoned | None = None
+    labels: Counted[Label]
+    assignees: Counted[comments.Author]
+    parent: Linked | None = None
+    blocked_by: Counted[Linked] = Field(alias="blockedBy")
+    items: Nodes[ItemNode] | None = Field(default=None, alias="projectItems")
+
+    def whole(self) -> bool:
+        return all(
+            part.whole()
+            for part in (self.labels, self.assignees, self.blocked_by)
+        )
+
+    def returned(self, endpoint: str, repository: Repository) -> Returned:
+        return Returned(
+            id=self.database_id,
+            node_id=self.id,
+            url=f"{endpoint}/repos/{repository}/issues/{self.number}",
+            number=self.number,
+            state="open" if self.state == "OPEN" else "closed",
+            title=self.title,
+            created_at=self.created_at,
+            state_reason=_lowered(self.state_reason),
+            body=self.body,
+            labels=self.labels.nodes,
+            milestone=self.milestone,
+            assignees=self.assignees.nodes,
+            type=self.issue_type,
+            parent_issue_url=_url_of(self.parent, endpoint),
+            issue_dependencies_summary=Dependencies(
+                total_blocked_by=self.blocked_by.total
+            ),
+        )
+
+    def on_boards(self) -> OnBoards:
+        return OnBoards.model_validate({"projectItems": self.items})
+
+
+class PageInfo(BaseModel, frozen=True):
+    more: bool = Field(alias="hasNextPage")
+    end: str | None = Field(default=None, alias="endCursor")
+
+
+class IssuePage(BaseModel, frozen=True):
+    info: PageInfo = Field(alias="pageInfo")
+    nodes: Sequence[IssueNode]
+
+
+class RepositoryIssues(BaseModel, frozen=True):
+    issues: IssuePage
+
+
+class ListedIssues(BaseModel, frozen=True):
+    repository: RepositoryIssues | None = None
+
+
+LISTED = Envelope[ListedIssues]
+
+
 class Blocker(BaseModel, frozen=True):
     url: str
 
@@ -101,13 +209,6 @@ ISSUES = TypeAdapter(Sequence[Returned])
 ISSUE = TypeAdapter(Returned)
 
 BLOCKERS = TypeAdapter(Sequence[Blocker])
-
-PAGE_QUERY: FrozenOrderedDict[str, str] = FrozenOrderedDict([
-    ("state", "all"),
-    ("sort", "created"),
-    ("direction", "asc"),
-    ("per_page", "100"),
-])
 
 ONE_HUNDRED: FrozenOrderedDict[str, str] = FrozenOrderedDict([
     ("per_page", "100")
@@ -128,21 +229,6 @@ class _Found:
 @dataclass(frozen=True, slots=True)
 class _Gone:
     observation: Observation
-
-
-def _page_of(
-    tracker: Tracker, page: int
-) -> tuple[Sequence[Returned], bool] | ReadFailure:
-    client = tracker.issues
-    route = issues_route(client.repository)
-    reply = fetch(client, "GET", route, {**PAGE_QUERY, "page": str(page)})
-    if isinstance(reply, AccessError):
-        return read_failure(reply)
-    items = decoded(reply, ISSUES)
-    if isinstance(items, AccessError):
-        return ReadFailure.INVALID_RESPONSE
-    kept = FrozenList(item for item in items if item.pull_request is None)
-    return kept, has_next(reply)
 
 
 def _blockers(
@@ -282,21 +368,98 @@ def children(
     return _children_at(tracker, address)
 
 
+def _graph_page(tracker: Tracker, after: str | None) -> IssuePage | ReadFailure:
+    client = tracker.issues
+    repository = client.repository
+    reply = graphql(
+        client,
+        LISTING_QUERY,
+        {"owner": repository.owner, "name": repository.name, "after": after},
+        LISTED,
+    )
+    if isinstance(reply, AccessError):
+        return read_failure(reply)
+    if reply.repository is None:
+        return ReadFailure.UNAVAILABLE
+    return reply.repository.issues
+
+
+def _node_blockers(
+    tracker: Tracker, node: IssueNode
+) -> FrozenList[Native] | ReadFailure:
+    return comments.collected(
+        issue_native(
+            tracker.issues.repository,
+            tracker.endpoint,
+            linked.url(tracker.endpoint),
+        )
+        for linked in node.blocked_by.nodes
+    )
+
+
+def _node_record(tracker: Tracker, node: IssueNode) -> Record | ReadFailure:
+    blockers = _node_blockers(tracker, node)
+    if isinstance(blockers, ReadFailure):
+        return blockers
+    returned = node.returned(tracker.endpoint, tracker.issues.repository)
+    board = held_in(
+        node.on_boards(),
+        tracker.items(),
+        tracker.reading.flow,
+        tracker.reading.project,
+    )
+    return _record(tracker, returned, blockers, board.values)
+
+
+def _overflowed(
+    tracker: Tracker, node: IssueNode
+) -> FrozenList[Observation] | ReadFailure:
+    fetched = fetch_issue(tracker, node.number)
+    match fetched:
+        case Returned():
+            return _page_observations(tracker, [fetched])
+        case Missing():
+            return FrozenList()
+        case _:
+            return fetched
+
+
+def _node_observations(
+    tracker: Tracker, node: IssueNode
+) -> FrozenList[Observation] | ReadFailure:
+    if not node.whole():
+        return _overflowed(tracker, node)
+    record = _node_record(tracker, node)
+    if isinstance(record, ReadFailure):
+        return record
+    return FrozenList((observe(tracker.reading, record),))
+
+
+def _graph_observations(
+    tracker: Tracker, page: IssuePage
+) -> FrozenList[Observation] | ReadFailure:
+    each = comments.collected(
+        _node_observations(tracker, node) for node in page.nodes
+    )
+    if isinstance(each, ReadFailure):
+        return each
+    return FrozenList(observed for part in each for observed in part)
+
+
 def listing(tracker: Tracker) -> FrozenList[Observation] | ReadFailure:
     found: FrozenList[Observation] = FrozenList()
-    page = 1
+    after: str | None = None
     while True:
-        fetched = _page_of(tracker, page)
-        if isinstance(fetched, ReadFailure):
-            return fetched
-        items, more = fetched
-        observed = _page_observations(tracker, items)
+        page = _graph_page(tracker, after)
+        if isinstance(page, ReadFailure):
+            return page
+        observed = _graph_observations(tracker, page)
         if isinstance(observed, ReadFailure):
             return observed
         found = FrozenList((*found, *observed))
-        if not more:
+        if not page.info.more:
             return found
-        page += 1
+        after = page.info.end
 
 
 def fetch_issue(
