@@ -30,6 +30,15 @@ home project access my-project
 
 Run `home init` in the folder that becomes the home. It writes `home.toml` with a [starter flow](src/home/starter.toml) and a project for each repository below the folder, and gives each GitHub repository its tracker, and its board when a GitHub token is set. `home repos scan` does the same for repositories added later. `home issue list` shows the issues of every project as a table, `home issue show` reads one, `home issue assign` assigns it, and `home issue start` creates its GitHub branch, assigns you and moves it to the flow's active status. `home lane base` prints the branch a new lane starts from: the tip of the project's merge queue, or the default branch when the queue is empty. Running `home` without arguments prints the command list from a home checkout.
 
+## Stats
+
+```sh
+home stats collect
+home stats query "select repo, event, count(*) from runs group by 1, 2"
+```
+
+`collect` reads Claude Code transcripts and, run from inside a home, each GitHub project's runs, jobs, pull requests, queue events and issue changes into `~/.local/share/home/stats.duckdb`. Each run reads on from where the last one stopped. `query` prints the result of any SQL query against that store.
+
 ## GitHub token
 
 Home reads one token from `GH_TOKEN`, else `GITHUB_TOKEN`, the variables the `gh` CLI also reads. Without it, commands that reach GitHub refuse with `no GitHub token`; `home project access my-project` reports what the token can reach.

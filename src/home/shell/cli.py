@@ -9,7 +9,7 @@ lazy from collections.abc import Mapping
 from ordered import FrozenList, FrozenOrderedDict
 
 from home.core import configuration, repos, scan
-from home.core.clock import UnixMillis
+from home.core.clock import UnixMillis, instant
 from home.core.flow.change import Context
 from home.core.flow.command import VERIFY_UNPORTED, Local, homeless
 from home.core.flow.snapshot import Inputs, snapshot_of
@@ -20,8 +20,9 @@ from home.core.refusal import Refused
 from home.shell import checkouts, commands, files, skills
 from home.shell.commands import Environment
 from home.shell.github import setup
-from home.shell.github.client import Host
+from home.shell.github.client import Host, host_of
 from home.shell.github.tracker import connecting
+from home.shell.stats import run as stats
 lazy from home.core.flow.snapshot import Snapshot
 lazy from home.core.github.board import View
 lazy from home.core.project import Listing
@@ -30,8 +31,6 @@ lazy from home.core.vcs import Probe
 REFUSED = 2
 
 NANOS_PER_MILLI = 1_000_000
-
-NO_TOKEN = Refused("no GitHub token: set GH_TOKEN or GITHUB_TOKEN")
 
 
 def _status(root: Path, listing: Listing) -> int:
@@ -192,6 +191,16 @@ def main(
     match arguments:
         case ["init"]:
             return _init(start.resolve(), environment)
+        case ["stats", *rest]:
+            return _said(
+                *stats.answered(
+                    rest,
+                    environment.user,
+                    files.root_from(start.resolve()),
+                    environment.host,
+                    instant(environment.context.now),
+                )
+            )
         case _:
             pass
     root = files.root_from(start.resolve())
@@ -214,13 +223,8 @@ def _context(variables: Mapping[str, str]) -> Context:
     )
 
 
-def _host(variables: Mapping[str, str]) -> Host | Refused:
-    token = variables.get("GH_TOKEN") or variables.get("GITHUB_TOKEN")
-    return Host(token) if token else NO_TOKEN
-
-
 def _environment(variables: Mapping[str, str]) -> Environment:
-    host = _host(variables)
+    host = host_of(variables)
     return Environment(
         variables.get("HOME", variables.get("USERPROFILE")),
         host,

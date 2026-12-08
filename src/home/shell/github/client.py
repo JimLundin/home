@@ -21,6 +21,7 @@ from home.core.github.access import (
 from home.core.github.number import ADAPTER
 from home.core.github.paging import last_page
 from home.core.issue.tracking import ReadFailure
+from home.core.refusal import Refused
 from home.shell import parallel
 lazy from home.core.backend.root import Selection
 lazy from home.core.issue.comment import SendFailure
@@ -163,6 +164,14 @@ def token_transport(endpoint: str, token: str) -> GithubTransport:
 class Host:
     token: str
     endpoint: str = AUTHORITY
+
+
+NO_TOKEN = Refused("no GitHub token: set GH_TOKEN or GITHUB_TOKEN")
+
+
+def host_of(variables: Mapping[str, str]) -> Host | Refused:
+    token = variables.get("GH_TOKEN") or variables.get("GITHUB_TOKEN")
+    return Host(token) if token else NO_TOKEN
 
 
 def connect_board(host: Host, repository: Repository) -> Client | AccessError:

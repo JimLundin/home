@@ -18,4 +18,6 @@
 
 **Canvas.** A structured explanation attached to an issue. The GitHub tracker stores an issue's canvases as comments.
 
+**Stats store.** The DuckDB file of workflow metrics on this machine that `home stats collect` adds to. Each collector keeps a cursor there, the point its last run read to.
+
 **Snapshot.** The state Home reads each run: `home.toml` and the listing of each project's tracker.

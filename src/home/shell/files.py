@@ -81,6 +81,15 @@ def text(path: Path) -> str | Refused:
         return Refused("stream did not contain valid UTF-8")
 
 
+def tail(path: Path, start: int) -> bytes | Refused:
+    try:
+        with path.open("rb") as stream:
+            _ = stream.seek(start)
+            return stream.read()
+    except OSError as error:
+        return Refused(os_failure(error))
+
+
 def write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     _ = path.write_text(content, encoding="utf-8")

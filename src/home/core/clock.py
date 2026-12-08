@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 MILLIS_PER_SEC = 1000
 
@@ -24,3 +24,7 @@ def secs(moment: UnixMillis) -> UnixSecs:
 
 def subsec_millis(moment: UnixMillis) -> int:
     return moment.value % MILLIS_PER_SEC
+
+
+def instant(moment: UnixMillis) -> datetime:
+    return datetime.fromtimestamp(moment.value / MILLIS_PER_SEC, UTC)
