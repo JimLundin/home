@@ -46,13 +46,13 @@ def warning(subject: str, message: str) -> Finding:
     return Finding(Severity.WARN, subject, message)
 
 
-def kind(flow: Flow, native: NativeIssue) -> str:
-    named = (
-        board.kind_of(flow, native.issue_type)
-        if native.issue_type is not None
-        else None
-    )
+def kind_named(flow: Flow, issue_type: str | None) -> str:
+    named = board.kind_of(flow, issue_type) if issue_type is not None else None
     return named if named is not None else flow.default_kind
+
+
+def kind(flow: Flow, native: NativeIssue) -> str:
+    return kind_named(flow, native.issue_type)
 
 
 def stage(native: NativeIssue) -> str | None:

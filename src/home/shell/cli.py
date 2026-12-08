@@ -20,7 +20,7 @@ from home.core.refusal import Refused
 from home.shell import checkouts, commands, files, skills
 from home.shell.commands import Environment
 from home.shell.github import setup
-from home.shell.github.client import Host
+from home.shell.github.client import Host, host_of
 from home.shell.github.tracker import connecting
 from home.shell.stats import run as stats
 lazy from home.core.flow.snapshot import Snapshot
@@ -31,8 +31,6 @@ lazy from home.core.vcs import Probe
 REFUSED = 2
 
 NANOS_PER_MILLI = 1_000_000
-
-NO_TOKEN = Refused("no GitHub token: set GH_TOKEN or GITHUB_TOKEN")
 
 
 def _status(root: Path, listing: Listing) -> int:
@@ -194,7 +192,14 @@ def main(
         case ["init"]:
             return _init(start.resolve(), environment)
         case ["stats", *rest]:
-            return _said(*stats.answered(rest, environment.user))
+            return _said(
+                *stats.answered(
+                    rest,
+                    environment.user,
+                    files.root_from(start.resolve()),
+                    environment.host,
+                )
+            )
         case _:
             pass
     root = files.root_from(start.resolve())
@@ -217,13 +222,8 @@ def _context(variables: Mapping[str, str]) -> Context:
     )
 
 
-def _host(variables: Mapping[str, str]) -> Host | Refused:
-    token = variables.get("GH_TOKEN") or variables.get("GITHUB_TOKEN")
-    return Host(token) if token else NO_TOKEN
-
-
 def _environment(variables: Mapping[str, str]) -> Environment:
-    host = _host(variables)
+    host = host_of(variables)
     return Environment(
         variables.get("HOME", variables.get("USERPROFILE")),
         host,
