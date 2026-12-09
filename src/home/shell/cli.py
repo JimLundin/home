@@ -185,7 +185,7 @@ def _local(
             return _said(VERIFY_UNPORTED, REFUSED)
 
 
-def main(
+def dispatch(
     arguments: FrozenList[str], start: Path, environment: Environment
 ) -> int:
     match arguments:
@@ -233,7 +233,7 @@ def _environment(variables: Mapping[str, str]) -> Environment:
     )
 
 
-def run() -> None:
-    sys.exit(
-        main(FrozenList(sys.argv[1:]), Path.cwd(), _environment(os.environ))
+def main() -> int:
+    return dispatch(
+        FrozenList(sys.argv[1:]), Path.cwd(), _environment(os.environ)
     )

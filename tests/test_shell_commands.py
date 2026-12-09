@@ -253,7 +253,7 @@ def _run(
         return built
 
     environment = Environment(None, host, Context(NOW, SIGNER), connect)
-    code = cli.main(FrozenList(words), root, environment)
+    code = cli.dispatch(FrozenList(words), root, environment)
     return Ran(capsys.readouterr().out, code, transport)
 
 
@@ -677,7 +677,7 @@ def _refused_run(
 
     _, transport = tracker({})
     environment = Environment(None, NO_TOKEN, Context(NOW, SIGNER), connect)
-    code = cli.main(FrozenList(words), root, environment)
+    code = cli.dispatch(FrozenList(words), root, environment)
     return Ran(capsys.readouterr().out, code, transport)
 
 
@@ -1137,7 +1137,7 @@ def test_a_command_on_one_issue_connects_only_its_project(
         return built if project.name == "work" else UNFOUND
 
     environment = Environment(None, NO_TOKEN, Context(NOW, SIGNER), connect)
-    code = cli.main(
+    code = cli.dispatch(
         FrozenList(("issue", "comment", "work", "146", "hello")),
         _home(tmp_path, TABLE, STANDARDS_TABLE),
         environment,
@@ -1181,7 +1181,7 @@ def test_a_link_into_another_project_reads_only_that_issue(
         return built if project.name == "work" else standards
 
     environment = Environment(None, NO_TOKEN, Context(NOW, SIGNER), connect)
-    code = cli.main(
+    code = cli.dispatch(
         FrozenList(("issue", "comment", "work", "146", "hello")),
         _home(tmp_path, TABLE, STANDARDS_TABLE),
         environment,

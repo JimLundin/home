@@ -47,7 +47,7 @@ def _home(tmp_path: Path) -> Path:
 
 
 def _stats(home: Path, *arguments: str) -> int:
-    return cli.main(
+    return cli.dispatch(
         FrozenList(("stats", *arguments)), home, environment(str(home))
     )
 
@@ -142,6 +142,7 @@ def test_a_failing_query_or_unknown_command_is_refused(
         'usage: home stats collect | home stats query "<sql>"\n'
     )
     assert (
-        cli.main(FrozenList(("stats", "collect")), tmp_path, environment()) == 2
+        cli.dispatch(FrozenList(("stats", "collect")), tmp_path, environment())
+        == 2
     )
     assert capsys.readouterr().out == "home: no home folder: set HOME\n"
