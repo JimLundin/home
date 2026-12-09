@@ -241,7 +241,13 @@ def _text(plan: _Plan, text: str) -> _Plan | Refused:
     held = _body(plan)
     if isinstance(held, Refused):
         return held
-    return replace(plan, human=body_given(text))
+    match footer(text, FOOTER):
+        case None:
+            return replace(plan, human=body_given(text))
+        case Refused(reason):
+            return Refused(f"refused the body text: {reason}")
+        case (human, _):
+            return replace(plan, human=body_given(human))
 
 
 def _apply(plan: _Plan, mutation: Mutation) -> _Plan | Refused:

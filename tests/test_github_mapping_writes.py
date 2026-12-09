@@ -113,6 +113,23 @@ def test_a_body_edit_replaces_the_human_text_and_keeps_the_project_data_footer()
     ])
 
 
+def test_a_body_edit_carrying_a_copied_footer_keeps_only_the_current_footer() -> (
+    None
+):
+    native = replace(record().native, body=f"Old words\n\n{FOOTER}")
+    stale = '```project-data\nschema = 1\n\n[fields]\nbranch = "stale"\n```\n'
+    assert planned(native, MutationBody(f"New words\n\n{stale}")) == (
+        FrozenList([Body(native.body, f"New words\n\n{FOOTER}")])
+    )
+
+
+def test_a_body_edit_carrying_two_footers_is_refused_before_any_write() -> None:
+    native = replace(record().native, body=f"Old words\n\n{FOOTER}")
+    assert refused(
+        native, MutationBody(f"New words\n\n{FOOTER}\n{FOOTER}")
+    ) == ("refused the body text: duplicate project-data footer")
+
+
 def test_setting_a_metadata_field_changes_only_its_footer_entry() -> None:
     native = replace(
         record().native,
