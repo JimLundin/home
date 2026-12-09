@@ -138,8 +138,9 @@ def test_a_failing_query_or_unknown_command_is_refused(
     assert _stats(tmp_path, "query", "select nothing from nowhere") == 1
     assert capsys.readouterr().out.startswith("home: Catalog Error")
     assert _stats(tmp_path, "collected") == 2
-    assert capsys.readouterr().out == (
-        'usage: home stats collect | home stats query "<sql>"\n'
+    assert capsys.readouterr().err == (
+        'home: no command "stats collected"; did you mean "stats collect"?'
+        ' Run "home stats --help".\n'
     )
     assert (
         cli.dispatch(FrozenList(("stats", "collect")), tmp_path, environment())

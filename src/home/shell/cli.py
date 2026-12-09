@@ -11,7 +11,14 @@ from ordered import FrozenList, FrozenOrderedDict
 from home.core import configuration, repos, scan
 from home.core.clock import UnixMillis, instant
 from home.core.flow.change import Context
-from home.core.flow.command import VERIFY_UNPORTED, Local, helped, homeless
+from home.core.flow.command import (
+    VERIFY_UNPORTED,
+    Local,
+    helped,
+    homeless,
+    unknown,
+)
+from home.core.flow.run import refusal
 from home.core.flow.snapshot import Inputs, snapshot_of
 from home.core.github.mapping.root import selected
 from home.core.ids import DRAWS
@@ -185,12 +192,23 @@ def _local(
             return _said(VERIFY_UNPORTED, REFUSED)
 
 
-def dispatch(
-    arguments: FrozenList[str], start: Path, environment: Environment
-) -> int:
+def _not_run(arguments: FrozenList[str]) -> int | None:
     help_text = helped(arguments)
     if help_text is not None:
         return _said(help_text, 0)
+    missing = unknown(arguments)
+    if missing is not None:
+        _ = sys.stderr.write(refusal(missing))
+        return REFUSED
+    return None
+
+
+def dispatch(
+    arguments: FrozenList[str], start: Path, environment: Environment
+) -> int:
+    answered = _not_run(arguments)
+    if answered is not None:
+        return answered
     match arguments:
         case ["init"]:
             return _init(start.resolve(), environment)

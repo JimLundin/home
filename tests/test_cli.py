@@ -324,3 +324,16 @@ def test_help_after_a_command_prints_only_its_entry_and_succeeds(
         for line in said.splitlines()
         if line.startswith("  home ")
     )
+
+
+def test_an_unknown_command_says_one_line_on_stderr_naming_the_nearest(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = FrozenList(("issue", "note", "standards", "477", "text"))
+    assert cli.dispatch(asked, tmp_path, environment()) == cli.REFUSED
+    said = capsys.readouterr()
+    assert not said.out
+    assert said.err == (
+        'home: no command "issue note"; did you mean "issue comment"?'
+        ' Run "home issue --help".\n'
+    )

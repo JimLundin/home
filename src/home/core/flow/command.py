@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from difflib import get_close_matches
 from enum import Enum, auto
 from itertools import starmap, takewhile
 lazy from collections.abc import Mapping, Sequence
@@ -98,7 +99,7 @@ USAGE = """usage: home <command>, from anywhere in the home
   home issue assign <project> <id> [@me|<user>...]
       Assigns the issue to you, or to the users named.
   home issue comment <project> <id> <text>...
-      Posts a plain comment on the issue.
+      Posts a note on the issue as a plain comment.
   home issue body <project> <id> <text>...
   home issue body <project> <id> --file <path>
       Replaces the body with the text or the file's; give a body of
@@ -220,6 +221,68 @@ def helped(arguments: Sequence[str]) -> str | None:
     if not known:
         return None
     return "".join(entry.text for entry in _under(words[:known]))
+
+
+def _following(group: Sequence[str]) -> FrozenList[str]:
+    depth = len(group)
+    return FrozenList(
+        dict.fromkeys(
+            entry.words[depth]
+            for entry in _under(group)
+            if len(entry.words) > depth
+        )
+    )
+
+
+def _describes(group: Sequence[str], next_word: str, word: str) -> bool:
+    return any(
+        word in COMMAND_WORD.findall(entry.text.lower())
+        for entry in _under((*group, next_word))
+    )
+
+
+def _nearest(group: Sequence[str], word: str) -> str | None:
+    following = _following(group)
+    close = get_close_matches(word, following, n=1)
+    if close:
+        return close[0]
+    return next(
+        (each for each in following if _describes(group, each, word)), None
+    )
+
+
+def _no_command(arguments: Sequence[str], known: int) -> str:
+    group = arguments[:known]
+    attempt = arguments[: known + 1]
+    near = _nearest(group, attempt[-1]) if len(attempt) > known else None
+    named = f'no command "{" ".join(attempt)}"'
+    guessed = (
+        f'; did you mean "{" ".join((*group, near))}"?'
+        if near is not None
+        else "."
+    )
+    return f'{named}{guessed} Run "{" ".join(("home", *group, "--help"))}".'
+
+
+def unknown(arguments: Sequence[str]) -> str | None:
+    if not arguments:
+        return None
+    known = _known(arguments)
+    group = arguments[:known]
+    under = _under(group)
+    whole = any(len(entry.words) == known for entry in under)
+    deeper = any(len(entry.words) > known for entry in under)
+    rest = arguments[known:]
+    if whole and (not rest or rest[0].startswith("-") or not deeper):
+        return None
+    return _no_command(arguments, known)
+
+
+def misuse(arguments: Sequence[str]) -> str:
+    named = " ".join(arguments[: _known(arguments)])
+    return unknown(arguments) or (
+        f'wrong arguments to "{named}"; run "home {named} --help"'
+    )
 
 
 HOMELESS_EXIT = 2
@@ -730,6 +793,13 @@ def _canvas_command(home: Snapshot, words: Sequence[str]) -> Command:
 
 
 def command(arguments: FrozenList[str], home: Snapshot) -> Command:
+    parsed = _command(arguments, home)
+    if isinstance(parsed, CommandUsage) and arguments:
+        return CommandWrong(misuse(arguments))
+    return parsed
+
+
+def _command(arguments: FrozenList[str], home: Snapshot) -> Command:
     refused = _slashed_naming(home, arguments)
     if refused is not None:
         return refused

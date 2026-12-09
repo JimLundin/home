@@ -552,12 +552,12 @@ def test_canvas_schema_prints_the_schema_without_any_request(
     assert ran.transport.requests == []
 
 
-def test_a_command_the_home_does_not_know_prints_its_usage(
+def test_a_command_the_home_does_not_know_prints_nothing_on_stdout(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     ran = _run(_home(tmp_path, TABLE), ("nonsense",), {}, capsys)
-    assert ran.code == 1
-    assert ran.said == USAGE
+    assert ran.code == 2
+    assert not ran.said
     assert ran.transport.requests == []
 
 
@@ -932,12 +932,14 @@ def test_a_file_keeps_its_carriage_returns(tmp_path: Path) -> None:
         ("issue", "list", "work", "extra"),
     ],
 )
-def test_issue_list_of_the_wrong_shape_prints_its_usage(
+def test_issue_list_of_the_wrong_shape_points_at_its_help(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], words: Sequence[str]
 ) -> None:
     ran = _run(_home(tmp_path, TABLE), words, {}, capsys)
     assert ran.code == 1
-    assert ran.said == USAGE
+    assert ran.said == (
+        'home: wrong arguments to "issue list"; run "home issue list --help"\n'
+    )
     assert ran.transport.requests == []
 
 
