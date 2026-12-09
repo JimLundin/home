@@ -104,15 +104,16 @@ def test_native_close_and_reopen_use_the_status_roles() -> None:
         (False, None, "done"),
         (False, "completed", "done"),
         (False, "not_planned", "dropped"),
+        (False, "duplicate", "dropped"),
         (True, "reopened", "open"),
     ):
         changed = with_native(record(), open=is_open, reason=reason)
         assert editable(read(changed, options)).status == expected
-    unknown = with_native(record(), open=False, reason="duplicate")
+    unknown = with_native(record(), open=False, reason="off-topic")
     observed = read(unknown, options)
     assert isinstance(observed.state, Invalid)
     assert errors(observed)[:1] == [
-        'unsupported native state reason "duplicate" without a board Status'
+        'unsupported native state reason "off-topic" without a board Status'
     ]
     open_but_completed = with_native(record(), open=True, reason="completed")
     assert isinstance(read(open_but_completed, options).state, Invalid)
@@ -137,12 +138,20 @@ def test_explicit_status_requires_matching_open_state_but_native_reason_is_advis
     )
     observed = read(closed)
     assert editable(observed).status == "dropped"
+    assert observed.findings == FrozenList()
+    reopened = with_native(
+        changed,
+        open=True,
+        reason="completed",
+        held=FrozenOrderedDict({"Status": "open"}),
+    )
     assert [
-        (finding.severity, finding.message) for finding in observed.findings
+        (finding.severity, finding.message)
+        for finding in read(reopened).findings
     ] == [
         (
             Severity.WARN,
-            'native state reason "duplicate" differs from board Status "dropped"',
+            'native state reason "completed" differs from board Status "open"',
         )
     ]
 

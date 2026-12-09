@@ -138,19 +138,13 @@ def canvas_key(name: str) -> CanvasKey:
     return CanvasKey(PROJECT, IssueId(SPEC), CanvasName(name))
 
 
-def test_a_broken_rule_reports_at_its_severity_with_its_explanation() -> None:
+def test_a_closed_issue_is_not_checked() -> None:
     report = check(home())
     assert report.findings == FrozenList((
-        Finding(
-            Severity.WARN,
-            subject(SPEC),
-            'A spec is done only after a design review: { status_role = "terminal" } fails on 23 (via children 23)',
-        ),
         Finding(Severity.WARN, subject(REVIEW), 'lacks the section "Verdict"'),
     ))
-    assert not report.failed()
-    assert check(home(strict())).failed()
-    assert not check(home(strict(), "done")).failed()
+    assert not check(home(strict())).failed()
+    assert check(home(status="done")).findings == FrozenList()
 
 
 def test_structural_problems_fail_the_check() -> None:
@@ -182,7 +176,7 @@ def test_a_flow_that_does_not_load_is_the_only_finding() -> None:
 
 
 def test_the_text_lists_each_finding_and_the_counts() -> None:
-    assert check(home(status="done")).text() == (
+    assert check(home()).text() == (
         'warn   conductor 23  lacks the section "Verdict"\n0 errors, 1 warnings\n'
     )
 
