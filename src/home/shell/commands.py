@@ -176,6 +176,10 @@ def _found(
 
 
 def _stdin() -> str | Refused:
+    if sys.stdin.isatty():
+        return Refused(
+            "stdin is a terminal: give the text, --file <path>, or pipe it in"
+        )
     try:
         return sys.stdin.buffer.read().decode("utf-8")
     except OSError as error:

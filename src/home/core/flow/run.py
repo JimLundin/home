@@ -64,7 +64,7 @@ from home.core.issue.observation import Observation, Unavailable
 from home.core.milestone.root import named as named_milestone
 from home.core.milestone.root import own
 from home.core.refusal import Refused
-lazy from home.core.flow.given import Wanted
+lazy from home.core.flow.given import Source, Wanted
 lazy from home.core.issue_ids import IssueId, IssueKey
 
 if TYPE_CHECKING:
@@ -115,12 +115,13 @@ def _refused(output: str) -> Outcome:
     return Outcome(output=output, failed=True)
 
 
-def _text(given: Given | None, source: str) -> str | Refused:
+def _text(given: Given | None, source: Source) -> str | Refused:
     match given:
         case GivenText(text):
             return text
         case _:
-            return Refused(f"{source} wasn't read")
+            place = source.path if isinstance(source, SourceFile) else "stdin"
+            return Refused(f"{place} wasn't read")
 
 
 def _url_shown(home: Snapshot, seen: Observation) -> Outcome:
@@ -239,7 +240,7 @@ def _body_from(
     found: Observation | None,
     context: Context,
 ) -> Outcome:
-    text = _text(given, command.path)
+    text = _text(given, command.from_)
     if isinstance(text, Refused):
         return _refused(refusal(text.reason))
     edit = EditChange(
@@ -255,10 +256,7 @@ def _put(
     context: Context,
 ) -> Outcome:
     named = canvas_named(home, command.key)
-    place = (
-        command.from_.path if isinstance(command.from_, SourceFile) else "stdin"
-    )
-    text = _text(given, place)
+    text = _text(given, command.from_)
     if isinstance(text, Refused):
         return _refused(refusal(text.reason))
     match canvas_parse(text):

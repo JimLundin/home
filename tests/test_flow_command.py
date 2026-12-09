@@ -77,7 +77,7 @@ COMMANDS = (
     "home issue assign <project> <id> [@me|<user>...]",
     "home issue comment <project> <id> <text>...",
     "home issue body <project> <id> <text>...",
-    "home issue body <project> <id> --file <path>",
+    "home issue body <project> <id> [--file <path>|-]",
     "home milestone list <project>",
     "home milestone new <project> <title> [due=<YYYY-MM-DD>] [--file <path>]",
     "home milestone show <project> <title>",
@@ -175,8 +175,17 @@ def test_a_project_is_named_by_its_name_or_its_id() -> None:
 def test_a_body_from_a_file_asks_the_shell_for_the_file() -> None:
     from_file = parsed(f"issue body home {TASK} --file why.md")
     assert needs(from_file) == NeedRead(SourceFile("why.md"))
-    assert from_file == CommandBodyFrom(IssueKey(FOLDER, ISSUE), "why.md")
+    assert from_file == CommandBodyFrom(
+        IssueKey(FOLDER, ISSUE), SourceFile("why.md")
+    )
     assert needs(parsed("check")) == NeedCheck()
+
+
+def test_a_body_without_text_or_with_the_file_dash_comes_from_stdin() -> None:
+    from_stdin = CommandBodyFrom(IssueKey(FOLDER, ISSUE), SourceStdin())
+    assert parsed(f"issue body home {TASK} --file -") == from_stdin
+    assert parsed(f"issue body home {TASK}") == from_stdin
+    assert needs(from_stdin) == NeedRead(SourceStdin())
 
 
 def test_a_value_is_read_as_its_field_takes_it() -> None:

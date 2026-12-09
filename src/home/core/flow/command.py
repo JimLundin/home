@@ -101,9 +101,10 @@ USAGE = """usage: home <command>, from anywhere in the home
   home issue comment <project> <id> <text>...
       Posts a note on the issue as a plain comment.
   home issue body <project> <id> <text>...
-  home issue body <project> <id> --file <path>
-      Replaces the body with the text or the file's; give a body of
-      several lines or sections by file.
+  home issue body <project> <id> [--file <path>|-]
+      Replaces the body with the text or the file's; with --file -, or
+      with neither, it reads stdin instead. Give a body of several lines
+      or sections by file or stdin.
   home milestone list <project>
       Lists the project's milestones as JSON, by due date and then by
       title, each with its title, due date, state, description and the
@@ -326,7 +327,7 @@ class CommandEdit:
 @dataclass(frozen=True, slots=True)
 class CommandBodyFrom:
     issue: IssueKey
-    path: str
+    from_: Source
 
 
 @dataclass(frozen=True, slots=True)
@@ -410,9 +411,7 @@ type Asked = AskedFlow | AskedLocal
 
 def needs(command: Command) -> Need | None:
     match command:
-        case CommandBodyFrom(path=path):
-            return NeedRead(SourceFile(path))
-        case CommandCanvasPut(from_=source):
+        case CommandBodyFrom(from_=source) | CommandCanvasPut(from_=source):
             return NeedRead(source)
         case CommandCanvasShow(wanted):
             return NeedCanvases(wanted)
@@ -644,11 +643,13 @@ def _assigning(
     return CommandIssueAssign(key, FrozenList(users or (ME,)))
 
 
-def _body_from(home: Snapshot, naming: tuple[str, str], path: str) -> Command:
+def _body_from(
+    home: Snapshot, naming: tuple[str, str], source: Source
+) -> Command:
     key = _key(home, naming)
     if isinstance(key, Refused):
         return _wrong(key)
-    return CommandBodyFrom(key, path)
+    return CommandBodyFrom(key, source)
 
 
 def _putting(
@@ -768,8 +769,10 @@ def _issue_command(home: Snapshot, words: Sequence[str]) -> Command:
     match words:
         case ["new", name, kind, title, *pairs]:
             return _opening(home, (name, kind, title), pairs)
+        case ["body", name, word] | ["body", name, word, "--file", "-"]:
+            return _body_from(home, (name, word), SourceStdin())
         case ["body", name, word, "--file", path]:
-            return _body_from(home, (name, word), path)
+            return _body_from(home, (name, word), SourceFile(path))
         case ["set", name, word, *pairs] if pairs:
             return _set_command(home, (name, word), pairs)
         case _:

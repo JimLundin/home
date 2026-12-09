@@ -1,7 +1,7 @@
 import io
 import json
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
@@ -417,6 +417,53 @@ def test_issue_body_reads_its_text_from_a_file(
     assert patched.method == "PATCH"
     assert patched.route == ISSUE
     assert patched.body == '{"body":"## What\\nA new body\\n"}'
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        ("issue", "body", "work", "146"),
+        ("issue", "body", "work", "146", "--file", "-"),
+    ],
+)
+def test_issue_body_reads_its_text_from_stdin(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    words: Sequence[str],
+) -> None:
+    monkeypatch.setattr("sys.stdin", _stdin(b"## What\nA new body\n"))
+    ran = _run(
+        _home(tmp_path, TABLE), words, {f"PATCH {ISSUE}": [one({})]}, capsys
+    )
+    assert ran.code == 0
+    assert ran.said == WROTE + LACKS_ACCEPTANCE
+    (patched,) = writes(ran.transport)
+    assert patched.body == '{"body":"## What\\nA new body\\n"}'
+
+
+class _Terminal(io.TextIOWrapper):
+    @override
+    def isatty(self) -> bool:
+        return True
+
+
+def test_issue_body_refuses_to_wait_on_a_terminal(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "sys.stdin", _Terminal(io.BytesIO(b"typed"), encoding="utf-8")
+    )
+    ran = _run(
+        _home(tmp_path, TABLE), ("issue", "body", "work", "146"), {}, capsys
+    )
+    assert ran.code == 1
+    assert ran.said == (
+        "home: stdin is a terminal: give the text, --file <path>, or pipe it in\n"
+    )
+    assert not writes(ran.transport)
 
 
 def test_a_file_that_cannot_be_read_is_named(
