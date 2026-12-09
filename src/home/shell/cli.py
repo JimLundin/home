@@ -37,6 +37,8 @@ lazy from home.core.vcs import Probe
 
 REFUSED = 2
 
+BROKEN_PIPE = 1
+
 NANOS_PER_MILLI = 1_000_000
 
 
@@ -254,7 +256,19 @@ def _environment(variables: Mapping[str, str]) -> Environment:
     )
 
 
+def _silenced() -> None:
+    nowhere = os.open(os.devnull, os.O_WRONLY)
+    _ = os.dup2(nowhere, sys.stdout.fileno())
+    os.close(nowhere)
+
+
 def main() -> int:
-    return dispatch(
-        FrozenList(sys.argv[1:]), Path.cwd(), _environment(os.environ)
-    )
+    try:
+        code = dispatch(
+            FrozenList(sys.argv[1:]), Path.cwd(), _environment(os.environ)
+        )
+        _ = sys.stdout.flush()
+    except BrokenPipeError:
+        _silenced()
+        return BROKEN_PIPE
+    return code

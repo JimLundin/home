@@ -1,3 +1,4 @@
+import os
 lazy from pathlib import Path
 
 from ordered import FrozenList
@@ -337,3 +338,14 @@ def test_an_unknown_command_says_one_line_on_stderr_naming_the_nearest(
         'home: no command "issue note"; did you mean "issue comment"?'
         ' Run "home issue --help".\n'
     )
+
+
+def test_a_reader_that_stops_early_ends_home_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read, written = os.pipe()
+    os.close(read)
+    with os.fdopen(written, "w") as closed:
+        monkeypatch.setattr("sys.stdout", closed)
+        monkeypatch.setattr("sys.argv", ["home", "--help"])
+        assert cli.main() == cli.BROKEN_PIPE
