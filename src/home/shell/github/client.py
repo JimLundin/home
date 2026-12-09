@@ -146,7 +146,7 @@ def _github(endpoint: str) -> Requester:
         None,
         base_url=endpoint,
         user_agent="home",
-        follow_redirects=False,
+        follow_redirects=True,
         timeout=Timeout(READ_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
         http_cache=False,
         auto_retry=False,

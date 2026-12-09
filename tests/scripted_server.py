@@ -19,6 +19,7 @@ class Exchange:
     auth: str
     needle: str = ""
     status: int = 200
+    location: str = ""
 
 
 def _handler(
@@ -60,6 +61,8 @@ def _handler(
             payload = found.reply.encode()
             self.send_response(found.status)
             self.send_header("Content-Type", "application/json")
+            if found.location:
+                self.send_header("Location", found.location)
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             _ = self.wfile.write(payload)
