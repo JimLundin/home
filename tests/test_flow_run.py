@@ -18,7 +18,7 @@ from home.core.flow.change import (
     MutationComment,
     MutationMove,
 )
-from home.core.flow.command import USAGE, command, issue
+from home.core.flow.command import command, issue
 from home.core.flow.given import (
     Checked,
     Fetched,
@@ -107,7 +107,10 @@ def test_the_command_line_says_what_it_did_and_exits_by_how_it_went() -> None:
     _, code = wrote.ended(None)
     assert code == 0
     assert wrote.ended(Refused("disk full")) == ("home: disk full\n", 1)
-    assert ran("issue").ended(None) == (USAGE, 1)
+    assert ran("issue").ended(None) == (
+        'home: no command "issue". Run "home issue --help".\n',
+        1,
+    )
 
 
 def test_a_wrong_command_is_refused_with_its_reason() -> None:

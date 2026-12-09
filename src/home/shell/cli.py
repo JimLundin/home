@@ -11,7 +11,14 @@ from ordered import FrozenList, FrozenOrderedDict
 from home.core import configuration, repos, scan
 from home.core.clock import UnixMillis, instant
 from home.core.flow.change import Context
-from home.core.flow.command import VERIFY_UNPORTED, Local, homeless
+from home.core.flow.command import (
+    VERIFY_UNPORTED,
+    Local,
+    helped,
+    homeless,
+    unknown,
+)
+from home.core.flow.run import refusal
 from home.core.flow.snapshot import Inputs, snapshot_of
 from home.core.github.mapping.root import selected
 from home.core.ids import DRAWS
@@ -29,6 +36,8 @@ lazy from home.core.project import Listing
 lazy from home.core.vcs import Probe
 
 REFUSED = 2
+
+BROKEN_PIPE = 1
 
 NANOS_PER_MILLI = 1_000_000
 
@@ -185,9 +194,23 @@ def _local(
             return _said(VERIFY_UNPORTED, REFUSED)
 
 
+def _not_run(arguments: FrozenList[str]) -> int | None:
+    help_text = helped(arguments)
+    if help_text is not None:
+        return _said(help_text, 0)
+    missing = unknown(arguments)
+    if missing is not None:
+        _ = sys.stderr.write(refusal(missing))
+        return REFUSED
+    return None
+
+
 def dispatch(
     arguments: FrozenList[str], start: Path, environment: Environment
 ) -> int:
+    answered = _not_run(arguments)
+    if answered is not None:
+        return answered
     match arguments:
         case ["init"]:
             return _init(start.resolve(), environment)
@@ -233,7 +256,19 @@ def _environment(variables: Mapping[str, str]) -> Environment:
     )
 
 
+def _silenced() -> None:
+    nowhere = os.open(os.devnull, os.O_WRONLY)
+    _ = os.dup2(nowhere, sys.stdout.fileno())
+    os.close(nowhere)
+
+
 def main() -> int:
-    return dispatch(
-        FrozenList(sys.argv[1:]), Path.cwd(), _environment(os.environ)
-    )
+    try:
+        code = dispatch(
+            FrozenList(sys.argv[1:]), Path.cwd(), _environment(os.environ)
+        )
+        _ = sys.stdout.flush()
+    except BrokenPipeError:
+        _silenced()
+        return BROKEN_PIPE
+    return code

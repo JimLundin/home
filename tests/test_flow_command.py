@@ -25,10 +25,12 @@ from home.core.flow.command import (
     Local,
     asked,
     command,
+    helped,
     homeless,
     issue,
     needs,
     project_of,
+    unknown,
 )
 from home.core.flow.given import (
     NeedCanvases,
@@ -75,7 +77,7 @@ COMMANDS = (
     "home issue assign <project> <id> [@me|<user>...]",
     "home issue comment <project> <id> <text>...",
     "home issue body <project> <id> <text>...",
-    "home issue body <project> <id> --file <path>",
+    "home issue body <project> <id> [--file <path>|-]",
     "home milestone list <project>",
     "home milestone new <project> <title> [due=<YYYY-MM-DD>] [--file <path>]",
     "home milestone show <project> <title>",
@@ -116,6 +118,10 @@ def wrong(line: str) -> str:
     return result.reason
 
 
+def misused(name: str) -> str:
+    return f'wrong arguments to "{name}"; run "home {name} --help"'
+
+
 def test_a_new_issue_names_no_id_of_its_own() -> None:
     assert parsed(f"issue new home task Do-it parent={SPEC}") == CommandEdit(
         EditNew(
@@ -146,8 +152,8 @@ def test_the_words_name_a_command() -> None:
     assert parsed(f"issue body home {TASK} Why it matters.") == changing(
         BodyChange("Why it matters.")
     )
-    assert parsed(f"issue set home {TASK}") == CommandUsage()
-    assert parsed(f"issue move home {TASK} phase build") == CommandUsage()
+    assert wrong(f"issue set home {TASK}") == misused("issue set")
+    assert wrong(f"issue move home {TASK} phase build") == misused("issue move")
 
 
 def test_issue_set_names_a_change_for_each_pair() -> None:
@@ -169,8 +175,17 @@ def test_a_project_is_named_by_its_name_or_its_id() -> None:
 def test_a_body_from_a_file_asks_the_shell_for_the_file() -> None:
     from_file = parsed(f"issue body home {TASK} --file why.md")
     assert needs(from_file) == NeedRead(SourceFile("why.md"))
-    assert from_file == CommandBodyFrom(IssueKey(FOLDER, ISSUE), "why.md")
+    assert from_file == CommandBodyFrom(
+        IssueKey(FOLDER, ISSUE), SourceFile("why.md")
+    )
     assert needs(parsed("check")) == NeedCheck()
+
+
+def test_a_body_without_text_or_with_the_file_dash_comes_from_stdin() -> None:
+    from_stdin = CommandBodyFrom(IssueKey(FOLDER, ISSUE), SourceStdin())
+    assert parsed(f"issue body home {TASK} --file -") == from_stdin
+    assert parsed(f"issue body home {TASK}") == from_stdin
+    assert needs(from_stdin) == NeedRead(SourceStdin())
 
 
 def test_a_value_is_read_as_its_field_takes_it() -> None:
@@ -231,9 +246,9 @@ def test_issues_are_listed_by_project_and_filters() -> None:
         Filters(None, "open", "spec", "task", "Beta", "bug", "jim"), json=False
     )
     assert wrong("issue list elsewhere") == "no project is called elsewhere"
-    assert parsed("issue list home --offline") == CommandUsage()
-    assert parsed("issue list --status") == CommandUsage()
-    assert parsed("issue list home extra") == CommandUsage()
+    assert wrong("issue list home --offline") == misused("issue list")
+    assert wrong("issue list --status") == misused("issue list")
+    assert wrong("issue list home extra") == misused("issue list")
     assert needs(parsed("issue list home")) is None
 
 
@@ -245,14 +260,14 @@ def test_an_issue_is_shown_with_its_flags() -> None:
     assert parsed(f"issue show home {TASK} --web --json") == CommandIssueShow(
         key, json=True, web=True
     )
-    assert parsed(f"issue show home {TASK} --offline") == CommandUsage()
-    assert parsed(f"issue show home {TASK} --status") == CommandUsage()
+    assert wrong(f"issue show home {TASK} --offline") == misused("issue show")
+    assert wrong(f"issue show home {TASK} --status") == misused("issue show")
 
 
 def test_an_issue_is_started_and_assigned_by_project_and_id() -> None:
     key = IssueKey(FOLDER, ISSUE)
     assert parsed(f"issue start home {TASK}") == CommandIssueStart(key)
-    assert parsed(f"issue start home {TASK} now") == CommandUsage()
+    assert wrong(f"issue start home {TASK} now") == misused("issue start")
     assert parsed(f"issue assign home {TASK}") == CommandIssueAssign(
         key, FrozenList(("@me",))
     )
@@ -318,7 +333,7 @@ def test_canvases_are_put_and_shown_by_name() -> None:
         Wanted(FOLDER, ISSUE, name)
     )
     assert parsed("canvas schema") == CommandCanvasSchema()
-    assert parsed("canvas") == CommandUsage()
+    assert wrong("canvas") == 'no command "canvas". Run "home canvas --help".'
     assert wrong(f"canvas put home {TASK} Tree") == (
         "`Tree` isn't a canvas name: name it with lowercase words joined by `-`, such as `design-tree`"
     )
@@ -359,10 +374,14 @@ def test_repos_and_skills_are_done_in_the_home_s_folder_and_the_rest_on_its_issu
     assert local("repos sync") == AskedLocal(Local.SYNC)
     assert local("repos scan") == AskedLocal(Local.SCAN)
     assert local("skills") == AskedLocal(Local.SKILLS)
-    assert local("repos wipe") == AskedFlow(CommandUsage())
-    assert local("repos sync --verify") == AskedFlow(CommandUsage())
+    assert local("repos wipe") == AskedFlow(
+        CommandWrong('no command "repos wipe". Run "home repos --help".')
+    )
+    assert local("repos sync --verify") == AskedFlow(
+        CommandWrong(misused("repos sync"))
+    )
     assert local("check") == AskedFlow(CommandCheck())
-    assert local("") == AskedFlow(CommandUsage())
+    assert asked(FrozenList(), snapshot) == AskedFlow(CommandUsage())
 
 
 def test_the_project_a_command_is_aimed_at() -> None:
@@ -399,3 +418,64 @@ def test_home_alone_says_every_command_with_its_meaning() -> None:
         if line.startswith("  home ") and not following.startswith("  home "):
             assert following.startswith("      ")
             assert following.strip()
+
+
+def test_help_alone_is_the_whole_usage() -> None:
+    assert helped(words("--help")) == USAGE
+    assert helped(words("-h")) == USAGE
+
+
+NEW_ENTRY = (
+    "  home issue new <project> <kind> <title> [<field>=<value>...]\n"
+    "      Opens an issue of the kind in the project, named by its name or id,\n"
+    "      with the kind's sections, printing the id its tracker gives it. Give\n"
+    "      the title as one argument.\n"
+)
+
+
+def test_help_after_a_command_is_that_command_s_entry() -> None:
+    assert helped(words("issue new --help")) == NEW_ENTRY
+    assert helped(words("issue new home task -h")) == NEW_ENTRY
+    assert helped(words("issue comment home 5 it works --help")) == (
+        helped(words("issue comment --help"))
+    )
+
+
+def test_help_after_a_group_is_every_entry_of_the_group() -> None:
+    said = helped(words("issue --help"))
+    assert said is not None
+    synopses = tuple(
+        line.strip() for line in said.splitlines() if line.startswith("  home ")
+    )
+    assert synopses == tuple(
+        line for line in COMMANDS if line.startswith("home issue ")
+    )
+
+
+def test_a_help_flag_inside_the_arguments_is_no_help() -> None:
+    assert helped(words("nonsense --help")) is None
+    assert helped(words("issue comment home 5 see -h here")) is None
+    assert helped(words("issue list")) is None
+
+
+def test_an_unknown_command_names_the_nearest_one() -> None:
+    assert unknown(words("issue note standards 477 text")) == (
+        'no command "issue note"; did you mean "issue comment"? Run "home issue --help".'
+    )
+    assert unknown(words("issue lsit home")) == (
+        'no command "issue lsit"; did you mean "issue list"? Run "home issue --help".'
+    )
+    assert (
+        unknown(words("nonsense"))
+        == 'no command "nonsense". Run "home --help".'
+    )
+    assert unknown(words("issue")) == (
+        'no command "issue". Run "home issue --help".'
+    )
+
+
+def test_a_known_command_is_not_unknown_whatever_its_arguments() -> None:
+    assert unknown(words("issue list home extra")) is None
+    assert unknown(words("repos --verify")) is None
+    assert unknown(words("check")) is None
+    assert unknown(FrozenList()) is None

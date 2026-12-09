@@ -1,3 +1,4 @@
+import os
 lazy from pathlib import Path
 
 from ordered import FrozenList
@@ -7,6 +8,7 @@ from home.core import configuration
 from home.core.clock import UnixMillis
 from home.core.configuration import Configuration
 from home.core.flow.change import Context
+from home.core.flow.command import USAGE
 from home.core.flow.vocabulary import Flow
 from home.core.refusal import Refused
 from home.shell import cli, files
@@ -302,3 +304,48 @@ def test_run_uses_an_empty_home_as_it_is(
     )
     assert not (tmp_path / "profile").exists()
     assert (root / ".claude/skills/tdd/SKILL.md").is_file()
+
+
+def test_help_prints_the_usage_and_succeeds_outside_a_home(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.dispatch(FrozenList(("--help",)), tmp_path, environment()) == 0
+    assert capsys.readouterr().out == USAGE
+
+
+def test_help_after_a_command_prints_only_its_entry_and_succeeds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = FrozenList(("issue", "body", "--help"))
+    assert cli.dispatch(asked, tmp_path, environment()) == 0
+    said = capsys.readouterr().out
+    assert said.startswith("  home issue body <project> <id> <text>...\n")
+    assert all(
+        line.startswith("  home issue body ")
+        for line in said.splitlines()
+        if line.startswith("  home ")
+    )
+
+
+def test_an_unknown_command_says_one_line_on_stderr_naming_the_nearest(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = FrozenList(("issue", "note", "standards", "477", "text"))
+    assert cli.dispatch(asked, tmp_path, environment()) == cli.REFUSED
+    said = capsys.readouterr()
+    assert not said.out
+    assert said.err == (
+        'home: no command "issue note"; did you mean "issue comment"?'
+        ' Run "home issue --help".\n'
+    )
+
+
+def test_a_reader_that_stops_early_ends_home_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read, written = os.pipe()
+    os.close(read)
+    with os.fdopen(written, "w") as closed:
+        monkeypatch.setattr("sys.stdout", closed)
+        monkeypatch.setattr("sys.argv", ["home", "--help"])
+        assert cli.main() == cli.BROKEN_PIPE

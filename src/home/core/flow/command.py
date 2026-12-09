@@ -1,6 +1,8 @@
+import re
 from dataclasses import dataclass
+from difflib import get_close_matches
 from enum import Enum, auto
-from itertools import starmap
+from itertools import starmap, takewhile
 lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -97,11 +99,12 @@ USAGE = """usage: home <command>, from anywhere in the home
   home issue assign <project> <id> [@me|<user>...]
       Assigns the issue to you, or to the users named.
   home issue comment <project> <id> <text>...
-      Posts a plain comment on the issue.
+      Posts a note on the issue as a plain comment.
   home issue body <project> <id> <text>...
-  home issue body <project> <id> --file <path>
-      Replaces the body with the text or the file's; give a body of
-      several lines or sections by file.
+  home issue body <project> <id> [--file <path>|-]
+      Replaces the body with the text or the file's; with --file -, or
+      with neither, it reads stdin instead. Give a body of several lines
+      or sections by file or stdin.
   home milestone list <project>
       Lists the project's milestones as JSON, by due date and then by
       title, each with its title, due date, state, description and the
@@ -154,6 +157,135 @@ broken error rule refuses it, and anything softer is written with a
 warning.
 """
 
+SYNOPSIS = "  home "
+
+DESCRIBED = "      "
+
+COMMAND_WORD = re.compile(r"[a-z]+")
+
+HELP = frozenset(("--help", "-h"))
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    words: FrozenList[str]
+    text: str
+
+
+def _words(synopsis: str) -> FrozenList[str]:
+    return FrozenList(takewhile(COMMAND_WORD.fullmatch, synopsis.split()[1:]))
+
+
+def _entries(usage: str) -> FrozenList[Entry]:
+    entries: list[Entry] = []
+    for line in usage.splitlines(keepends=True):
+        if line.startswith(SYNOPSIS):
+            entries.append(Entry(_words(line), line))
+        elif line.startswith(DESCRIBED) and entries:
+            last = entries.pop()
+            entries.append(Entry(last.words, last.text + line))
+    return FrozenList(entries)
+
+
+ENTRIES = _entries(USAGE)
+
+
+def _under(words: Sequence[str]) -> FrozenList[Entry]:
+    prefix = FrozenList(words)
+    return FrozenList(
+        entry for entry in ENTRIES if entry.words[: len(prefix)] == prefix
+    )
+
+
+def _known(words: Sequence[str]) -> int:
+    return max(
+        length for length in range(len(words) + 1) if _under(words[:length])
+    )
+
+
+def _asks_help(arguments: Sequence[str], at: int) -> bool:
+    return arguments[at] in HELP and (
+        _known(arguments[:at]) == at or at == len(arguments) - 1
+    )
+
+
+def helped(arguments: Sequence[str]) -> str | None:
+    at = next(
+        (at for at in range(len(arguments)) if _asks_help(arguments, at)), None
+    )
+    if at is None:
+        return None
+    words = arguments[:at]
+    known = _known(words)
+    if not words:
+        return USAGE
+    if not known:
+        return None
+    return "".join(entry.text for entry in _under(words[:known]))
+
+
+def _following(group: Sequence[str]) -> FrozenList[str]:
+    depth = len(group)
+    return FrozenList(
+        dict.fromkeys(
+            entry.words[depth]
+            for entry in _under(group)
+            if len(entry.words) > depth
+        )
+    )
+
+
+def _describes(group: Sequence[str], next_word: str, word: str) -> bool:
+    return any(
+        word in COMMAND_WORD.findall(entry.text.lower())
+        for entry in _under((*group, next_word))
+    )
+
+
+def _nearest(group: Sequence[str], word: str) -> str | None:
+    following = _following(group)
+    close = get_close_matches(word, following, n=1)
+    if close:
+        return close[0]
+    return next(
+        (each for each in following if _describes(group, each, word)), None
+    )
+
+
+def _no_command(arguments: Sequence[str], known: int) -> str:
+    group = arguments[:known]
+    attempt = arguments[: known + 1]
+    near = _nearest(group, attempt[-1]) if len(attempt) > known else None
+    named = f'no command "{" ".join(attempt)}"'
+    guessed = (
+        f'; did you mean "{" ".join((*group, near))}"?'
+        if near is not None
+        else "."
+    )
+    return f'{named}{guessed} Run "{" ".join(("home", *group, "--help"))}".'
+
+
+def unknown(arguments: Sequence[str]) -> str | None:
+    if not arguments:
+        return None
+    known = _known(arguments)
+    group = arguments[:known]
+    under = _under(group)
+    whole = any(len(entry.words) == known for entry in under)
+    deeper = any(len(entry.words) > known for entry in under)
+    rest = arguments[known:]
+    if whole and (not rest or rest[0].startswith("-") or not deeper):
+        return None
+    return _no_command(arguments, known)
+
+
+def misuse(arguments: Sequence[str]) -> str:
+    named = " ".join(arguments[: _known(arguments)])
+    return unknown(arguments) or (
+        f'wrong arguments to "{named}"; run "home {named} --help"'
+    )
+
+
 HOMELESS_EXIT = 2
 
 FILTERS = FrozenOrderedDict([
@@ -195,7 +327,7 @@ class CommandEdit:
 @dataclass(frozen=True, slots=True)
 class CommandBodyFrom:
     issue: IssueKey
-    path: str
+    from_: Source
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,9 +411,7 @@ type Asked = AskedFlow | AskedLocal
 
 def needs(command: Command) -> Need | None:
     match command:
-        case CommandBodyFrom(path=path):
-            return NeedRead(SourceFile(path))
-        case CommandCanvasPut(from_=source):
+        case CommandBodyFrom(from_=source) | CommandCanvasPut(from_=source):
             return NeedRead(source)
         case CommandCanvasShow(wanted):
             return NeedCanvases(wanted)
@@ -513,11 +643,13 @@ def _assigning(
     return CommandIssueAssign(key, FrozenList(users or (ME,)))
 
 
-def _body_from(home: Snapshot, naming: tuple[str, str], path: str) -> Command:
+def _body_from(
+    home: Snapshot, naming: tuple[str, str], source: Source
+) -> Command:
     key = _key(home, naming)
     if isinstance(key, Refused):
         return _wrong(key)
-    return CommandBodyFrom(key, path)
+    return CommandBodyFrom(key, source)
 
 
 def _putting(
@@ -637,8 +769,10 @@ def _issue_command(home: Snapshot, words: Sequence[str]) -> Command:
     match words:
         case ["new", name, kind, title, *pairs]:
             return _opening(home, (name, kind, title), pairs)
+        case ["body", name, word] | ["body", name, word, "--file", "-"]:
+            return _body_from(home, (name, word), SourceStdin())
         case ["body", name, word, "--file", path]:
-            return _body_from(home, (name, word), path)
+            return _body_from(home, (name, word), SourceFile(path))
         case ["set", name, word, *pairs] if pairs:
             return _set_command(home, (name, word), pairs)
         case _:
@@ -662,6 +796,13 @@ def _canvas_command(home: Snapshot, words: Sequence[str]) -> Command:
 
 
 def command(arguments: FrozenList[str], home: Snapshot) -> Command:
+    parsed = _command(arguments, home)
+    if isinstance(parsed, CommandUsage) and arguments:
+        return CommandWrong(misuse(arguments))
+    return parsed
+
+
+def _command(arguments: FrozenList[str], home: Snapshot) -> Command:
     refused = _slashed_naming(home, arguments)
     if refused is not None:
         return refused
