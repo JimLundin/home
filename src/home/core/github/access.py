@@ -173,10 +173,12 @@ def read_failure(error: AccessError) -> ReadFailure:
     return READ_FAILURES.get(error, ReadFailure.UNAVAILABLE)
 
 
-def send_failure(status: int | None, error: AccessError) -> SendFailure:
+def send_failure(
+    status: int | None, error: AccessError, message: str = ""
+) -> SendFailure:
     match status:
         case 422:
-            return SendInvalid()
+            return SendInvalid(message)
         case int() if FIRST_CLIENT_ERROR <= status <= LAST_CLIENT_ERROR:
             return SendRejected(read_failure(error))
         case _:

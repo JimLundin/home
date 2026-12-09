@@ -6,11 +6,11 @@ from ordered import FrozenList
 from home.core.flow.change import Change, MutationComment, MutationRelate
 from home.core.github.mapping.writes import opening, settling, writes
 from home.core.issue.comment import (
+    UNKNOWN,
     Comment,
     CommentCreate,
-    SendInvalid,
     SendRejected,
-    SendUnknown,
+    send_text,
 )
 from home.core.issue.native import revision
 from home.core.issue.relation import RelationChange, Unheld, Unrelatable
@@ -27,8 +27,6 @@ lazy from home.shell.github.issues import Tracker
 MOST_RELATION_STEPS = 16
 
 RELATION_LAG: FrozenList[float] = FrozenList((0.5, 1.0, 2.0))
-
-UNKNOWN = "the outcome of the write is unknown; read the issue and rerun the command if it did not land"
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,12 +49,8 @@ def failed(failure: SendFailure, applied: int | None = None) -> Refused:
             return Refused(
                 f"the tracker rejected the write after {applied} of its writes: {reason}"
             )
-        case SendRejected(failure=reason):
-            return Refused(f"the tracker rejected the write: {reason}")
-        case SendInvalid():
-            return Refused("the tracker found the write invalid")
-        case SendUnknown():
-            return Refused(UNKNOWN)
+        case _:
+            return Refused(send_text(failure))
 
 
 def _applied(

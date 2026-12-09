@@ -146,7 +146,7 @@ def _github(endpoint: str) -> Requester:
         None,
         base_url=endpoint,
         user_agent="home",
-        follow_redirects=False,
+        follow_redirects=True,
         timeout=Timeout(READ_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
         http_cache=False,
         auto_retry=False,
@@ -205,15 +205,34 @@ class Request(BaseModel, frozen=True):
     variables: Mapping[str, JsonValue]
 
 
-PROBLEM = TypeAdapter(Problem)
+class Detail(BaseModel, frozen=True):
+    message: str | None = None
+    code: str | None = None
 
 
-def _message(response: Response) -> str:
+class Rejection(BaseModel, frozen=True):
+    message: str | None = None
+    errors: Sequence[Detail | str] = ()
+
+
+REJECTION = TypeAdapter(Rejection)
+
+
+def _detail(detail: Detail | str) -> str | None:
+    match detail:
+        case str():
+            return detail
+        case Detail(message=message, code=code):
+            return message or code
+
+
+def said(response: Response) -> str:
     try:
-        found = PROBLEM.validate_json(response.body).message
+        rejection = REJECTION.validate_json(response.body)
     except ValidationError:
         return response.body.strip()
-    return found if found is not None else response.body.strip()
+    parts = (rejection.message, *map(_detail, rejection.errors))
+    return ": ".join(part for part in parts if part)
 
 
 def classify(response: Response) -> AccessError:
@@ -221,7 +240,7 @@ def classify(response: Response) -> AccessError:
     return access_response(
         response.status,
         exhausted=response.headers.get(EXHAUSTED) == "0",
-        retry_after=retry_after or SECONDARY_LIMIT in _message(response),
+        retry_after=retry_after or SECONDARY_LIMIT in said(response),
     )
 
 
@@ -250,7 +269,7 @@ def sent(
         case AccessError():
             return send_failure(None, reply)
         case Response() if not _succeeded(reply):
-            return send_failure(reply.status, classify(reply))
+            return send_failure(reply.status, classify(reply), said(reply))
         case _:
             return reply
 

@@ -124,7 +124,7 @@ def test_a_write_github_finds_invalid_or_cannot_confirm_says_so() -> None:
         f"PATCH {ISSUE}": [invalid, reply(500, "{}"), reply(403, "{}")]
     })
     write = TitleWrite("old", "new")
-    assert edits.apply(subject, SEEN, write) == SendInvalid()
+    assert edits.apply(subject, SEEN, write) == SendInvalid("Validation Failed")
     assert edits.apply(subject, SEEN, write) == SendUnknown()
     assert edits.apply(subject, SEEN, write) == SendRejected(
         ReadFailure.PERMISSION_DENIED

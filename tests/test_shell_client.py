@@ -10,6 +10,7 @@ from home.shell.github import client as github_client
 from home.shell.github.client import Client, Envelope, Response, token_transport
 from tests.fake_transport import FakeTransport, reply
 from tests.local_github import listening, received
+from tests.scripted_server import Exchange, serving
 
 WORK = Repository("owner", "work")
 
@@ -76,14 +77,23 @@ def test_the_transport_returns_error_statuses_as_responses() -> None:
     assert got.body == '{"message":"no"}'
 
 
-def test_the_transport_does_not_follow_redirects() -> None:
-    with listening(301, "") as server:
-        got = token_transport(server.endpoint, "abc").request(
-            "GET", "/x", {}, None
-        )
-        assert isinstance(got, Response)
-        assert got.status == 301
-        assert len(received(server)) == 1
+def test_the_transport_follows_a_moved_repository_with_its_token() -> None:
+    old = "/repos/before/work/issues/1"
+    new = "/repos/after/work/issues/1"
+    with serving([
+        Exchange("GET", old, "", "Bearer abc", status=301, location=new),
+        Exchange("GET", new, '{"a":1}', "Bearer abc"),
+        Exchange("POST", old, "", "Bearer abc", status=307, location=new),
+        Exchange("POST", new, '{"b":2}', "Bearer abc", needle='"k"'),
+    ]) as server:
+        transport = token_transport(server.endpoint, "abc")
+        got = transport.request("GET", old, {}, None)
+        posted = transport.request("POST", old, {}, '{"k":1}')
+    assert isinstance(got, Response)
+    assert (got.status, got.body) == (200, '{"a":1}')
+    assert isinstance(posted, Response)
+    assert (posted.status, posted.body) == (200, '{"b":2}')
+    assert [seen.path for seen in received(server)] == [old, new, old, new]
 
 
 def test_responses_are_classified_by_status_and_rate_limit_hints() -> None:

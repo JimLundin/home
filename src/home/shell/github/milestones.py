@@ -4,26 +4,19 @@ from typing import TYPE_CHECKING
 from ordered import FrozenList
 from pydantic import TypeAdapter
 
-from home.core.github.access import AccessError, read_failure
+from home.core.github.access import AccessError
 from home.core.github.milestone import (
     Assign,
     Native,
     numbered,
     record,
     route,
-    write,
+    written,
 )
-from home.core.issue.comment import SendInvalid, SendRejected
+from home.core.issue.comment import SendInvalid, SendRejected, send_text
 from home.core.issue.tracking import ReadFailure
 from home.core.refusal import Refused
-from home.shell.github.client import (
-    Client,
-    Response,
-    decoded,
-    fetch,
-    pages,
-    sent,
-)
+from home.shell.github.client import Client, Response, decoded, pages, sent
 lazy from home.core.issue.comment import SendFailure
 
 if TYPE_CHECKING:
@@ -91,14 +84,9 @@ def set_milestone(
 
 
 def open_milestone(client: Client, opened: Milestone) -> Record | Refused:
-    reply = fetch(
-        client,
-        "POST",
-        route(client.repository),
-        body=write(opened).model_dump_json(),
-    )
-    if isinstance(reply, AccessError):
-        return _refused(read_failure(reply))
+    reply = sent(client, "POST", route(client.repository), written(opened))
+    if not isinstance(reply, Response):
+        return _refused(send_text(reply))
     native = decoded(reply, NATIVE)
     if isinstance(native, AccessError):
         return _refused(ReadFailure.INVALID_RESPONSE)
@@ -107,12 +95,10 @@ def open_milestone(client: Client, opened: Milestone) -> Record | Refused:
 
 
 def save(client: Client, kept: Record) -> Refused | None:
-    reply = fetch(
+    reply = sent(
         client,
         "PATCH",
         f"{route(client.repository)}/{kept.key}",
-        body=write(kept.milestone).model_dump_json(),
+        written(kept.milestone),
     )
-    if isinstance(reply, AccessError):
-        return _refused(read_failure(reply))
-    return None
+    return None if isinstance(reply, Response) else _refused(send_text(reply))

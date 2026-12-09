@@ -100,6 +100,10 @@ def write(milestone: Milestone) -> Write:
     )
 
 
+def written(milestone: Milestone) -> str:
+    return write(milestone).model_dump_json(exclude_none=True)
+
+
 def numbered(held: Sequence[Native], title: str) -> int | None:
     return next(
         (native.number for native in held if native.title == title), None

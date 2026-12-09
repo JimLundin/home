@@ -12,6 +12,7 @@ from home.core.github.milestone import (
     record,
     route,
     write,
+    written,
 )
 from home.core.milestone.root import Milestone, Record, State
 from home.core.refusal import Refused
@@ -80,10 +81,17 @@ def test_a_milestone_is_written_with_its_state_and_midnight_due_date() -> None:
     )
 
 
-def test_a_write_and_an_assignment_serialise_every_field() -> None:
-    assert write(Milestone("Beta", None, State.OPEN, "")).model_dump_json() == (
-        '{"title":"Beta","state":"open","description":"","due_on":null}'
+def test_a_milestone_is_written_without_a_due_date_when_it_has_none() -> None:
+    assert written(Milestone("Beta", None, State.OPEN, "")) == (
+        '{"title":"Beta","state":"open","description":""}'
     )
+    assert written(Milestone("Beta", date(2030, 1, 2), State.OPEN, "")) == (
+        '{"title":"Beta","state":"open","description":"",'
+        '"due_on":"2030-01-02T00:00:00Z"}'
+    )
+
+
+def test_an_assignment_serialises_a_cleared_milestone_as_null() -> None:
     assert Assign(milestone=None).model_dump_json() == '{"milestone":null}'
     assert Assign(milestone=3).model_dump_json() == '{"milestone":3}'
 

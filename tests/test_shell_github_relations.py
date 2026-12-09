@@ -310,7 +310,9 @@ def test_a_sub_issue_github_finds_invalid_is_invalid() -> None:
         f"DELETE {ISSUE}/dependencies/blocked_by/9150": [reply(404, "{}")],
     })
     step = Step("sub-issue of 140", Adopt(Here(140), 9146, replace=False))
-    assert relations.relate(subject, SEEN, step) == SendInvalid()
+    assert relations.relate(subject, SEEN, step) == SendInvalid(
+        "Validation Failed"
+    )
     unblock = Step("x", Unblock(9150))
     assert relations.relate(subject, SEEN, unblock) == SendRejected(
         ReadFailure.UNAVAILABLE
