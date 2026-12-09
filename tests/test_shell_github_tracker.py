@@ -13,6 +13,8 @@ from tests.scripted_server import Exchange, serving
 
 EMPTY_LISTING = '{"data": {"repository": {"issues": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}}}}'
 
+EMPTY_BOARD = '{"data": {"node": {"items": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}}}}'
+
 BEARER = "bearer-fixture"
 
 
@@ -113,10 +115,17 @@ def test_the_catalogue_lists_each_tracked_project_and_skips_the_rest() -> None:
         Exchange(
             "POST",
             "/graphql",
+            EMPTY_BOARD,
+            f"Bearer {BEARER}",
+            "items(first: 100",
+        ),
+        Exchange(
+            "POST",
+            "/graphql",
             EMPTY_LISTING,
             f"Bearer {BEARER}",
             "issues(first: 100",
-        )
+        ),
     ]) as server:
         held, found, _ = cataloged(home, connecting(_host(server.endpoint)))
     work = _named(home, "work").key
@@ -167,10 +176,17 @@ def test_a_catalogue_aimed_at_one_project_leaves_the_others_unread() -> None:
         Exchange(
             "POST",
             "/graphql",
+            EMPTY_BOARD,
+            f"Bearer {BEARER}",
+            "items(first: 100",
+        ),
+        Exchange(
+            "POST",
+            "/graphql",
             EMPTY_LISTING,
             f"Bearer {BEARER}",
             "issues(first: 100",
-        )
+        ),
     ]) as server:
         held, found, built = cataloged(
             home, connecting(_host(server.endpoint)), _named(home, "work").key

@@ -21,13 +21,11 @@ from tests.fake_transport import reply
 from tests.github_mapping import HERE, OTHER
 from tests.shell_tracker import (
     API,
-    GRAPHQL,
     ISSUE,
     PROSE,
     STANDARDS,
     Write,
     issue,
-    off_board,
     one,
     tracker,
     writes,
@@ -73,7 +71,7 @@ def _steps(found: FrozenList[Step] | Unrelatable) -> FrozenList[Step]:
 def _script(
     *replies: tuple[str, Response | AccessError],
 ) -> Mapping[str, Sequence[Response | AccessError]]:
-    script: dict[str, list[Response | AccessError]] = {GRAPHQL: [off_board()]}
+    script: dict[str, list[Response | AccessError]] = {}
     for key, answer in replies:
         script.setdefault(key, []).append(answer)
     return script

@@ -28,12 +28,11 @@ from home.core.issue.tracking import ReadFailure
 from home.core.issue_ids import IssueId
 from home.shell.github import comments
 from home.shell.github.board import (
-    ItemNode,
+    Holdings,
     Items,
-    Nodes,
-    OnBoards,
-    held_in,
+    PageInfo,
     held_on_board,
+    holdings,
 )
 from home.shell.github.client import (
     AUTHORITY,
@@ -98,7 +97,7 @@ class Returned(BaseModel, frozen=True):
     issue_dependencies_summary: Dependencies | None = None
 
 
-NODE_FIELDS = "databaseId id number state stateReason title body createdAt issueType { name } milestone { title } labels(first: 20) { totalCount nodes { name } } assignees(first: 10) { totalCount nodes { login } } parent { number repository { nameWithOwner } } blockedBy(first: 50) { totalCount nodes { number repository { nameWithOwner } } } projectItems(first: 10) { nodes { project { id } fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } } } } }"
+NODE_FIELDS = "databaseId id number state stateReason title body createdAt issueType { name } milestone { title } labels(first: 20) { totalCount nodes { name } } assignees(first: 10) { totalCount nodes { login } } parent { number repository { nameWithOwner } } blockedBy(first: 50) { totalCount nodes { number repository { nameWithOwner } } }"
 
 LISTING_QUERY = (
     "query($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { issues(first: 100, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) { pageInfo { hasNextPage endCursor } nodes { "
@@ -158,7 +157,6 @@ class IssueNode(BaseModel, frozen=True):
     assignees: Counted[comments.Author]
     parent: Linked | None = None
     blocked_by: Counted[Linked] = Field(alias="blockedBy")
-    items: Nodes[ItemNode] | None = Field(default=None, alias="projectItems")
 
     def whole(self) -> bool:
         return all(
@@ -186,14 +184,6 @@ class IssueNode(BaseModel, frozen=True):
                 total_blocked_by=self.blocked_by.total
             ),
         )
-
-    def on_boards(self) -> OnBoards:
-        return OnBoards.model_validate({"projectItems": self.items})
-
-
-class PageInfo(BaseModel, frozen=True):
-    more: bool = Field(alias="hasNextPage")
-    end: str | None = Field(default=None, alias="endCursor")
 
 
 class IssuePage(BaseModel, frozen=True):
@@ -364,29 +354,21 @@ def _record(
     )
 
 
-def _page_observations(
-    tracker: Tracker, items: Sequence[Returned]
+def _held(tracker: Tracker, board: Holdings, node: str) -> Held:
+    return board.held(node, tracker.reading.flow, tracker.reading.project)
+
+
+def _returned_observations(
+    tracker: Tracker, board: Holdings, returned: Returned
 ) -> FrozenList[Observation] | ReadFailure:
-    blockers = comments.collected(_blocked_by(tracker, item) for item in items)
-    if isinstance(blockers, ReadFailure):
-        return blockers
-    held = held_on_board(
-        tracker.items(),
-        [item.node_id for item in items],
-        tracker.reading.flow,
-        tracker.reading.project,
-    )
-    if isinstance(held, ReadFailure):
-        return held
-    records = comments.collected(
-        _record(tracker, item, blocked_by, on_board.values)
-        for item, blocked_by, on_board in zip(
-            items, blockers, held, strict=True
-        )
-    )
-    if isinstance(records, ReadFailure):
-        return records
-    return FrozenList(observe(tracker.reading, record) for record in records)
+    blocked_by = _blocked_by(tracker, returned)
+    if isinstance(blocked_by, ReadFailure):
+        return blocked_by
+    held = _held(tracker, board, returned.node_id)
+    record = _record(tracker, returned, blocked_by, held.values)
+    if isinstance(record, ReadFailure):
+        return record
+    return FrozenList((observe(tracker.reading, record),))
 
 
 def _graph_page(tracker: Tracker, after: str | None) -> IssuePage | ReadFailure:
@@ -418,27 +400,24 @@ def _node_blockers(
     )
 
 
-def _node_record(tracker: Tracker, node: IssueNode) -> Record | ReadFailure:
+def _node_record(
+    tracker: Tracker, board: Holdings, node: IssueNode
+) -> Record | ReadFailure:
     blockers = _node_blockers(tracker, node)
     if isinstance(blockers, ReadFailure):
         return blockers
     returned = node.returned(tracker.endpoint, tracker.issues.repository)
-    board = held_in(
-        node.on_boards(),
-        tracker.items(),
-        tracker.reading.flow,
-        tracker.reading.project,
-    )
-    return _record(tracker, returned, blockers, board.values)
+    held = _held(tracker, board, node.id)
+    return _record(tracker, returned, blockers, held.values)
 
 
 def _overflowed(
-    tracker: Tracker, node: IssueNode
+    tracker: Tracker, board: Holdings, node: IssueNode
 ) -> FrozenList[Observation] | ReadFailure:
     fetched = fetch_issue(tracker, node.number)
     match fetched:
         case Returned():
-            return _page_observations(tracker, [fetched])
+            return _returned_observations(tracker, board, fetched)
         case Missing():
             return FrozenList()
         case _:
@@ -446,31 +425,34 @@ def _overflowed(
 
 
 def _node_observations(
-    tracker: Tracker, node: IssueNode
+    tracker: Tracker, board: Holdings, node: IssueNode
 ) -> FrozenList[Observation] | ReadFailure:
     if not node.whole():
-        return _overflowed(tracker, node)
-    record = _node_record(tracker, node)
+        return _overflowed(tracker, board, node)
+    record = _node_record(tracker, board, node)
     if isinstance(record, ReadFailure):
         return record
     return FrozenList((observe(tracker.reading, record),))
 
 
 def _nodes_observations(
-    tracker: Tracker, nodes: Sequence[IssueNode]
+    tracker: Tracker, board: Holdings, nodes: Sequence[IssueNode]
 ) -> FrozenList[Observation] | ReadFailure:
     each = comments.collected(
-        _node_observations(tracker, node) for node in nodes
+        _node_observations(tracker, board, node) for node in nodes
     )
     if isinstance(each, ReadFailure):
         return each
     return FrozenList(observed for part in each for observed in part)
 
 
-def _graph_observations(
-    tracker: Tracker, page: IssuePage
+def _read_nodes(
+    tracker: Tracker, nodes: Sequence[IssueNode]
 ) -> FrozenList[Observation] | ReadFailure:
-    return _nodes_observations(tracker, page.nodes)
+    board = holdings(tracker.items())
+    if isinstance(board, ReadFailure):
+        return board
+    return _nodes_observations(tracker, board, nodes)
 
 
 def _family_at(
@@ -489,7 +471,7 @@ def _family_at(
     found = reply.repository.issue if reply.repository is not None else None
     if found is None:
         return FrozenList()
-    return _nodes_observations(tracker, (found, *found.sub_issues.nodes))
+    return _read_nodes(tracker, (found, *found.sub_issues.nodes))
 
 
 def family(
@@ -517,7 +499,7 @@ def _numbered_at(
     found: Iterable[IssueNode | None] = (
         reply.repository.values() if reply.repository is not None else ()
     )
-    return _nodes_observations(
+    return _read_nodes(
         tracker, FrozenList(node for node in found if node is not None)
     )
 
@@ -534,13 +516,16 @@ def numbered(
 
 
 def listing(tracker: Tracker) -> FrozenList[Observation] | ReadFailure:
+    board = holdings(tracker.items())
+    if isinstance(board, ReadFailure):
+        return board
     found: FrozenList[Observation] = FrozenList()
     after: str | None = None
     while True:
         page = _graph_page(tracker, after)
         if isinstance(page, ReadFailure):
             return page
-        observed = _graph_observations(tracker, page)
+        observed = _nodes_observations(tracker, board, page.nodes)
         if isinstance(observed, ReadFailure):
             return observed
         found = FrozenList((*found, *observed))
