@@ -1,7 +1,8 @@
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
-lazy from collections.abc import Iterable, Mapping
+lazy from collections.abc import Callable, Iterable, Mapping
 
 from ordered import FrozenList, FrozenOrderedDict
 from pydantic import AwareDatetime, BaseModel, Field, JsonValue, TypeAdapter
@@ -62,6 +63,7 @@ class Tracker:
     board: str
     reading: Reading
     endpoint: str = AUTHORITY
+    pause: Callable[[float], None] = time.sleep
 
     def items(self) -> Items:
         return Items(self.boards, self.board)

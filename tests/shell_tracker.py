@@ -136,7 +136,9 @@ def tracker(
     script: Mapping[str, Sequence[Response | AccessError]],
     *,
     tracked: bool = True,
+    paused: list[float] | None = None,
 ) -> tuple[Tracker, ScriptedTransport]:
+    waited = paused if paused is not None else []
     transport = scripted(script)
     flow = flow_of()
     repositories = Repositories().with_(HERE, WORK)
@@ -145,7 +147,11 @@ def tracker(
     reading = Reading(flow, configured(flow), ids(), repositories, HERE)
     return (
         Tracker(
-            Client(WORK, transport), Client(WORK, transport), BOARD, reading
+            Client(WORK, transport),
+            Client(WORK, transport),
+            BOARD,
+            reading,
+            pause=waited.append,
         ),
         transport,
     )

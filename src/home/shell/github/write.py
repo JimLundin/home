@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 lazy from collections.abc import Iterable
 
-lazy from ordered import FrozenList
+from ordered import FrozenList
 
 from home.core.flow.change import Change, MutationComment, MutationRelate
 from home.core.github.mapping.writes import opening, settling, writes
@@ -25,6 +25,8 @@ lazy from home.core.issue.native import IssueWrite
 lazy from home.shell.github.issues import Tracker
 
 MOST_RELATION_STEPS = 16
+
+RELATION_LAG: FrozenList[float] = FrozenList((0.5, 1.0, 2.0))
 
 UNKNOWN = "the outcome of the write is unknown; read the issue and rerun the command if it did not land"
 
@@ -87,10 +89,30 @@ def _stalled(
             return (
                 Refused(UNKNOWN) if sent is not None else _unrelatable(planned)
             )
-        case _ if any(step.effect == sent for step in planned):
+        case _ if _lagging(planned, sent):
             return Refused(UNKNOWN)
         case _:
             return None
+
+
+def _lagging(planned: FrozenList[Step] | Unrelatable, sent: str | None) -> bool:
+    match planned:
+        case ReadFailure() | Unheld():
+            return False
+        case _:
+            return any(step.effect == sent for step in planned)
+
+
+def _caught_up(
+    tracker: Tracker, issue: IssueId, relation: RelationChange, sent: str | None
+) -> FrozenList[Step] | Unrelatable:
+    planned = relations.relating(tracker, issue, relation)
+    for delay in RELATION_LAG:
+        if not _lagging(planned, sent):
+            return planned
+        tracker.pause(delay)
+        planned = relations.relating(tracker, issue, relation)
+    return planned
 
 
 def _related(
@@ -98,7 +120,7 @@ def _related(
 ) -> Refused | None:
     sent: str | None = None
     for _ in range(MOST_RELATION_STEPS):
-        planned = relations.relating(tracker, issue, relation)
+        planned = _caught_up(tracker, issue, relation, sent)
         stalled = _stalled(planned, sent)
         if stalled is not None:
             return stalled

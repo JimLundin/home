@@ -293,10 +293,28 @@ def test_a_relation_step_the_tracker_rejects_fails_the_write() -> None:
 
 
 def test_a_relation_step_still_planned_after_it_was_sent_is_unknown() -> None:
-    script = _reads(4, {f"PATCH {ISSUE}": [one({})]})
-    subject, transport = tracker(script, tracked=False)
+    script = _reads(7, {f"PATCH {ISSUE}": [one({})]})
+    paused: list[float] = []
+    subject, transport = tracker(script, tracked=False, paused=paused)
     assert write(subject, _parenting()) == Refused(UNKNOWN)
     assert len(writes(transport)) == 1
+    assert paused == [0.5, 1.0, 2.0]
+
+
+def test_a_relation_the_tracker_shows_late_is_written() -> None:
+    footed = f'{PROSE}\n\n```project-data\nschema = 1\n\n[relations.parent]\nid = "146"\nproject = "{OTHER}"\n```\n'
+    reads = [
+        one(issue(146)),
+        one(issue(146)),
+        one(issue(146)),
+        one(issue(146, body=footed)),
+    ]
+    script = _reads(4, {f"GET {ISSUE}": reads, f"PATCH {ISSUE}": [one({})]})
+    paused: list[float] = []
+    subject, transport = tracker(script, tracked=False, paused=paused)
+    assert write(subject, _parenting()) == SEEN
+    assert len(writes(transport)) == 1
+    assert paused == [0.5]
 
 
 def test_a_relation_that_cannot_be_read_after_a_step_is_unknown() -> None:
