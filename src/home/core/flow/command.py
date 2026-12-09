@@ -1,6 +1,7 @@
+import re
 from dataclasses import dataclass
 from enum import Enum, auto
-from itertools import starmap
+from itertools import starmap, takewhile
 lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -153,6 +154,73 @@ Each write is read back against the flow: a structural problem or a
 broken error rule refuses it, and anything softer is written with a
 warning.
 """
+
+SYNOPSIS = "  home "
+
+DESCRIBED = "      "
+
+COMMAND_WORD = re.compile(r"[a-z]+")
+
+HELP = frozenset(("--help", "-h"))
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    words: FrozenList[str]
+    text: str
+
+
+def _words(synopsis: str) -> FrozenList[str]:
+    return FrozenList(takewhile(COMMAND_WORD.fullmatch, synopsis.split()[1:]))
+
+
+def _entries(usage: str) -> FrozenList[Entry]:
+    entries: list[Entry] = []
+    for line in usage.splitlines(keepends=True):
+        if line.startswith(SYNOPSIS):
+            entries.append(Entry(_words(line), line))
+        elif line.startswith(DESCRIBED) and entries:
+            last = entries.pop()
+            entries.append(Entry(last.words, last.text + line))
+    return FrozenList(entries)
+
+
+ENTRIES = _entries(USAGE)
+
+
+def _under(words: Sequence[str]) -> FrozenList[Entry]:
+    prefix = FrozenList(words)
+    return FrozenList(
+        entry for entry in ENTRIES if entry.words[: len(prefix)] == prefix
+    )
+
+
+def _known(words: Sequence[str]) -> int:
+    return max(
+        length for length in range(len(words) + 1) if _under(words[:length])
+    )
+
+
+def _asks_help(arguments: Sequence[str], at: int) -> bool:
+    return arguments[at] in HELP and (
+        _known(arguments[:at]) == at or at == len(arguments) - 1
+    )
+
+
+def helped(arguments: Sequence[str]) -> str | None:
+    at = next(
+        (at for at in range(len(arguments)) if _asks_help(arguments, at)), None
+    )
+    if at is None:
+        return None
+    words = arguments[:at]
+    known = _known(words)
+    if not words:
+        return USAGE
+    if not known:
+        return None
+    return "".join(entry.text for entry in _under(words[:known]))
+
 
 HOMELESS_EXIT = 2
 

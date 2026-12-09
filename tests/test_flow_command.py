@@ -25,6 +25,7 @@ from home.core.flow.command import (
     Local,
     asked,
     command,
+    helped,
     homeless,
     issue,
     needs,
@@ -399,3 +400,41 @@ def test_home_alone_says_every_command_with_its_meaning() -> None:
         if line.startswith("  home ") and not following.startswith("  home "):
             assert following.startswith("      ")
             assert following.strip()
+
+
+def test_help_alone_is_the_whole_usage() -> None:
+    assert helped(words("--help")) == USAGE
+    assert helped(words("-h")) == USAGE
+
+
+NEW_ENTRY = (
+    "  home issue new <project> <kind> <title> [<field>=<value>...]\n"
+    "      Opens an issue of the kind in the project, named by its name or id,\n"
+    "      with the kind's sections, printing the id its tracker gives it. Give\n"
+    "      the title as one argument.\n"
+)
+
+
+def test_help_after_a_command_is_that_command_s_entry() -> None:
+    assert helped(words("issue new --help")) == NEW_ENTRY
+    assert helped(words("issue new home task -h")) == NEW_ENTRY
+    assert helped(words("issue comment home 5 it works --help")) == (
+        helped(words("issue comment --help"))
+    )
+
+
+def test_help_after_a_group_is_every_entry_of_the_group() -> None:
+    said = helped(words("issue --help"))
+    assert said is not None
+    synopses = tuple(
+        line.strip() for line in said.splitlines() if line.startswith("  home ")
+    )
+    assert synopses == tuple(
+        line for line in COMMANDS if line.startswith("home issue ")
+    )
+
+
+def test_a_help_flag_inside_the_arguments_is_no_help() -> None:
+    assert helped(words("nonsense --help")) is None
+    assert helped(words("issue comment home 5 see -h here")) is None
+    assert helped(words("issue list")) is None

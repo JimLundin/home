@@ -7,6 +7,7 @@ from home.core import configuration
 from home.core.clock import UnixMillis
 from home.core.configuration import Configuration
 from home.core.flow.change import Context
+from home.core.flow.command import USAGE
 from home.core.flow.vocabulary import Flow
 from home.core.refusal import Refused
 from home.shell import cli, files
@@ -302,3 +303,24 @@ def test_run_uses_an_empty_home_as_it_is(
     )
     assert not (tmp_path / "profile").exists()
     assert (root / ".claude/skills/tdd/SKILL.md").is_file()
+
+
+def test_help_prints_the_usage_and_succeeds_outside_a_home(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.dispatch(FrozenList(("--help",)), tmp_path, environment()) == 0
+    assert capsys.readouterr().out == USAGE
+
+
+def test_help_after_a_command_prints_only_its_entry_and_succeeds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = FrozenList(("issue", "body", "--help"))
+    assert cli.dispatch(asked, tmp_path, environment()) == 0
+    said = capsys.readouterr().out
+    assert said.startswith("  home issue body <project> <id> <text>...\n")
+    assert all(
+        line.startswith("  home issue body ")
+        for line in said.splitlines()
+        if line.startswith("  home ")
+    )
