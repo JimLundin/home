@@ -2,6 +2,8 @@ from dataclasses import dataclass, field
 from urllib.parse import urlencode
 lazy from collections.abc import Mapping, Sequence
 
+from ordered import FrozenOrderedDict
+
 from tests.fake_transport import reply
 lazy from home.core.github.access import AccessError
 lazy from home.shell.github.client import Response
@@ -35,7 +37,9 @@ EMPTY_BOARD = reply(
     '{"data":{"node":{"items":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}',
 )
 
-UNSCRIPTED_BY_KEY = {BOARD_ITEMS: EMPTY_BOARD}
+UNSCRIPTED_BY_KEY: FrozenOrderedDict[str, Response] = FrozenOrderedDict([
+    (BOARD_ITEMS, EMPTY_BOARD)
+])
 
 
 @dataclass(frozen=True, slots=True)

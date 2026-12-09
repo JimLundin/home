@@ -13,6 +13,7 @@ from home.shell.github.client import Client, Response
 from home.shell.github.issues import Tracker
 from tests.fake_transport import reply
 from tests.github_mapping import HERE, OTHER, configured, flow_of, ids
+from tests.helpers import no_pause
 from tests.scripted_transport import (
     BOARD_ITEMS,
     FAMILY,
@@ -101,7 +102,11 @@ def _tracker(
     reading = Reading(flow, configured(flow), ids(), repositories, HERE)
     return (
         Tracker(
-            Client(WORK, transport), Client(WORK, transport), BOARD, reading
+            Client(WORK, transport),
+            Client(WORK, transport),
+            BOARD,
+            reading,
+            pause=no_pause,
         ),
         transport,
     )
@@ -157,8 +162,8 @@ def test_a_listing_reads_the_board_once_for_every_issue_page() -> None:
         for sent in transport.requests
         if "items(first" in (sent.body or "")
     ]
-    assert len(board_reads) == 2
-    assert '"after":"more"' in (board_reads[1].body or "")
+    _, later = board_reads
+    assert '"after":"more"' in (later.body or "")
     assert len(transport.requests) == 4
 
 

@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from home.core.github.access import AccessError, Repositories, Repository
 from home.core.github.mapping.read import Reading
@@ -8,6 +8,7 @@ from home.shell.github.client import Client, Response
 from home.shell.github.issues import Tracker
 from tests.fake_transport import reply
 from tests.github_mapping import HERE, OTHER, configured, flow_of, ids
+from tests.helpers import no_pause
 from tests.scripted_transport import ScriptedTransport, scripted
 
 API = "https://api.github.com"
@@ -151,9 +152,8 @@ def tracker(
     script: Mapping[str, Sequence[Response | AccessError]],
     *,
     tracked: bool = True,
-    paused: list[float] | None = None,
+    pause: Callable[[float], None] = no_pause,
 ) -> tuple[Tracker, ScriptedTransport]:
-    waited = paused if paused is not None else []
     transport = scripted(script)
     flow = flow_of()
     repositories = Repositories().with_(HERE, WORK)
@@ -166,7 +166,7 @@ def tracker(
             Client(WORK, transport),
             BOARD,
             reading,
-            pause=waited.append,
+            pause=pause,
         ),
         transport,
     )

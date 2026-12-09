@@ -22,6 +22,7 @@ from home.shell.github import board
 from home.shell.github.board import Items, Made, OwnerAndRepository
 from home.shell.github.client import Client, Host, Response
 from tests.fake_transport import FakeTransport, reply
+from tests.helpers import no_pause
 
 FLOW_TEXT = (
     Path(__file__).parent.parent / "tests/fixtures/flow.toml"
@@ -490,7 +491,7 @@ def _line(
     board_id: str | None, resource: str = "owner/work"
 ) -> tuple[str, bool]:
     return board.access_line(
-        Host("board-token"), _selection(board_id, resource)
+        Host("board-token", pause=no_pause), _selection(board_id, resource)
     )
 
 

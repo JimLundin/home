@@ -9,6 +9,7 @@ from home.core.refusal import Refused
 from home.shell.github.client import Host
 from home.shell.github.tracker import cataloged, connected, connecting
 from tests.github_mapping import FLOW_PATH
+from tests.helpers import no_pause
 from tests.scripted_server import Exchange, serving
 
 EMPTY_LISTING = '{"data": {"repository": {"issues": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}}}}'
@@ -64,7 +65,7 @@ def _home(*projects: str) -> Snapshot:
 
 
 def _host(endpoint: str = "http://127.0.0.1:9") -> Host:
-    return Host(BEARER, endpoint)
+    return Host(BEARER, endpoint, pause=no_pause)
 
 
 def _named(home: Snapshot, name: str) -> Project:

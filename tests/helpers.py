@@ -61,3 +61,7 @@ def issue_texts(issue: Issue, name: str) -> FrozenList[str]:
             return values
         case _:
             return FrozenList()
+
+
+def no_pause(seconds: float) -> None:
+    assert seconds > 0

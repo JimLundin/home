@@ -16,6 +16,7 @@ from home.core.refusal import Refused
 from home.shell.github import setup
 from home.shell.github.client import Host
 from tests.github_mapping import FLOW_PATH
+from tests.helpers import no_pause
 from tests.local_github import Seen, received
 from tests.scripted_server import Exchange, serving
 
@@ -107,7 +108,7 @@ def _gray(name: str) -> Mapping[str, JsonValue]:
 
 
 def _host(endpoint: str) -> Host:
-    return Host(BEARER, endpoint)
+    return Host(BEARER, endpoint, pause=no_pause)
 
 
 def _tracker_text(board: str = "") -> str:
@@ -292,7 +293,7 @@ def test_a_project_without_a_github_tracker_has_no_board_to_set_up(
 ) -> None:
     root = _home(tmp_path, _tracker_text())
     selected = replace(_selected(root), tracker=None)
-    host = Host(BEARER)
+    host = Host(BEARER, pause=no_pause)
     assert setup.board(root, selected, host) == Refused(
         "work has no GitHub tracker"
     )
@@ -385,7 +386,7 @@ def test_access_without_a_tracker_says_no_service_is_selected(
         ),
         tracker=None,
     )
-    assert setup.access(bare, Host(BEARER)) == (
+    assert setup.access(bare, Host(BEARER, pause=no_pause)) == (
         "no GitHub tracker selected\n",
         0,
     )

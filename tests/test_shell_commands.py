@@ -1,7 +1,8 @@
 import io
 import json
+import os
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
@@ -26,7 +27,7 @@ from home.shell.commands import Environment
 from home.shell.github.client import Client
 from tests.fake_transport import reply
 from tests.github_mapping import FLOW_PATH, HERE, OTHER
-from tests.helpers import ROOT, repository
+from tests.helpers import ROOT, no_pause, repository
 from tests.scripted_transport import FAMILY, LISTED, NUMBERED, scripted
 from tests.shell_tracker import (
     API,
@@ -435,23 +436,20 @@ def test_issue_body_reads_its_text_from_stdin(
     assert patched.body == '{"body":"## What\\nA new body\\n"}'
 
 
-class _Terminal(io.TextIOWrapper):
-    @override
-    def isatty(self) -> bool:
-        return True
-
-
 def test_issue_body_refuses_to_wait_on_a_terminal(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        "sys.stdin", _Terminal(io.BytesIO(b"typed"), encoding="utf-8")
-    )
-    ran = _run(
-        _home(tmp_path, TABLE), ("issue", "body", "work", "146"), {}, capsys
-    )
+    controller, terminal = os.openpty()
+    with (
+        os.fdopen(controller, "rb"),
+        os.fdopen(terminal, encoding="utf-8") as stdin,
+    ):
+        monkeypatch.setattr("sys.stdin", stdin)
+        ran = _run(
+            _home(tmp_path, TABLE), ("issue", "body", "work", "146"), {}, capsys
+        )
     assert ran.code == 1
     assert ran.said == (
         "home: stdin is a terminal: give the text, --file <path>, or pipe it in\n"
@@ -703,7 +701,7 @@ def test_a_project_command_naming_an_unknown_project_is_refused(
         ("project", "access", "nowhere"),
         {},
         capsys,
-        Host("fixture"),
+        Host("fixture", pause=no_pause),
     )
     assert ran.said == 'home: unknown project "nowhere"\n'
     assert ran.code == 1

@@ -59,7 +59,9 @@ def _built(
         repositories_of(home.listing.projects),
         project.key,
     )
-    return Tracker(client, boards, board, reading, host.endpoint)
+    return Tracker(
+        client, boards, board, reading, host.endpoint, pause=host.pause
+    )
 
 
 def connected(

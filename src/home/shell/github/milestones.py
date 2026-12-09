@@ -84,10 +84,11 @@ def set_milestone(
 
 
 def open_milestone(client: Client, opened: Milestone) -> Record | Refused:
-    reply = sent(client, "POST", route(client.repository), written(opened))
-    if not isinstance(reply, Response):
-        return _refused(send_text(reply))
-    native = decoded(reply, NATIVE)
+    match sent(client, "POST", route(client.repository), written(opened)):
+        case Response() as reply:
+            native = decoded(reply, NATIVE)
+        case failure:
+            return _refused(send_text(failure))
     if isinstance(native, AccessError):
         return _refused(ReadFailure.INVALID_RESPONSE)
     kept = record(native)

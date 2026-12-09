@@ -163,7 +163,7 @@ DESCRIBED = "      "
 
 COMMAND_WORD = re.compile(r"[a-z]+")
 
-HELP = frozenset(("--help", "-h"))
+HELP = ("--help", "-h")
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,15 +203,20 @@ def _known(words: Sequence[str]) -> int:
     )
 
 
-def _asks_help(arguments: Sequence[str], at: int) -> bool:
-    return arguments[at] in HELP and (
+def _asks_help(arguments: Sequence[str], at: int, word: str) -> bool:
+    return word in HELP and (
         _known(arguments[:at]) == at or at == len(arguments) - 1
     )
 
 
 def helped(arguments: Sequence[str]) -> str | None:
     at = next(
-        (at for at in range(len(arguments)) if _asks_help(arguments, at)), None
+        (
+            at
+            for at, word in enumerate(arguments)
+            if _asks_help(arguments, at, word)
+        ),
+        None,
     )
     if at is None:
         return None
@@ -228,9 +233,9 @@ def _following(group: Sequence[str]) -> FrozenList[str]:
     depth = len(group)
     return FrozenList(
         dict.fromkeys(
-            entry.words[depth]
+            word
             for entry in _under(group)
-            if len(entry.words) > depth
+            for word in entry.words[depth : depth + 1]
         )
     )
 
@@ -245,17 +250,16 @@ def _describes(group: Sequence[str], next_word: str, word: str) -> bool:
 def _nearest(group: Sequence[str], word: str) -> str | None:
     following = _following(group)
     close = get_close_matches(word, following, n=1)
-    if close:
-        return close[0]
-    return next(
-        (each for each in following if _describes(group, each, word)), None
-    )
+    described = (each for each in following if _describes(group, each, word))
+    return next(iter((*close, *described)), None)
 
 
 def _no_command(arguments: Sequence[str], known: int) -> str:
     group = arguments[:known]
     attempt = arguments[: known + 1]
-    near = _nearest(group, attempt[-1]) if len(attempt) > known else None
+    near = next(
+        (_nearest(group, word) for word in arguments[known : known + 1]), None
+    )
     named = f'no command "{" ".join(attempt)}"'
     guessed = (
         f'; did you mean "{" ".join((*group, near))}"?'
@@ -274,7 +278,9 @@ def unknown(arguments: Sequence[str]) -> str | None:
     whole = any(len(entry.words) == known for entry in under)
     deeper = any(len(entry.words) > known for entry in under)
     rest = arguments[known:]
-    if whole and (not rest or rest[0].startswith("-") or not deeper):
+    if whole and (
+        not rest or any(word.startswith("-") for word in rest[:1]) or not deeper
+    ):
         return None
     return _no_command(arguments, known)
 

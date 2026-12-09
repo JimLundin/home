@@ -1,7 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import Protocol, cast
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from githubkit import GitHub
 from githubkit.exception import GitHubException, RequestFailed
@@ -164,14 +164,17 @@ def token_transport(endpoint: str, token: str) -> GithubTransport:
 class Host:
     token: str
     endpoint: str = AUTHORITY
+    pause: Callable[[float], None] = field(kw_only=True)
 
 
 NO_TOKEN = Refused("no GitHub token: set GH_TOKEN or GITHUB_TOKEN")
 
 
-def host_of(variables: Mapping[str, str]) -> Host | Refused:
+def host_of(
+    variables: Mapping[str, str], pause: Callable[[float], None]
+) -> Host | Refused:
     token = variables.get("GH_TOKEN") or variables.get("GITHUB_TOKEN")
-    return Host(token) if token else NO_TOKEN
+    return Host(token, pause=pause) if token else NO_TOKEN
 
 
 def connect_board(host: Host, repository: Repository) -> Client | AccessError:

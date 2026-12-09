@@ -16,6 +16,7 @@ from home.shell.stats.issues import boards_of, collect, repository_recorded
 from home.shell.stats.sources import Sources
 from tests.fake_transport import reply
 from tests.github_mapping import HERE, configured, flow_of, ids
+from tests.helpers import no_pause
 
 EVENTS = "/repos/owner/work/issues/events"
 
@@ -141,7 +142,7 @@ def _tracker(replies: Mapping[str, Response]) -> Tracker:
     flow = flow_of()
     client = Client(Repository("owner", "work"), RoutedTransport(replies))
     reading = Reading(flow, configured(flow), ids(), Repositories(), HERE)
-    return Tracker(client, client, "PVT_work", reading)
+    return Tracker(client, client, "PVT_work", reading, pause=no_pause)
 
 
 def test_issue_changes_are_read_from_events_and_the_board_then_from_the_cursor(

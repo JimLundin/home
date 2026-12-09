@@ -1,6 +1,5 @@
-import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 lazy from collections.abc import Callable, Iterable, Mapping
 
@@ -62,7 +61,7 @@ class Tracker:
     board: str
     reading: Reading
     endpoint: str = AUTHORITY
-    pause: Callable[[float], None] = time.sleep
+    pause: Callable[[float], None] = field(kw_only=True)
 
     def items(self) -> Items:
         return Items(self.boards, self.board)

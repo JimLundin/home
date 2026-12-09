@@ -247,7 +247,7 @@ def _context(variables: Mapping[str, str]) -> Context:
 
 
 def _environment(variables: Mapping[str, str]) -> Environment:
-    host = host_of(variables)
+    host = host_of(variables, time.sleep)
     return Environment(
         variables.get("HOME", variables.get("USERPROFILE")),
         host,
