@@ -18,6 +18,7 @@ from home.core.clock import UnixMillis
 from home.core.github.access import AccessError, Repository
 from home.core.github.canvas import LIMIT, Found, canvas_comment
 from home.core.ids import ProjectId
+from home.core.issue.comment import UNKNOWN
 from home.core.issue_ids import IssueId
 from home.core.refusal import Refused
 from home.shell.github import canvases, comments
@@ -292,5 +293,5 @@ def test_a_put_names_how_the_tracker_failed() -> None:
             "GitHub's canvases: the tracker rejected the write: tracker denied permission"
         ),
         Refused("GitHub's canvases: the tracker found the write invalid"),
-        Refused(f"GitHub's canvases: {canvases.UNKNOWN_OUTCOME}"),
+        Refused(f"GitHub's canvases: {UNKNOWN}"),
     ]

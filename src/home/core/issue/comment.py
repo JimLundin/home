@@ -4,6 +4,8 @@ lazy from home.core.clock import UnixMillis
 lazy from home.core.issue.tracking import ReadFailure
 lazy from home.core.issue_ids import IssueId
 
+UNKNOWN = "the outcome of the write is unknown; read the issue and rerun the command if it did not land"
+
 
 @dataclass(frozen=True, slots=True)
 class Comment:
@@ -42,7 +44,7 @@ class SendRejected:
 
 @dataclass(frozen=True, slots=True)
 class SendInvalid:
-    pass
+    message: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,3 +53,15 @@ class SendUnknown:
 
 
 type SendFailure = SendRejected | SendInvalid | SendUnknown
+
+
+def send_text(failure: SendFailure) -> str:
+    match failure:
+        case SendRejected(failure=reason):
+            return f"the tracker rejected the write: {reason}"
+        case SendInvalid(message=""):
+            return "the tracker found the write invalid"
+        case SendInvalid(message=message):
+            return f"the tracker found the write invalid: {message}"
+        case SendUnknown():
+            return UNKNOWN

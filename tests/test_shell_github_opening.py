@@ -63,7 +63,9 @@ def test_a_create_github_refuses_is_invalid_or_rejected_or_unknown() -> None:
             reply(502, "{}"),
         ]
     })
-    assert opening.open_issue(subject, _create(None)) == SendInvalid()
+    assert opening.open_issue(subject, _create(None)) == SendInvalid(
+        "Validation Failed"
+    )
     assert opening.open_issue(subject, _create(None)) == SendRejected(
         ReadFailure.PERMISSION_DENIED
     )

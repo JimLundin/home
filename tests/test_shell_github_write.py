@@ -185,7 +185,7 @@ def test_an_invalid_write_is_reported() -> None:
     )
     change = _edit(MutationTitle("New title"), seen=_seen())
     assert write(subject, change) == Refused(
-        "the tracker found the write invalid"
+        "the tracker found the write invalid: Validation Failed"
     )
 
 

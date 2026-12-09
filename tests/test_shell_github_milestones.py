@@ -218,7 +218,16 @@ def test_milestone_close_closes_the_native_milestone() -> None:
 def test_a_saved_milestone_names_the_failure() -> None:
     record = Record("3", Milestone("x", None, State.OPEN, ""))
     failed = milestones.save(_client({}), record)
-    assert failed == Refused(f"GitHub's milestones: {ReadFailure.UNAVAILABLE}")
+    assert failed == Refused(
+        f"GitHub's milestones: the tracker rejected the write: {ReadFailure.UNAVAILABLE}"
+    )
+
+
+def test_a_milestone_without_a_due_date_is_saved_without_one() -> None:
+    record = Record("3", Milestone("x", None, State.CLOSED, ""))
+    body = '{"title":"x","state":"closed","description":""}'
+    replies = {f"PATCH /repos/owner/work/milestones/3 {body}": reply(200, "{}")}
+    assert milestones.save(_client(replies), record) is None
 
 
 def test_milestone_new_opens_a_native_milestone() -> None:
@@ -240,7 +249,7 @@ def test_milestone_new_opens_a_native_milestone() -> None:
 
 def test_opening_a_milestone_with_an_unreadable_answer_is_refused() -> None:
     milestone = Milestone("4. Beta", None, State.OPEN, "")
-    body = '{"title":"4. Beta","state":"open","description":"","due_on":null}'
+    body = '{"title":"4. Beta","state":"open","description":""}'
     replies = {f"POST /repos/owner/work/milestones {body}": reply(201, "[]")}
     assert milestones.open_milestone(_client(replies), milestone) == Refused(
         f"GitHub's milestones: {ReadFailure.INVALID_RESPONSE}"
@@ -250,13 +259,36 @@ def test_opening_a_milestone_with_an_unreadable_answer_is_refused() -> None:
 def test_opening_a_milestone_names_a_rejected_request() -> None:
     milestone = Milestone("4. Beta", None, State.OPEN, "")
     assert milestones.open_milestone(_client({}), milestone) == Refused(
-        f"GitHub's milestones: {ReadFailure.UNAVAILABLE}"
+        f"GitHub's milestones: the tracker rejected the write: {ReadFailure.UNAVAILABLE}"
+    )
+
+
+def test_opening_a_milestone_github_finds_invalid_says_what_github_said() -> (
+    None
+):
+    milestone = Milestone("4. Beta", None, State.OPEN, "")
+    body = '{"title":"4. Beta","state":"open","description":""}'
+    invalid = json.dumps({
+        "message": "Validation Failed",
+        "errors": [
+            {
+                "resource": "Milestone",
+                "code": "custom",
+                "field": "due_on",
+                "message": "For 'properties/due_on', nil is not a string.",
+            }
+        ],
+    })
+    replies = {f"POST /repos/owner/work/milestones {body}": reply(422, invalid)}
+    said = "Validation Failed: For 'properties/due_on', nil is not a string."
+    assert milestones.open_milestone(_client(replies), milestone) == Refused(
+        f"GitHub's milestones: the tracker found the write invalid: {said}"
     )
 
 
 def test_opening_a_milestone_refuses_a_native_answer_it_cannot_record() -> None:
     milestone = Milestone("1. Tables", None, State.OPEN, "")
-    body = '{"title":"1. Tables","state":"open","description":"","due_on":null}'
+    body = '{"title":"1. Tables","state":"open","description":""}'
     answer = json.dumps(_native(1, "1. Tables", state="paused"))
     replies = {f"POST /repos/owner/work/milestones {body}": reply(201, answer)}
     assert milestones.open_milestone(_client(replies), milestone) == Refused(

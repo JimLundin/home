@@ -9,14 +9,7 @@ from home.core.github.canvas import (
     canvas_found,
     canvas_write,
 )
-from home.core.issue.comment import (
-    Comment,
-    IssueComment,
-    SendFailure,
-    SendInvalid,
-    SendRejected,
-    SendUnknown,
-)
+from home.core.issue.comment import Comment, IssueComment, send_text
 from home.core.issue.tracking import ReadFailure
 from home.core.refusal import Refused
 from home.shell.github import comments
@@ -27,21 +20,9 @@ lazy from home.shell.github.client import Client
 if TYPE_CHECKING:
     from home.core.canvas.root import CanvasFile, CanvasKey
 
-UNKNOWN_OUTCOME = "the outcome of the write is unknown; read the issue and rerun the command if it did not land"
-
 
 def _unavailable(error: object) -> Refused:
     return Refused(f"GitHub's canvases: {error}")
-
-
-def _send_text(failure: SendFailure) -> str:
-    match failure:
-        case SendRejected(failure=rejected):
-            return f"the tracker rejected the write: {rejected}"
-        case SendInvalid():
-            return "the tracker found the write invalid"
-        case SendUnknown():
-            return UNKNOWN_OUTCOME
 
 
 def _refused(key: CanvasKey, reason: object) -> Refused:
@@ -78,4 +59,4 @@ def put(client: Client, key: CanvasKey, file: CanvasFile) -> Refused | None:
     sent = comments.send(
         client, key.issue, canvas_write(existing, key.name, body)
     )
-    return None if isinstance(sent, Comment) else _unavailable(_send_text(sent))
+    return None if isinstance(sent, Comment) else _unavailable(send_text(sent))
