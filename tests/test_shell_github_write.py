@@ -30,7 +30,6 @@ from tests.shell_tracker import (
     PROSE,
     Write,
     issue,
-    off_board,
     one,
     tracker,
     writes,
@@ -85,10 +84,7 @@ def _issue(name: str, project: ProjectId = HERE) -> Issue:
 
 
 def _seen() -> str:
-    subject, _ = tracker({
-        f"GET {ISSUE}": [one(issue(146))],
-        GRAPHQL: [off_board()],
-    })
+    subject, _ = tracker({f"GET {ISSUE}": [one(issue(146))]})
     native = edits.native_issue(subject, SEEN)
     assert not isinstance(native, ReadFailure)
     return revision(native)
@@ -110,7 +106,6 @@ def _reads(
 ) -> dict[str, list[Response | AccessError]]:
     return {
         f"GET {ISSUE}": [one(issue(146)) for _ in range(rounds)],
-        GRAPHQL: [off_board() for _ in range(rounds)],
         **{key: list(replies) for key, replies in extra.items()},
     }
 
@@ -332,7 +327,7 @@ def test_a_relation_that_cannot_be_read_after_a_step_is_unknown() -> None:
 
 def test_an_opening_with_a_milestone_settles_it_after_the_create() -> None:
     script = {
-        GRAPHQL: [TYPES, off_board()],
+        GRAPHQL: [TYPES],
         f"POST {OPEN}": [one(issue(147), 201)],
         "GET /repos/owner/work/issues/147": [one(issue(147))],
         MILESTONES: [_milestone_list()],
@@ -346,7 +341,7 @@ def test_an_opening_with_a_milestone_settles_it_after_the_create() -> None:
 
 def test_an_opening_whose_settling_write_fails_says_how_many_landed() -> None:
     script = {
-        GRAPHQL: [TYPES, off_board()],
+        GRAPHQL: [TYPES],
         f"POST {OPEN}": [one(issue(147), 201)],
         "GET /repos/owner/work/issues/147": [one(issue(147))],
         MILESTONES: [reply(403, "{}")],

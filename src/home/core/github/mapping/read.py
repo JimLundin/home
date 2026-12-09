@@ -20,6 +20,8 @@ GITHUB_CLOSED_NOT_PLANNED = "not_planned"
 
 GITHUB_REOPENED = "reopened"
 
+GITHUB_CLOSED_DUPLICATE = "duplicate"
+
 
 @dataclass(frozen=True, slots=True)
 class Reading:
@@ -98,8 +100,14 @@ def fields(
     return FrozenOrderedDict(sorted(merged.items()))
 
 
+def _reason(record: NativeIssue) -> str | None:
+    if record.reason == GITHUB_CLOSED_DUPLICATE:
+        return GITHUB_CLOSED_NOT_PLANNED
+    return record.reason
+
+
 def _closed_role(record: NativeIssue) -> Role | None:
-    match (record.open, record.reason):
+    match (record.open, _reason(record)):
         case (False, "completed"):
             return Role.TERMINAL
         case (False, "not_planned"):
@@ -126,7 +134,8 @@ def _advisory(
     record: NativeIssue, expected: str | None, name: str, subject: str
 ) -> StatusRead:
     wanted = expected if expected is not None else GITHUB_REOPENED
-    if record.reason is not None and record.reason != wanted:
+    reason = _reason(record)
+    if reason is not None and reason != wanted:
         return _with(
             warning(
                 subject,
@@ -163,7 +172,7 @@ def _on_board(
 
 def _by_default(record: NativeIssue, reading: Reading) -> StatusRead:
     defaults = reading.config.defaults
-    match (record.open, record.reason):
+    match (record.open, _reason(record)):
         case (True, None | "reopened"):
             return StatusRead(defaults.open)
         case (False, None):

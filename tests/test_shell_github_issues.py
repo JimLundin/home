@@ -14,13 +14,14 @@ from home.shell.github.issues import Tracker
 from tests.fake_transport import reply
 from tests.github_mapping import HERE, OTHER, configured, flow_of, ids
 from tests.scripted_transport import (
+    BOARD_ITEMS,
     FAMILY,
     LISTED,
     NUMBERED,
     ScriptedTransport,
     scripted,
 )
-from tests.shell_tracker import family, listed, numbered
+from tests.shell_tracker import board_page, family, listed, numbered
 
 API = "https://api.github.com"
 
@@ -36,8 +37,6 @@ REPOSITORY = "GET /repos/owner/work"
 COMMENTS = "GET /repos/owner/work/issues/7/comments?per_page=100&page=1"
 
 BLOCKERS = "GET /repos/owner/work/issues/7/dependencies/blocked_by?per_page=100"
-
-GRAPHQL = "graphql"
 
 
 def _issue(number: int, identifier: int) -> dict[str, object]:
@@ -83,11 +82,6 @@ def _ok(*body: object, **headers: str) -> Response:
 
 def _one(body: object, **headers: str) -> Response:
     return reply(200, json.dumps(body), **headers)
-
-
-def _off_board(count: int = 1) -> Response:
-    nodes = tuple({"projectItems": {"nodes": ()}} for _ in range(count))
-    return reply(200, json.dumps({"data": {"nodes": nodes}}))
 
 
 def _moved(location: str) -> Response:
@@ -136,9 +130,36 @@ def test_every_page_of_the_listing_is_read_and_a_pull_request_is_no_issue() -> (
     found = issues.listing(tracker)
     assert isinstance(found, FrozenList)
     assert [str(record.id()) for record in found] == ["7", "9"]
-    _, second = transport.requests[:2]
+    _, _, second = transport.requests[:3]
     assert '"after":"next"' in (second.body or "")
     assert issues.read(tracker, IssueId("7")) is ReadFailure.UNAVAILABLE
+
+
+def test_a_listing_reads_the_board_once_for_every_issue_page() -> None:
+    first = {**_issue(7, 901), "node_id": "I_7"}
+    second = {**_issue(9, 902), "node_id": "I_9"}
+    tracker, transport = _tracker({
+        BOARD_ITEMS: [
+            board_page({"I_9": {"Status": "Ready"}}, after="more"),
+            board_page({"I_7": {"Status": "Active"}}),
+        ],
+        LISTED: [listed(first, more=True), listed(second)],
+    })
+    found = issues.listing(tracker)
+    assert isinstance(found, FrozenList)
+    held = [each.issue() for each in found]
+    assert [each.status if each else None for each in held] == [
+        "active",
+        "ready",
+    ]
+    board_reads = [
+        sent
+        for sent in transport.requests
+        if "items(first" in (sent.body or "")
+    ]
+    assert len(board_reads) == 2
+    assert '"after":"more"' in (board_reads[1].body or "")
+    assert len(transport.requests) == 4
 
 
 def test_a_redirect_reads_as_unavailable() -> None:
@@ -211,7 +232,7 @@ def test_an_unrecognized_native_reason_preserves_the_issue_and_its_diagnostic() 
         "state": "closed",
         "state_reason": "future_reason",
     }
-    tracker, _ = _tracker({NUMBER: [_one(unusual)], GRAPHQL: [_off_board()]})
+    tracker, _ = _tracker({NUMBER: [_one(unusual)]})
     observed = _observed(issues.read(tracker, IssueId("7")))
     assert str(observed.id()) == "7"
     assert isinstance(observed.state, Invalid) or observed.findings
@@ -230,8 +251,7 @@ def test_an_issue_s_number_is_its_id_and_its_api_id_is_among_its_addresses() -> 
     None
 ):
     tracker, _ = _tracker({
-        "GET /repos/owner/work/issues/146": [_one(_issue(146, 6_663_214_162))],
-        GRAPHQL: [_off_board()],
+        "GET /repos/owner/work/issues/146": [_one(_issue(146, 6_663_214_162))]
     })
     observed = _observed(issues.read(tracker, IssueId("146")))
     assert str(observed.id()) == "146"
@@ -247,8 +267,7 @@ def test_an_issue_reads_its_assignees() -> None:
                 **_issue(146, 6_663_214_162),
                 "assignees": [{"login": "jim"}, {"login": "ann"}],
             })
-        ],
-        GRAPHQL: [_off_board()],
+        ]
     })
     issue = _observed(issues.read(tracker, IssueId("146"))).issue()
     assert issue is not None
@@ -260,11 +279,7 @@ def test_a_sub_issue_reads_its_parent_issue_as_its_parent() -> None:
         **_issue(7, 901),
         "parent_issue_url": f"{API}/repos/owner/work/issues/3",
     }
-    tracker, _ = _tracker({
-        NUMBER: [_one(sub_issue)],
-        GRAPHQL: [_off_board()],
-        COMMENTS: [_ok()],
-    })
+    tracker, _ = _tracker({NUMBER: [_one(sub_issue)], COMMENTS: [_ok()]})
     observed = _observed(issues.read(tracker, IssueId("7")))
     assert _targets(observed, "parent") == ["3"]
     assert observed.findings == FrozenList()
@@ -284,7 +299,7 @@ def test_an_issue_with_blocked_by_dependencies_reads_them_in_blocked_by() -> (
     found = issues.listing(tracker)
     assert isinstance(found, FrozenList)
     assert _targets(next(iter(found)), "blocked_by") == ["5", "6"]
-    assert len(transport.requests) == 1
+    assert len(transport.requests) == 2
 
 
 def test_an_issue_with_more_blockers_than_the_page_holds_is_read_alone() -> (
@@ -299,7 +314,6 @@ def test_an_issue_with_more_blockers_than_the_page_holds_is_read_alone() -> (
         LISTED: [listed(overflowing)],
         NUMBER: [_one(_blocked(2))],
         BLOCKERS: [_ok(_issue(5, 905), _issue(6, 906))],
-        GRAPHQL: [_off_board()],
     })
     found = issues.listing(tracker)
     assert isinstance(found, FrozenList)
@@ -320,7 +334,6 @@ def test_a_footer_relation_reads_beside_the_native_relations() -> None:
     tracker, _ = _tracker({
         NUMBER: [_one(value)],
         BLOCKERS: [_ok(_issue(5, 905))],
-        GRAPHQL: [_off_board()],
         COMMENTS: [_ok()],
     })
     observed = _observed(issues.read(tracker, IssueId("7")))
@@ -335,11 +348,7 @@ def test_a_sub_issue_whose_parent_is_in_another_tracked_repository_reads_that_pr
         **_issue(7, 901),
         "parent_issue_url": f"{API}/repos/Owner/Standards/issues/146",
     }
-    tracker, _ = _tracker({
-        NUMBER: [_one(sub_issue)],
-        GRAPHQL: [_off_board()],
-        COMMENTS: [_ok()],
-    })
+    tracker, _ = _tracker({NUMBER: [_one(sub_issue)], COMMENTS: [_ok()]})
     observed = _observed(issues.read(tracker, IssueId("7")))
     assert _targets(observed, "parent") == [f"146 in {OTHER}"]
     assert observed.findings == FrozenList()
@@ -352,11 +361,7 @@ def test_a_native_relation_in_a_repository_no_project_tracks_is_reported() -> (
         **_issue(7, 901),
         "parent_issue_url": f"{API}/repos/owner/other/issues/3",
     }
-    tracker, _ = _tracker({
-        NUMBER: [_one(sub_issue)],
-        GRAPHQL: [_off_board()],
-        COMMENTS: [_ok()],
-    })
+    tracker, _ = _tracker({NUMBER: [_one(sub_issue)], COMMENTS: [_ok()]})
     observed = _observed(issues.read(tracker, IssueId("7")))
     assert observed.issue() is not None
     assert _targets(observed, "parent") == []
@@ -368,7 +373,6 @@ def test_a_native_relation_in_a_repository_no_project_tracks_is_reported() -> (
 def test_an_unreadable_comment_list_leaves_the_issue_unannotated() -> None:
     tracker, _ = _tracker({
         NUMBER: [_one(_issue(7, 901))],
-        GRAPHQL: [_off_board()],
         COMMENTS: [reply(500, "{}")],
     })
     observed = _observed(issues.read(tracker, IssueId("7")))
@@ -378,8 +382,7 @@ def test_an_unreadable_comment_list_leaves_the_issue_unannotated() -> None:
 
 def test_current_returns_the_record_beside_its_observation() -> None:
     tracker, transport = _tracker({
-        NUMBER: [_one(_issue(7, 901)), reply(410, "{}")],
-        GRAPHQL: [_off_board()],
+        NUMBER: [_one(_issue(7, 901)), reply(410, "{}")]
     })
     found = issues.current(tracker, IssueId("7"))
     assert not isinstance(found, ReadFailure)
@@ -401,7 +404,7 @@ def test_an_issue_and_its_sub_issues_come_back_in_one_query() -> None:
     found = issues.family(tracker, IssueId("7"))
     assert isinstance(found, FrozenList)
     assert [str(each.id()) for each in found] == ["7", "8"]
-    assert len(transport.requests) == 1
+    assert len(transport.requests) == 2
 
 
 def test_the_family_of_an_issue_github_lacks_is_empty() -> None:
@@ -418,7 +421,7 @@ def test_linked_issues_come_back_in_one_query() -> None:
     found = issues.numbered(tracker, (IssueId("5"), IssueId("6")))
     assert isinstance(found, FrozenList)
     assert [str(each.id()) for each in found] == ["5", "6"]
-    assert len(transport.requests) == 1
+    assert len(transport.requests) == 2
 
 
 def test_no_linked_issues_send_no_query() -> None:

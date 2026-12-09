@@ -92,7 +92,6 @@ def node_of(rest: Mapping[str, object]) -> dict[str, object]:
         "assignees": _counted(assignees, len(assignees)),
         "parent": _linked(parent) if isinstance(parent, str) else None,
         "blockedBy": _counted([_linked(url) for url in blockers], total),
-        "projectItems": {"nodes": []},
     }
 
 
@@ -127,9 +126,25 @@ def one(body: object, status: int = 200, **headers: str) -> Response:
     return reply(status, json.dumps(body), **headers)
 
 
-def off_board() -> Response:
-    nodes = ({"projectItems": {"nodes": ()}},)
-    return one({"data": {"nodes": nodes}})
+def board_page(
+    held: Mapping[str, Mapping[str, str]], after: str | None = None
+) -> Response:
+    items = [
+        {
+            "content": {"id": node},
+            "fieldValues": {
+                "nodes": [
+                    {"name": name, "field": {"name": field}}
+                    for field, name in values.items()
+                ]
+            },
+        }
+        for node, values in held.items()
+    ]
+    info = {"hasNextPage": after is not None, "endCursor": after}
+    return one({
+        "data": {"node": {"items": {"pageInfo": info, "nodes": items}}}
+    })
 
 
 def tracker(

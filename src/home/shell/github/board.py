@@ -1,7 +1,7 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter
 
 from home.core.github.access import (
@@ -58,9 +58,9 @@ TYPES = "query($owner: String!, $name: String!) { repository(owner: $owner, name
 
 OPTIONS = "mutation($field: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) { updateProjectV2Field(input: {fieldId: $field, singleSelectOptions: $options}) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }"
 
-READ = "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { projectItems(first: 20) { nodes { project { id } fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } } } } } } } }"
+ITEMS = "query($board: ID!, $after: String) { node(id: $board) { ... on ProjectV2 { items(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { content { ... on Issue { id } } fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } } } } } } } }"
 
-FIND = "query($owner: String!, $name: String!, $number: Int!, $board: ID!, $field: String!) { repository(owner: $owner, name: $name) { issue(number: $number) { id projectItems(first: 20) { nodes { id project { id } } } } } node(id: $board) { ... on ProjectV2 { field(name: $field) { ... on ProjectV2SingleSelectField { id options { id name color description } } } } } }"
+FIND = "query($owner: String!, $name: String!, $number: Int!, $board: ID!, $field: String!) { repository(owner: $owner, name: $name) { issue(number: $number) { id } } node(id: $board) { ... on ProjectV2 { field(name: $field) { ... on ProjectV2SingleSelectField { id options { id name color description } } } } } }"
 
 SET = "mutation($board: ID!, $item: ID!, $field: ID!, $option: String!) { updateProjectV2ItemFieldValue(input: {projectId: $board, itemId: $item, fieldId: $field, value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }"
 
@@ -134,10 +134,6 @@ class Created(BaseModel, frozen=True):
     create: CreatedProject = Field(alias="createProjectV2")
 
 
-class ProjectRef(BaseModel, frozen=True):
-    id: str
-
-
 class FieldValueNode(BaseModel, frozen=True):
     name: str | None = None
     field: FieldName | None = None
@@ -146,25 +142,37 @@ class FieldValueNode(BaseModel, frozen=True):
         return FieldValue(self.name, self.field)
 
 
-class ItemNode(BaseModel, frozen=True):
+class PageInfo(BaseModel, frozen=True):
+    more: bool = Field(alias="hasNextPage")
+    end: str | None = Field(default=None, alias="endCursor")
+
+
+class ItemContent(BaseModel, frozen=True):
     id: str | None = None
-    project: ProjectRef
+
+
+class ItemNode(BaseModel, frozen=True):
+    content: ItemContent | None = None
     values: Nodes[FieldValueNode] | None = Field(
         default=None, alias="fieldValues"
     )
 
 
-class OnBoards(BaseModel, frozen=True):
-    items: Nodes[ItemNode] | None = Field(default=None, alias="projectItems")
+class ItemPage(BaseModel, frozen=True):
+    info: PageInfo = Field(alias="pageInfo")
+    nodes: Sequence[ItemNode]
 
 
-class Read(BaseModel, frozen=True):
-    nodes: Sequence[OnBoards | None]
+class BoardItems(BaseModel, frozen=True):
+    items: ItemPage
+
+
+class ItemsRead(BaseModel, frozen=True):
+    node: BoardItems | None = None
 
 
 class Content(BaseModel, frozen=True):
     id: str
-    items: Nodes[ItemNode] = Field(alias="projectItems")
 
 
 class Found(BaseModel, frozen=True):
@@ -201,7 +209,7 @@ TYPED = Envelope[Typed]
 
 CREATED = Envelope[Created]
 
-READS = Envelope[Read]
+ITEMS_READ = Envelope[ItemsRead]
 
 LOCATED = Envelope[Located]
 
@@ -218,6 +226,14 @@ REPOSITORY_NODES = TypeAdapter(RepositoryNodes)
 class Items:
     client: Client
     id: str
+
+
+@dataclass(frozen=True, slots=True)
+class Holdings:
+    values: FrozenOrderedDict[str, FrozenList[FieldValue]]
+
+    def held(self, issue: str, flow: Flow, project: ProjectId) -> Held:
+        return held(flow.board(project), self.values.get(issue, FrozenList()))
 
 
 @dataclass(frozen=True, slots=True)
@@ -396,15 +412,41 @@ def open_issues(client: Client) -> FrozenList[str] | AccessError:
         page += 1
 
 
-def _item_on(nodes: Sequence[ItemNode], board_id: str) -> ItemNode | None:
-    return next((item for item in nodes if item.project.id == board_id), None)
+def _item_page(items: Items, after: str | None) -> ItemPage | ReadFailure:
+    reply = graphql(
+        items.client, ITEMS, {"board": items.id, "after": after}, ITEMS_READ
+    )
+    if isinstance(reply, AccessError):
+        return read_failure(reply)
+    if reply.node is None:
+        return ReadFailure.UNAVAILABLE
+    return reply.node.items
 
 
-def _values(node: OnBoards | None, board_id: str) -> FrozenList[FieldValue]:
-    items = node.items.nodes if node is not None and node.items else ()
-    item = _item_on(items, board_id)
-    values = item.values.nodes if item is not None and item.values else ()
+def _values(item: ItemNode) -> FrozenList[FieldValue]:
+    values = item.values.nodes if item.values is not None else ()
     return FrozenList(value.value() for value in values)
+
+
+def _held_items(page: ItemPage) -> Iterable[tuple[str, FrozenList[FieldValue]]]:
+    return (
+        (item.content.id, _values(item))
+        for item in page.nodes
+        if item.content is not None and item.content.id is not None
+    )
+
+
+def holdings(items: Items) -> Holdings | ReadFailure:
+    found: list[tuple[str, FrozenList[FieldValue]]] = []
+    after: str | None = None
+    while True:
+        page = _item_page(items, after)
+        if isinstance(page, ReadFailure):
+            return page
+        found.extend(_held_items(page))
+        if not page.info.more:
+            return Holdings(FrozenOrderedDict(found))
+        after = page.info.end
 
 
 def held_on_board(
@@ -412,20 +454,10 @@ def held_on_board(
 ) -> FrozenList[Held] | ReadFailure:
     if not issues:
         return FrozenList()
-    reply = graphql(items.client, READ, {"ids": list(issues)}, READS)
-    if isinstance(reply, AccessError):
-        return read_failure(reply)
-    if len(reply.nodes) != len(issues):
-        return ReadFailure.INVALID_RESPONSE
-    return FrozenList(
-        held_in(node, items, flow, project) for node in reply.nodes
-    )
-
-
-def held_in(
-    node: OnBoards | None, items: Items, flow: Flow, project: ProjectId
-) -> Held:
-    return held(flow.board(project), _values(node, items.id))
+    read = holdings(items)
+    if isinstance(read, ReadFailure):
+        return read
+    return FrozenList(read.held(issue, flow, project) for issue in issues)
 
 
 def _unsent(error: AccessError) -> SendFailure:
@@ -435,12 +467,7 @@ def _unsent(error: AccessError) -> SendFailure:
 
 
 def _item_id(items: Items, content: Content) -> str | SendFailure:
-    on_board = _item_on(content.items.nodes, items.id)
-    match on_board:
-        case ItemNode(id=str() as existing):
-            return existing
-        case _:
-            added = add_items(items.client, items.id, [content.id])
+    added = add_items(items.client, items.id, [content.id])
     match added:
         case AccessError():
             return _unsent(added)

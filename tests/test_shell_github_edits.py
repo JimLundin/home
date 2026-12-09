@@ -1,5 +1,5 @@
 import pytest
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 
 from home.core.github.access import AccessError
 from home.core.issue.comment import SendInvalid, SendRejected, SendUnknown
@@ -20,13 +20,14 @@ from home.core.issue.tracking import ReadFailure
 from home.core.issue_ids import IssueId
 from home.shell.github import edits
 from tests.fake_transport import reply
+from tests.scripted_transport import BOARD_ITEMS
 from tests.shell_tracker import (
     API,
     GRAPHQL,
     ISSUE,
     Write,
+    board_page,
     issue,
-    off_board,
     one,
     tracker,
     writes,
@@ -132,30 +133,6 @@ def test_a_write_github_finds_invalid_or_cannot_confirm_says_so() -> None:
 
 
 def test_a_native_issue_carries_its_text_labels_state_and_board() -> None:
-    held = one({
-        "data": {
-            "nodes": [
-                {
-                    "projectItems": {
-                        "nodes": [
-                            {
-                                "project": {"id": "PVT_work"},
-                                "fieldValues": {
-                                    "nodes": [
-                                        {
-                                            "name": "Spec",
-                                            "updatedAt": "2026-11-01T10:00:00Z",
-                                            "field": {"name": "Stage"},
-                                        }
-                                    ]
-                                },
-                            }
-                        ]
-                    }
-                }
-            ]
-        }
-    })
     found = issue(
         146,
         labels=[{"name": "bug"}],
@@ -164,7 +141,10 @@ def test_a_native_issue_carries_its_text_labels_state_and_board() -> None:
         type={"name": "Task"},
         milestone={"title": "1. Tables"},
     )
-    subject, _ = tracker({f"GET {ISSUE}": [one(found)], GRAPHQL: [held]})
+    subject, _ = tracker({
+        f"GET {ISSUE}": [one(found)],
+        BOARD_ITEMS: [board_page({"I_146": {"Stage": "Spec"}})],
+    })
     native = edits.native_issue(subject, SEEN)
     assert isinstance(native, NativeIssue)
     assert native.title == "Native issue"
@@ -173,6 +153,7 @@ def test_a_native_issue_carries_its_text_labels_state_and_board() -> None:
     assert not native.open
     assert native.reason == "completed"
     assert native.milestone == "1. Tables"
+    assert native.board == FrozenOrderedDict([("Stage", "Spec")])
 
 
 def test_a_native_issue_is_never_followed_through_a_redirect() -> None:
@@ -188,10 +169,7 @@ def test_a_deleted_issue_has_no_native_form() -> None:
 
 def test_a_pull_request_or_another_number_is_not_the_issue() -> None:
     pull = issue(146, pull_request={"url": f"{API}/pulls/146"})
-    subject, _ = tracker({
-        f"GET {ISSUE}": [one(pull), one(issue(147))],
-        GRAPHQL: [off_board()],
-    })
+    subject, _ = tracker({f"GET {ISSUE}": [one(pull), one(issue(147))]})
     assert edits.native_issue(subject, SEEN) is ReadFailure.UNAVAILABLE
     assert edits.native_issue(subject, SEEN) is ReadFailure.IDENTITY_CONFLICT
 
@@ -199,7 +177,7 @@ def test_a_pull_request_or_another_number_is_not_the_issue() -> None:
 def test_a_native_issue_names_failures_of_the_read_and_the_board() -> None:
     subject, _ = tracker({
         f"GET {ISSUE}": [one(issue(146)), reply(404, "{}")],
-        GRAPHQL: [AccessError.RATE_LIMITED],
+        BOARD_ITEMS: [AccessError.RATE_LIMITED],
     })
     assert edits.native_issue(subject, SEEN) is ReadFailure.RATE_LIMITED
     assert edits.native_issue(subject, SEEN) is ReadFailure.UNAVAILABLE

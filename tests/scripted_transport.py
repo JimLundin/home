@@ -14,11 +14,13 @@ FAMILY = "graphql:family"
 
 NUMBERED = "graphql:numbered"
 
+BOARD_ITEMS = "graphql:board"
 
 MARKERS = (
     ("issues(first: 100", LISTED),
     ("subIssues(first: 100", FAMILY),
     (": issue(number: ", NUMBERED),
+    ("items(first: 100", BOARD_ITEMS),
 )
 
 
@@ -27,6 +29,13 @@ def _graphql_key(payload: str) -> str:
 
 
 UNSCRIPTED = reply(404, '{"message":"unscripted"}')
+
+EMPTY_BOARD = reply(
+    200,
+    '{"data":{"node":{"items":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}',
+)
+
+UNSCRIPTED_BY_KEY = {BOARD_ITEMS: EMPTY_BOARD}
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +72,9 @@ class ScriptedTransport:
 
     def _next(self, key: str) -> Response | AccessError:
         waiting = self.script.get(key, [])
-        return waiting.pop(0) if waiting else UNSCRIPTED
+        if waiting:
+            return waiting.pop(0)
+        return UNSCRIPTED_BY_KEY.get(key, UNSCRIPTED)
 
 
 def scripted(

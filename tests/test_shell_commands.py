@@ -37,7 +37,6 @@ from tests.shell_tracker import (
     issue,
     listed,
     numbered,
-    off_board,
     one,
     tracker,
     writes,
@@ -94,14 +93,7 @@ UNFOUND = Refused("the tracker of standards: not connected here")
 
 FIND = one({
     "data": {
-        "repository": {
-            "issue": {
-                "id": "I_146",
-                "projectItems": {
-                    "nodes": [{"id": "PVTI_1", "project": {"id": "PVT_work"}}]
-                },
-            }
-        },
+        "repository": {"issue": {"id": "I_146"}},
         "node": {
             "field": {
                 "id": "F_1",
@@ -117,6 +109,8 @@ FIND = one({
         },
     }
 })
+
+ADDED = one({"data": {"i0": {"item": {"id": "PVTI_1"}}}})
 
 MOVED = one({
     "data": {
@@ -232,7 +226,6 @@ def _script(
 ) -> dict[str, Sequence[Response | AccessError]]:
     return {
         LISTING: [listed(issue(146))],
-        GRAPHQL: [off_board() for _ in range(8)],
         f"GET {ISSUE}": [one(issue(146)) for _ in range(4)],
         COMMENTS: [one([]) for _ in range(4)],
         FAMILY: [family(issue(146)) for _ in range(4)],
@@ -772,7 +765,7 @@ def test_issue_move_sets_the_board_status_and_posts_the_move(
         _home(tmp_path, TABLE),
         ("issue", "move", "work", "146", "status", "ready", "triaged"),
         {
-            GRAPHQL: [off_board() for _ in range(2)] + [FIND, MOVED],
+            GRAPHQL: [FIND, ADDED, MOVED],
             f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
         },
         capsys,
@@ -1014,14 +1007,7 @@ LINKED = one({"data": {"createLinkedBranch": {"linkedBranch": {"id": "B_1"}}}})
 
 ACTIVE_FIND = one({
     "data": {
-        "repository": {
-            "issue": {
-                "id": "I_146",
-                "projectItems": {
-                    "nodes": [{"id": "PVTI_1", "project": {"id": "PVT_work"}}]
-                },
-            }
-        },
+        "repository": {"issue": {"id": "I_146"}},
         "node": {
             "field": {
                 "id": "F_1",
@@ -1041,7 +1027,7 @@ ACTIVE_FIND = one({
 
 def _start() -> dict[str, Sequence[Response | AccessError]]:
     return {
-        GRAPHQL: [off_board(), HEAD, LINKED, off_board(), ACTIVE_FIND, MOVED],
+        GRAPHQL: [HEAD, LINKED, ACTIVE_FIND, ADDED, MOVED],
         "GET /user": [one({"login": "jim"})],
         ASSIGN: [one({}, 201)],
     }
@@ -1116,7 +1102,7 @@ def test_issue_start_that_cannot_link_its_branch_fails_before_moving(
     ran = _run(
         _home(tmp_path, TABLE),
         ("issue", "start", "work", "146"),
-        {GRAPHQL: [off_board(), off_board(), reply(403, "{}")]},
+        {GRAPHQL: [reply(403, "{}")]},
         capsys,
     )
     assert ran.code == 1
@@ -1236,8 +1222,9 @@ def test_a_link_into_another_project_reads_only_that_issue(
         environment,
     )
     assert code == 0, capsys.readouterr()
-    (asked,) = elsewhere.requests
+    asked, board_read = elsewhere.requests
     assert "i9: issue(number: 9)" in (asked.body or "")
+    assert "items(first: 100" in (board_read.body or "")
     assert not _listed(elsewhere)
     assert len(writes(transport)) == 1
 
@@ -1255,7 +1242,7 @@ def test_a_move_reads_the_issue_and_its_children_not_the_listing(
         _home(tmp_path, TABLE),
         ("issue", "move", "work", "146", "status", "ready", "triaged"),
         {
-            GRAPHQL: [off_board() for _ in range(2)] + [FIND, MOVED],
+            GRAPHQL: [FIND, ADDED, MOVED],
             f"POST {ISSUE}/comments": [one(_comment(7, "x"), 201)],
         },
         capsys,

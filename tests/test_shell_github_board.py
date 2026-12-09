@@ -283,21 +283,43 @@ def test_open_issues_fail_with_the_error_of_the_page_that_failed() -> None:
     assert board.open_issues(bad) is AccessError.REQUEST_FAILED
 
 
-def _holding(nodes: str) -> Response:
-    return _data('{"nodes":[' + nodes + "]}")
-
-
-def _on_boards(items: str) -> str:
-    return '{"projectItems":{"nodes":[' + items + "]}}"
-
-
-def test_the_values_an_issue_holds_come_from_its_item_on_this_board() -> None:
-    other = '{"project":{"id":"PVT_other"},"fieldValues":{"nodes":[{"name":"elsewhere","field":{"name":"Stage"}}]}}'
-    ours = '{"project":{"id":"PVT_work"},"fieldValues":{"nodes":[{"name":"Ready","field":{"name":"Status"}},{"name":"build","field":{"name":"Stage"}},{}]}}'
-    items = Items(
-        _client({"projectItems": _holding(_on_boards(f"{other},{ours}"))}),
-        "PVT_work",
+def _item(content: str, values: str = "") -> str:
+    return (
+        '{"content":' + content + ',"fieldValues":{"nodes":[' + values + "]}}"
     )
+
+
+def _issue_item(node: str, values: str = "") -> str:
+    return _item(f'{{"id":"{node}"}}', values)
+
+
+def _board_page(items: str, after: str | None = None) -> Response:
+    info = (
+        f'{{"hasNextPage":true,"endCursor":"{after}"}}'
+        if after is not None
+        else '{"hasNextPage":false}'
+    )
+    return _data(
+        '{"node":{"items":{"pageInfo":' + info + ',"nodes":[' + items + "]}}}"
+    )
+
+
+def _on_board(*pages: tuple[str, Response]) -> Items:
+    return Items(_client(dict(pages)), "PVT_work")
+
+
+FIRST_PAGE = '"after":null'
+
+
+def test_the_values_an_issue_holds_come_from_its_item_on_the_board() -> None:
+    other = _issue_item(
+        "I_other", '{"name":"elsewhere","field":{"name":"Stage"}}'
+    )
+    ours = _issue_item(
+        "I_1",
+        '{"name":"Ready","field":{"name":"Status"}},{"name":"build","field":{"name":"Stage"}},{}',
+    )
+    items = _on_board((FIRST_PAGE, _board_page(f"{other},{ours}")))
     assert board.held_on_board(
         items, FrozenList(("I_1",)), _flow(), PROJECT
     ) == FrozenList((
@@ -305,52 +327,65 @@ def test_the_values_an_issue_holds_come_from_its_item_on_this_board() -> None:
     ))
 
 
+def test_a_status_on_a_later_board_page_is_held_though_the_issue_lists_no_items() -> (
+    None
+):
+    first = _issue_item("I_other", '{"name":"Done","field":{"name":"Status"}}')
+    later = _issue_item(
+        "I_31", '{"name":"in-progress","field":{"name":"Status"}}'
+    )
+    items = _on_board(
+        (
+            "projectItems",
+            _data('{"nodes":[{"projectItems":{"totalCount":0,"nodes":[]}}]}'),
+        ),
+        (FIRST_PAGE, _board_page(first, "c1")),
+        ('"after":"c1"', _board_page(later)),
+    )
+    assert board.held_on_board(
+        items, FrozenList(("I_31",)), _flow(), PROJECT
+    ) == FrozenList((Held(FrozenOrderedDict([("Status", "in-progress")])),))
+
+
 def test_an_issue_that_is_not_on_the_board_or_not_an_issue_holds_nothing() -> (
     None
 ):
-    nodes = f"{_on_boards('')},null,{{}}"
-    items = Items(_client({"projectItems": _holding(nodes)}), "PVT_work")
+    held_by_others = f"{_item('null')},{_item('{}')}"
+    items = _on_board((FIRST_PAGE, _board_page(held_by_others)))
     assert board.held_on_board(
-        items, FrozenList(("I_1", "PR_2", "X")), _flow(), PROJECT
-    ) == FrozenList((Held(), Held(), Held()))
+        items, FrozenList(("I_1", "PR_2")), _flow(), PROJECT
+    ) == FrozenList((Held(), Held()))
 
 
 def test_holding_reads_nothing_for_no_issues_and_fails_with_the_read_failure() -> (
     None
 ):
-    items = Items(_client({"projectItems": _holding("{}")}), "PVT_work")
+    broken = Items(_client({}), "PVT_work")
     assert (
-        board.held_on_board(items, FrozenList(), _flow(), PROJECT)
+        board.held_on_board(broken, FrozenList(), _flow(), PROJECT)
         == FrozenList()
     )
     assert (
-        board.held_on_board(items, FrozenList(("I_1", "I_2")), _flow(), PROJECT)
-        is ReadFailure.INVALID_RESPONSE
-    )
-    broken = Items(_client({}), "PVT_work")
-    assert (
         board.held_on_board(broken, FrozenList(("I_1",)), _flow(), PROJECT)
+        is ReadFailure.UNAVAILABLE
+    )
+    gone = _on_board((FIRST_PAGE, _data('{"node":null}')))
+    assert (
+        board.held_on_board(gone, FrozenList(("I_1",)), _flow(), PROJECT)
         is ReadFailure.UNAVAILABLE
     )
 
 
 def _found(
-    item: str | None, options: Sequence[tuple[str, str]], *, field: bool = True
+    options: Sequence[tuple[str, str]], *, field: bool = True
 ) -> Response:
     held = ",".join(
         f'{{{_option_id(identifier)}"name":"{name}","color":"GRAY","description":""}}'
         for identifier, name in options
     )
-    nodes = (
-        f'{{"id":"{item}","project":{{"id":"PVT_work"}}}}'
-        if item is not None
-        else ""
-    )
     selected = f'{{"id":"F_stage","options":[{held}]}}' if field else "null"
     return _data(
-        '{"repository":{"issue":{"id":"I_node","projectItems":{"nodes":['
-        + nodes
-        + ']}}},"node":{"field":'
+        '{"repository":{"issue":{"id":"I_node"}},"node":{"field":'
         + selected
         + "}}"
     )
@@ -364,29 +399,24 @@ SET_REPLY = _data(
 
 SET_NEEDLE = '"item":"PVTI_item","field":"F_stage","option":"s2"'
 
+ADD_NEEDLE = '"c0":"I_node"'
+
 
 def _items(*replies: tuple[str, Response]) -> Items:
     return Items(_client(dict(replies)), "PVT_work")
 
 
-def test_a_field_is_set_on_the_issues_item_on_the_board() -> None:
-    items = _items(
-        (SET_NEEDLE, SET_REPLY), ("issue(number", _found("PVTI_item", STAGES))
-    )
-    assert board.set_field(items, 7, "Stage", "Spec") is None
-
-
-def test_an_issue_off_the_board_is_added_before_its_field_is_set() -> None:
-    items = _items(
-        (SET_NEEDLE, SET_REPLY),
-        ('"c0":"I_node"', _added_item()),
-        ("issue(number", _found(None, STAGES)),
-    )
-    assert board.set_field(items, 7, "Stage", "spec") is None
-
-
 def _added_item() -> Response:
     return _data('{"i0":{"item":{"id":"PVTI_item"}}}')
+
+
+def test_a_field_is_set_on_the_item_the_board_adds_or_already_holds() -> None:
+    items = _items(
+        (SET_NEEDLE, SET_REPLY),
+        (ADD_NEEDLE, _added_item()),
+        ("issue(number", _found(STAGES)),
+    )
+    assert board.set_field(items, 7, "Stage", "Spec") is None
 
 
 def test_a_field_set_names_what_is_missing_or_refused() -> None:
@@ -395,22 +425,16 @@ def test_a_field_set_names_what_is_missing_or_refused() -> None:
         _items(("issue(number", gone)), 7, "Stage", "spec"
     ) == SendRejected(ReadFailure.DELETED)
     assert board.set_field(
-        _items(("issue(number", _found("PVTI_item", STAGES, field=False))),
+        _items(("issue(number", _found(STAGES, field=False))),
         7,
         "Stage",
         "spec",
     ) == SendRejected(ReadFailure.INVALID_CONFIGURATION)
     assert board.set_field(
-        _items(("issue(number", _found("PVTI_item", STAGES))),
-        7,
-        "Stage",
-        "unknown",
+        _items(("issue(number", _found(STAGES))), 7, "Stage", "unknown"
     ) == SendRejected(ReadFailure.INVALID_CONFIGURATION)
     assert board.set_field(
-        _items(("issue(number", _found("PVTI_item", (("", "spec"),)))),
-        7,
-        "Stage",
-        "spec",
+        _items(("issue(number", _found((("", "spec"),)))), 7, "Stage", "spec"
     ) == SendRejected(ReadFailure.INVALID_CONFIGURATION)
 
 
@@ -422,7 +446,9 @@ def test_a_field_set_that_cannot_be_sent_is_unknown_or_the_rejection() -> None:
     ) == SendRejected(ReadFailure.PERMISSION_DENIED)
     assert (
         board.set_field(
-            _items(("issue(number", _found("PVTI_item", STAGES))),
+            _items(
+                (ADD_NEEDLE, _added_item()), ("issue(number", _found(STAGES))
+            ),
             7,
             "Stage",
             "spec",
@@ -432,7 +458,8 @@ def test_a_field_set_that_cannot_be_sent_is_unknown_or_the_rejection() -> None:
     assert board.set_field(
         _items(
             (SET_NEEDLE, forbidden),
-            ("issue(number", _found("PVTI_item", STAGES)),
+            (ADD_NEEDLE, _added_item()),
+            ("issue(number", _found(STAGES)),
         ),
         7,
         "Stage",
@@ -440,14 +467,14 @@ def test_a_field_set_that_cannot_be_sent_is_unknown_or_the_rejection() -> None:
     ) == SendRejected(ReadFailure.PERMISSION_DENIED)
     assert (
         board.set_field(
-            _items(("issue(number", _found(None, STAGES))), 7, "Stage", "spec"
+            _items(("issue(number", _found(STAGES))), 7, "Stage", "spec"
         )
         == SendUnknown()
     )
     assert board.set_field(
         _items(
-            ('"c0":"I_node"', reply(200, '{"errors":[{"type":"NOT_FOUND"}]}')),
-            ("issue(number", _found(None, STAGES)),
+            (ADD_NEEDLE, reply(200, '{"errors":[{"type":"NOT_FOUND"}]}')),
+            ("issue(number", _found(STAGES)),
         ),
         7,
         "Stage",

@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList
@@ -5,7 +6,7 @@ from ordered import FrozenList
 from home.core.flow.eval import Move
 from home.core.flow.findings import Finding, Report, of_issue
 from home.core.flow.snapshot import named, subject
-from home.core.flow.vocabulary import Severity
+from home.core.flow.vocabulary import Role, Severity
 from home.core.issue.observation import Invalid
 from home.core.refusal import Refused
 lazy from home.core.canvas.root import CanvasKey
@@ -16,6 +17,9 @@ lazy from home.core.flow.snapshot import Snapshot
 
 def canvas_named(home: Snapshot, key: CanvasKey) -> str:
     return f"canvas {key.name} of {subject(home, key.project, key.issue)}"
+
+
+CLOSED: Final = (Role.TERMINAL, Role.DROPPED)
 
 
 def _error(subject_text: str | None, message: str) -> Finding:
@@ -33,6 +37,8 @@ def check(home: Snapshot) -> Report:
         for problem in graph.problems
     )
     for issue in graph.issues:
+        if flow.role(issue) in CLOSED:
+            continue
         found.extend(
             of_issue(
                 flow,
