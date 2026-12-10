@@ -5,7 +5,6 @@ description = "Manages projects and issues from a Git checkout containing home.t
 readme = "README.md"
 requires-python = ">=3.15"
 dependencies = [
-    "duckdb>=2.0.1",
     "githubkit>=0.17.1",
     "ordered",
     "pydantic>=2.13",

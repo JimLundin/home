@@ -9,7 +9,7 @@ lazy from collections.abc import Mapping
 from ordered import FrozenList, FrozenOrderedDict
 
 from home.core import configuration, repos, scan
-from home.core.clock import UnixMillis, instant
+from home.core.clock import UnixMillis
 from home.core.flow.change import Context
 from home.core.flow.command import (
     VERIFY_UNPORTED,
@@ -29,7 +29,6 @@ from home.shell.commands import Environment
 from home.shell.github import setup
 from home.shell.github.client import Host, host_of
 from home.shell.github.tracker import connecting
-from home.shell.stats import run as stats
 lazy from home.core.flow.snapshot import Snapshot
 lazy from home.core.github.board import View
 lazy from home.core.project import Listing
@@ -214,16 +213,6 @@ def dispatch(
     match arguments:
         case ["init"]:
             return _init(start.resolve(), environment)
-        case ["stats", *rest]:
-            return _said(
-                *stats.answered(
-                    rest,
-                    environment.user,
-                    files.root_from(start.resolve()),
-                    environment.host,
-                    instant(environment.context.now),
-                )
-            )
         case _:
             pass
     root = files.root_from(start.resolve())
