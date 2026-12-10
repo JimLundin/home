@@ -2,6 +2,8 @@ from urllib.parse import parse_qs, urlsplit
 
 LAST = 'rel="last"'
 
+NEXT = 'rel="next"'
+
 
 def _parameter(target: str, name: str) -> str | None:
     url = target.strip().removeprefix("<").removesuffix(">")
@@ -22,3 +24,7 @@ def _related(link: str, relation: str, name: str) -> str | None:
 def last_page(link: str) -> int | None:
     page = _related(link, LAST, "page")
     return int(page) if page is not None and page.isdecimal() else None
+
+
+def next_after(link: str) -> str | None:
+    return _related(link, NEXT, "after")

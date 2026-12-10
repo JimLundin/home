@@ -217,3 +217,9 @@ path = "src/home/core/flow/root.py"
 rule = "unused"
 names = ["KindEntry.icon", "KindEntry.order"]
 reason = "the retired display keys are declared so that flow files still carrying them load, while any other unknown key is refused"
+
+[[exception]]
+path = "src/home/core/github/paging.py"
+rule = "unused"
+names = ["next_after"]
+reason = "external-caller: tuner's issue collector pages board items by the after cursor through home's one Link-header parser"
